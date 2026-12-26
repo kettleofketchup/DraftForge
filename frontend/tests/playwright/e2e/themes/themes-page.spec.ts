@@ -1,6 +1,10 @@
 import type { Page } from '@playwright/test';
 
-import { DEFAULT_THEME_ID } from '../../../../app/theme/registry';
+import {
+  DEFAULT_THEME_ID,
+  THEMES,
+  type ThemeId,
+} from '../../../../app/theme/registry';
 import { expect, test } from '../../fixtures';
 import {
   rawHtml,
@@ -98,4 +102,32 @@ test.describe('Viewer theme (@cicd)', () => {
       }
     }
   });
+});
+
+const THEME_FONTS: Record<ThemeId, string[]> = {
+  neon: [],
+  slate: ['inter'],
+  aegis: ['sofia-sans', 'sofia-sans-extra-condensed'],
+};
+
+test.describe('Theme fonts (@cicd)', () => {
+  for (const { id } of THEMES) {
+    test(`only the active theme's fonts are requested: ${id}`, async ({
+      context,
+      page,
+    }) => {
+      const fonts = new Set<string>();
+      page.on('request', (request) => {
+        const file = new URL(request.url()).pathname.split('/').pop() ?? '';
+        if (file.includes('.woff2'))
+          fonts.add(file.replace(/-(latin|cyrillic|greek|vietnamese)\b.*/, ''));
+      });
+      await setThemeCookies(context, { theme: id });
+      await page.goto('/tournaments');
+      await waitForHtmlHydration(page);
+      await expect(page.locator('h1').first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await expect.poll(() => [...fonts].sort()).toEqual(THEME_FONTS[id]);
+    });
+  }
 });

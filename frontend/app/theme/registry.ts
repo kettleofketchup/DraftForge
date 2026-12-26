@@ -31,6 +31,14 @@ export const THEMES = [
     textSurface: [0.27, 0, 0],
     tintSurface: [0.25, 0, 0],
   },
+  {
+    id: 'aegis',
+    name: 'Aegis',
+    description: 'Burnished copper on warm charcoal, with hard edges',
+    gradient: false,
+    textSurface: [0.28, 0.014, 50],
+    tintSurface: [0.255, 0.013, 50],
+  },
 ] as const satisfies readonly ThemeDef[];
 
 export type ThemeId = (typeof THEMES)[number]['id'];

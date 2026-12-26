@@ -1,0 +1,287 @@
+/* Aegis: forged metal. Hard edges, narrow engraved headings, and one line of
+   burnished copper along the top of every card. */
+@import '@fontsource-variable/sofia-sans/index.css';
+@import '@fontsource-variable/sofia-sans-extra-condensed/index.css';
+
+[data-theme='aegis'] {
+  /* Surfaces */
+  --background: oklch(0.17 var(--surface-chroma, 0.008) var(--surface-hue, 50));
+  --card: oklch(0.215 var(--surface-chroma, 0.011) var(--surface-hue, 50));
+  --popover: oklch(0.215 var(--surface-chroma, 0.011) var(--surface-hue, 50));
+  --muted: oklch(0.255 var(--surface-chroma, 0.013) var(--surface-hue, 50));
+  --input: oklch(0.255 var(--surface-chroma, 0.013) var(--surface-hue, 50));
+  --base-50: oklch(0.37 var(--surface-chroma, 0.018) var(--surface-hue, 50));
+  --base-100: oklch(0.325 var(--surface-chroma, 0.016) var(--surface-hue, 50));
+  --base-200: oklch(0.28 var(--surface-chroma, 0.014) var(--surface-hue, 50));
+  --base-300: oklch(0.255 var(--surface-chroma, 0.013) var(--surface-hue, 50));
+  --base-400: oklch(0.215 var(--surface-chroma, 0.011) var(--surface-hue, 50));
+  --base-500: oklch(0.19 var(--surface-chroma, 0.009) var(--surface-hue, 50));
+  --base-600: oklch(0.17 var(--surface-chroma, 0.008) var(--surface-hue, 50));
+  --base-700: oklch(0.15 var(--surface-chroma, 0.007) var(--surface-hue, 50));
+  --base-800: oklch(0.13 var(--surface-chroma, 0.006) var(--surface-hue, 50));
+  --base-900: oklch(0.11 var(--surface-chroma, 0.005) var(--surface-hue, 50));
+  --base-950: oklch(0.09 var(--surface-chroma, 0.004) var(--surface-hue, 50));
+
+  /* Text */
+  --foreground: oklch(0.945 0.012 75);
+  --card-foreground: oklch(0.945 0.012 75);
+  --popover-foreground: oklch(0.945 0.012 75);
+  --base-content: oklch(0.945 0.012 75);
+  --muted-foreground: oklch(0.74 0.022 65);
+  --text-primary: oklch(0.945 0.012 75);
+  --text-secondary: oklch(0.86 0.018 70);
+  --text-muted: oklch(0.74 0.022 65);
+
+  /* Colors */
+  --primary: oklch(0.795 0.086 59);
+  --primary-hover: oklch(0.85 0.075 62);
+  --primary-foreground: oklch(0.19 0.02 55);
+  --secondary: oklch(0.29 0.016 50);
+  --secondary-hover: oklch(0.345 0.02 52);
+  --secondary-foreground: oklch(0.945 0.012 75);
+  --accent: oklch(0.31 0.022 55);
+  --accent-foreground: oklch(0.945 0.012 75);
+  --interactive: oklch(0.86 0.035 75);
+  --interactive-foreground: oklch(0.19 0.02 55);
+  --border: oklch(0.39 0.028 55);
+  --border-glow: var(--border);
+
+  /* Ink */
+  --foreground-strong: oklch(0.985 0.006 80);
+  --accent-ink: oklch(0.795 0.086 59);
+  --secondary-ink: oklch(0.86 0.035 75);
+  --secondary-ink-hover: oklch(0.92 0.03 78);
+
+  /* Status */
+  --success: oklch(0.78 0.14 148);
+  --success-foreground: oklch(0.17 0.04 148);
+  --success-surface: oklch(0.26 0.05 148);
+  --success-tint: oklch(0.96 0.03 140);
+  --warning: oklch(0.88 0.16 100);
+  --warning-foreground: oklch(0.2 0.04 95);
+  --warning-surface: oklch(0.28 0.05 90);
+  --warning-tint: oklch(0.97 0.035 100);
+  --error: oklch(0.749 0.162 15);
+  --error-foreground: oklch(0.16 0.04 18);
+  --error-surface: oklch(0.25 0.06 20);
+  --error-tint: oklch(0.96 0.02 20);
+  --error-strong-bg: color-mix(in oklab, var(--error) 20%, transparent);
+  --info: oklch(0.78 0.09 235);
+  --info-foreground: oklch(0.17 0.03 235);
+  --destructive: oklch(0.749 0.162 15);
+  --destructive-foreground: oklch(0.16 0.04 18);
+  --destructive-hover: oklch(0.81 0.115 18);
+  --selection: oklch(0.86 0.035 75);
+  --selection-foreground: oklch(0.19 0.02 55);
+  --selection-surface: oklch(0.32 0.03 60);
+
+  /* Main action */
+  --primary-fill: oklch(0.735 0.107 57);
+  --primary-fill-end: var(--primary-fill);
+  --primary-fill-foreground: oklch(0.19 0.02 55);
+  --primary-fill-muted: oklch(0.28 0.035 55);
+  --primary-fill-border: transparent;
+  --primary-fill-hover: oklch(0.67 0.105 56);
+  --primary-fill-hover-end: var(--primary-fill-hover);
+  --primary-fill-hover-filter: none;
+  --primary-fill-inset: transparent;
+  --primary-fill-inset-hover: transparent;
+
+  /* Colored fills and their label */
+  --success-fill: oklch(0.48 0.11 148);
+  --warning-fill: oklch(0.49 0.09 85);
+  --interactive-fill: oklch(0.46 0.035 65);
+  --accent-fill: oklch(0.44 0.05 55);
+  --selection-fill: oklch(0.46 0.035 65);
+  --destructive-fill: oklch(0.53 0.2 20);
+  --accent-fill-hover: oklch(0.5 0.06 57);
+  --fill-foreground: #ffffff;
+
+  /* Disabled */
+  --disabled-bg: var(--base-200);
+  --disabled-foreground: var(--muted-foreground);
+  --disabled-opacity: 1;
+  --disabled-image: none;
+  --disabled-icon: var(--disabled-foreground);
+
+  /* Glow */
+  --glow-primary: transparent;
+  --glow-interactive: transparent;
+  --glow-info: transparent;
+  --glow-error: transparent;
+  --elevated-ring: var(--border);
+
+  /* Surface backgrounds */
+  --brand-bg: none;
+  --brand-gradient: linear-gradient(
+    to right,
+    var(--primary-fill),
+    var(--primary-fill-end)
+  );
+  --brand-gradient-hover: linear-gradient(
+    to right,
+    var(--primary-fill-hover),
+    var(--primary-fill-hover-end)
+  );
+  --brand-success-bg: none;
+  --brand-destructive-bg: none;
+  --brand-warning-bg: none;
+  --brand-error-bg: linear-gradient(
+    color-mix(in oklab, var(--error) 12%, transparent),
+    color-mix(in oklab, var(--error) 12%, transparent)
+  );
+  --brand-error-bg-hover: linear-gradient(
+    color-mix(in oklab, var(--error) 22%, transparent),
+    color-mix(in oklab, var(--error) 22%, transparent)
+  );
+  --brand-hero-bg: none;
+  --brand-cta-bg: none;
+  --hero-blob-1: transparent;
+  --hero-blob-2: transparent;
+
+  /* Control backgrounds: one color each, because they carry the states.
+     Warm films, so they work on any surface. */
+  --control-hover-base: transparent;
+  --brand-secondary-bg: linear-gradient(
+    oklch(0.93 0.03 70 / 7%),
+    oklch(0.93 0.03 70 / 7%)
+  );
+  --brand-secondary-bg-hover: linear-gradient(
+    oklch(0.93 0.03 70 / 14%),
+    oklch(0.93 0.03 70 / 14%)
+  );
+  --brand-edit-bg: linear-gradient(
+    oklch(0.93 0.03 70 / 17%),
+    oklch(0.93 0.03 70 / 17%)
+  );
+  --brand-edit-bg-hover: linear-gradient(
+    oklch(0.93 0.03 70 / 24%),
+    oklch(0.93 0.03 70 / 24%)
+  );
+  --brand-highlight-bg: linear-gradient(
+    oklch(0.93 0.03 70 / 11%),
+    oklch(0.93 0.03 70 / 11%)
+  );
+  --brand-highlight-bg-hover: linear-gradient(
+    oklch(0.93 0.03 70 / 18%),
+    oklch(0.93 0.03 70 / 18%)
+  );
+  --brand-close-bg: linear-gradient(
+    oklch(0.93 0.03 70 / 7%),
+    oklch(0.93 0.03 70 / 7%)
+  );
+  --brand-close-bg-hover: linear-gradient(
+    oklch(0.93 0.03 70 / 18%),
+    oklch(0.93 0.03 70 / 18%)
+  );
+  --brand-error-action-bg: linear-gradient(
+    var(--destructive-fill),
+    var(--destructive-fill)
+  );
+  --brand-error-action-bg-hover: linear-gradient(
+    oklch(0.46 0.17 20),
+    oklch(0.46 0.17 20)
+  );
+  --brand-control-bg: linear-gradient(
+    oklch(0.93 0.03 70 / 4%),
+    oklch(0.93 0.03 70 / 4%)
+  );
+  --brand-control-bg-hover: linear-gradient(
+    oklch(0.93 0.03 70 / 9%),
+    oklch(0.93 0.03 70 / 9%)
+  );
+  --brand-control-bg-open: linear-gradient(
+    oklch(0.93 0.03 70 / 12%),
+    oklch(0.93 0.03 70 / 12%)
+  );
+  --brand-control-bg-checked: linear-gradient(
+    oklch(0.93 0.03 70 / 12%),
+    oklch(0.93 0.03 70 / 12%)
+  );
+  --radio-indicator-bg: linear-gradient(var(--primary), var(--primary));
+  --brand-title-bg: linear-gradient(var(--foreground), var(--foreground));
+
+  /* Edges, fields and focus. A field needs 3:1 on a card; a hairline does not. */
+  --secondary-edge: oklch(0.48 0.035 58);
+  --select-edge: var(--field-border);
+  --select-edge-hover: oklch(0.62 0.045 60);
+  --select-edge-open: var(--primary);
+  --node-edge: oklch(0.5 0.04 58);
+  --field-border: oklch(0.53 0.035 58);
+  --field-border-quiet: var(--field-border);
+  --ring: oklch(0.83 0.08 60);
+  --focus-halo: color-mix(in oklab, var(--ring) 70%, transparent);
+
+  /* Label and icon shadows */
+  --label-shadow: 0 0 0 transparent;
+  --label-shadow-tint: 0 0 0 transparent;
+  --label-shadow-soft: 0 0 0 transparent;
+  --icon-shadow: 0 0 0 transparent;
+  --icon-shadow-soft: 0 0 0 transparent;
+
+  /* Shape */
+  --radius: 2px;
+  --control-radius: 0px;
+  --button-radius: 0px;
+  --panel-radius: 2px;
+  --card-radius: 2px;
+  --section-radius: 2px;
+
+  /* Depth: a copper line along the top of every card */
+  --elevation: 0.5;
+  --card-edge: inset 0 2px 0 oklch(0.7 0.105 58);
+  --card-lip: 0px;
+  --card-shadow: inset 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / 0.35);
+  --card-shadow-hover:
+    inset 0 0 0 1px var(--field-border), 0 3px 6px rgb(0 0 0 / 0.45);
+  --card-shadow-active:
+    inset 0 0 0 1px var(--field-border), 0 1px 2px rgb(0 0 0 / 0.35);
+  --card-lift: 0px;
+  --button-highlight: 0 0 #0000;
+  --button-highlight-tint: 0 0 #0000;
+
+  /* Type */
+  --body-font: 'Sofia Sans Variable', system-ui, Helvetica, Arial, sans-serif;
+  --heading-font:
+    'Sofia Sans Extra Condensed Variable', 'Sofia Sans Variable', system-ui,
+    sans-serif;
+  --heading-weight-medium: 600;
+  --heading-weight-semibold: 700;
+  --heading-weight-bold: 700;
+  --heading-tracking: 0.02em;
+  --heading-tracking-tight: 0.005em;
+  --heading-size-adjust: 0.66;
+  --button-weight: 600;
+  --link-cue: none;
+
+  /* Sidebar */
+  --sidebar: oklch(0.19 var(--surface-chroma, 0.009) var(--surface-hue, 50));
+  --sidebar-foreground: oklch(0.945 0.012 75);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: oklch(0.19 0.02 55);
+  --sidebar-accent: oklch(0.29 0.016 50);
+  --sidebar-accent-foreground: oklch(0.945 0.012 75);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+
+  /* Charts */
+  --chart-1: var(--primary);
+  --chart-2: oklch(0.72 0.08 235);
+  --chart-3: oklch(0.88 0.12 100);
+  --chart-4: oklch(0.7 0.1 330);
+  --chart-5: oklch(0.74 0.11 150);
+
+  /* Domain colors, same meaning: lighter as text, darker under a white label */
+  --current-pick: oklch(0.55 0.155 149.2);
+  --current-pick-foreground: #ffffff;
+  --live: oklch(0.585 0.22 25.3);
+  --discord: oklch(0.545 0.204 277.1);
+  --medal-bronze: oklch(0.56 0.163 49);
+  --medal-bronze-foreground: #ffffff;
+  --ban-ink: oklch(0.75 0.155 20);
+  --discord-ink: oklch(0.75 0.13 277);
+  --draft-normal-ink: oklch(0.77 0.155 48);
+  --draft-shuffle-ink: oklch(0.76 0.155 304);
+  --role-admin-ink: oklch(0.75 0.155 27);
+  --role-staff-ink: oklch(0.75 0.13 263);
+}
