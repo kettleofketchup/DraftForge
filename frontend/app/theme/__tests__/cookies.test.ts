@@ -153,3 +153,36 @@ describe('without cookie access', () => {
     },
   );
 });
+
+describe('the setting of the Activity', () => {
+  const stored = new Map<string, string>();
+  beforeEach(() => {
+    stored.clear();
+    vi.resetModules();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+      removeItem: (key: string) => stored.delete(key),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('lasts through a reload', async () => {
+    const first = await import('../cookies');
+    expect(first.activityOrgThemesAllowed()).toBe(true);
+    first.setActivityOrgThemesAllowed(false);
+    expect(first.activityOrgThemesAllowed()).toBe(false);
+
+    vi.resetModules();
+    const second = await import('../cookies');
+    expect(second.activityOrgThemesAllowed()).toBe(false);
+    second.setActivityOrgThemesAllowed(true);
+    expect(stored.size).toBe(0);
+  });
+
+  it('leaves the site cookie alone', async () => {
+    const cookies = await import('../cookies');
+    cookies.setActivityOrgThemesAllowed(false);
+    expect(cookies.readOrgThemesAllowed(document.cookie)).toBe(true);
+  });
+});

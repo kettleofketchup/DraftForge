@@ -2,15 +2,22 @@ import { Check } from 'lucide-react';
 import { useState } from 'react';
 
 import { SecondaryButton } from '~/components/ui/buttons';
+import { Label } from '~/components/ui/label';
+import { Switch } from '~/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
-import { setViewerTheme } from '~/theme/cookies';
+import { setOrgThemesAllowed, setViewerTheme } from '~/theme/cookies';
 import { DEFAULT_THEME_ID, THEMES, type ThemeId } from '~/theme/registry';
-import { SITE_DEFAULT, useViewerTheme } from '~/theme/useViewerTheme';
+import {
+  SITE_DEFAULT,
+  useOrgThemesAllowed,
+  useViewerTheme,
+} from '~/theme/useViewerTheme';
 import { ThemeSpecimen } from './ThemeSpecimen';
 import { ThemeTile } from './ThemeTile';
 
 export function ThemesPage() {
   const choice = useViewerTheme();
+  const orgThemesAllowed = useOrgThemesAllowed();
   const followsDefault = choice === SITE_DEFAULT;
   const [picked, setPicked] = useState<ThemeId | null>(null);
   const compared =
@@ -36,6 +43,16 @@ export function ThemesPage() {
             />
           ))}
         </ul>
+        <div className="flex items-center gap-3">
+          <Switch
+            id="org-themes"
+            checked={orgThemesAllowed}
+            onCheckedChange={setOrgThemesAllowed}
+          />
+          <Label htmlFor="org-themes">
+            Show organization themes on their pages
+          </Label>
+        </div>
         <SecondaryButton
           className="self-start"
           aria-pressed={followsDefault}

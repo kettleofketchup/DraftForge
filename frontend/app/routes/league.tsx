@@ -20,10 +20,12 @@ import { useIsLeagueAdmin, useIsLeagueStaff } from '~/hooks/usePermissions';
 import { memberCountDisplay } from '~/lib/memberCountDisplay';
 import { generateMeta } from '~/lib/seo';
 import type { LeagueSSR } from '~/lib/ssr-types';
+import { queryClient } from '~/root';
 import { useLeagueStore } from '~/store/leagueStore';
 import { useOrgStore } from '~/store/orgStore';
 import { useUserCacheStore } from '~/store/userCacheStore';
 import { useUserStore } from '~/store/userStore';
+import { warmOrgTheme } from '~/theme/warm';
 import type { Route } from './+types/league';
 
 export async function loader({ params }: Route.LoaderArgs) {
@@ -38,6 +40,10 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
 
   try {
     const league = await fetchLeague(pk);
+    await warmOrgTheme(
+      queryClient,
+      league.organization?.pk ?? league.organization_id,
+    );
     return { league };
   } catch {
     return { league: null };

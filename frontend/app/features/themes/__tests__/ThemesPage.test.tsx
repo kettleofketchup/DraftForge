@@ -21,7 +21,14 @@ import {
   SelectValue,
 } from '~/components/ui/select';
 import { TooltipProvider } from '~/components/ui/tooltip';
-import { readViewerTheme, setViewerTheme, THEME_COOKIE } from '~/theme/cookies';
+import {
+  ORG_THEMES_COOKIE,
+  ORG_THEMES_OFF,
+  readViewerTheme,
+  setOrgThemesAllowed,
+  setViewerTheme,
+  THEME_COOKIE,
+} from '~/theme/cookies';
 import { DEFAULT_THEME_ID, themeDef, THEMES } from '~/theme/registry';
 import { ThemesPage, ThemeSpecimen } from '..';
 
@@ -38,6 +45,10 @@ const tile = (id: string) => screen.getByTestId(`theme-tile-${id}`);
 const useButton = (id: string) => screen.getByTestId(`theme-use-${id}`);
 const siteDefault = () =>
   screen.getByRole('button', { name: 'Use site default' });
+const orgThemes = () =>
+  screen.getByRole('switch', {
+    name: 'Show organization themes on their pages',
+  });
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -48,7 +59,10 @@ beforeAll(() => {
   Element.prototype.scrollIntoView ??= () => {};
   Element.prototype.hasPointerCapture ??= () => false;
 });
-beforeEach(() => setViewerTheme(null));
+beforeEach(() => {
+  setViewerTheme(null);
+  setOrgThemesAllowed(true);
+});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -99,9 +113,22 @@ describe('ThemesPage', () => {
     expect(siteDefault()).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('does not mention organization themes', () => {
+  it('turns organization themes off and on', async () => {
     render(page);
-    expect(document.body.textContent).not.toMatch(/organization/i);
+    const toggle = orgThemes();
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(document.cookie).toContain(`${ORG_THEMES_COOKIE}=${ORG_THEMES_OFF}`);
+    await userEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(document.cookie).not.toContain(ORG_THEMES_COOKIE);
+  });
+
+  it('starts the organization switch from the cookie', () => {
+    setOrgThemesAllowed(false);
+    render(page);
+    expect(orgThemes()).not.toBeChecked();
   });
 
   it('claims no choice in server HTML', () => {

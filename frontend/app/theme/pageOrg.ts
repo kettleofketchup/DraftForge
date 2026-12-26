@@ -167,7 +167,10 @@ export function subscribePageOrgSources(
   onChange: () => void,
 ): () => void {
   const unsubscribes = [
-    client.getQueryCache().subscribe(onChange),
+    client.getQueryCache().subscribe(({ type }) => {
+      // The other events also fire while components render and change no data.
+      if (type === 'updated' || type === 'removed') onChange();
+    }),
     useLeagueStore.subscribe(onChange),
     useHeroDraftStore.subscribe(onChange),
     useUserStore.subscribe(onChange),

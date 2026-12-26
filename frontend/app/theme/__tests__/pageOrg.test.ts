@@ -306,6 +306,14 @@ it('uses the committed page, not the address bar', () => {
 });
 
 describe('subscribePageOrgSources', () => {
+  it('is silent when a component mounts a query, which happens while it renders', () => {
+    const onChange = vi.fn();
+    const unsubscribe = subscribePageOrgSources(client, onChange);
+    client.getQueryCache().build(client, { queryKey: ['event', 7] });
+    expect(onChange).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
   it('reports every source and stops when unsubscribed', async () => {
     const onChange = vi.fn();
     const unsubscribe = subscribePageOrgSources(client, onChange);

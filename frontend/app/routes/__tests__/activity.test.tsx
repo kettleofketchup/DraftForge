@@ -116,6 +116,7 @@ vi.mock('~/components/ui/dropdown-menu', () => {
     DropdownMenuLabel: Pass,
     DropdownMenuTrigger: Pass,
     DropdownMenuSeparator: () => null,
+    DropdownMenuCheckboxItem: Pass,
     DropdownMenuItem: ({
       children,
       onSelect,

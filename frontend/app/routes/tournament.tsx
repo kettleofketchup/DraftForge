@@ -3,6 +3,7 @@ import { generateMeta } from '~/lib/seo';
 import type { TournamentSSR } from '~/lib/ssr-types';
 import TournamentDetailPage from '~/pages/tournament/TournamentDetailPage';
 import { queryClient } from '~/root';
+import { warmOrgTheme } from '~/theme/warm';
 import type { Route } from './+types/tournament';
 
 export async function loader({ params }: Route.LoaderArgs) {
@@ -21,6 +22,7 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
     const tournament = await fetchTournament(pk);
     // Seed TanStack Query cache so useTournament() doesn't re-fetch
     queryClient.setQueryData(['tournament', pk], tournament);
+    await warmOrgTheme(queryClient, tournament.organization_pk);
     return { tournament };
   } catch {
     return { tournament: null };

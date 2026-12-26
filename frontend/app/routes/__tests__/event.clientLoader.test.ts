@@ -16,6 +16,10 @@ vi.mock('~/components/api/api', async (importOriginal) => ({
   getEvent: h.getEvent,
 }));
 
+vi.mock('~/theme/warm', () => ({
+  warmOrgTheme: () => Promise.resolve(),
+}));
+
 import { clientLoader as eventLoader } from '../event';
 import { clientLoader as rollCallLoader } from '../rollcall';
 

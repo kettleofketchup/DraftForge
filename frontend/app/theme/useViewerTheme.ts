@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
+import { activityOrgThemesAllowed } from './cookies';
 import { subscribeThemeInputs, viewerThemeInputs } from './inputs';
 import type { ThemeId } from './registry';
 
@@ -15,3 +16,16 @@ export function useViewerTheme(): ViewerThemeChoice {
     () => null,
   );
 }
+
+const allowed = () => true;
+
+/** Whether this browser shows organization themes; true on the server and while hydrating. */
+export const useOrgThemesAllowed = (): boolean =>
+  useSyncExternalStore(
+    subscribeThemeInputs,
+    () => viewerThemeInputs().orgThemesAllowed,
+    allowed,
+  );
+
+export const useActivityOrgThemesAllowed = (): boolean =>
+  useSyncExternalStore(subscribeThemeInputs, activityOrgThemesAllowed, allowed);
