@@ -9,11 +9,13 @@ import {
   type ContrastPair,
   type Layer,
 } from '../../app/theme/contract';
+import type { ThemeId } from '../../app/theme/registry';
 import {
   baseNeonTokens,
   currentNeonTokens,
   measurePair,
   mergeFrozen,
+  themeTokens,
 } from './support/themeCss';
 
 const APP_DIR = fileURLToPath(new URL('../../app/', import.meta.url));
@@ -22,7 +24,9 @@ const FIXTURE = fileURLToPath(
 );
 const WRITE = process.env.WRITE_NEON_BASELINE === '1';
 
-type Floors = Record<string, { untinted: number }>;
+/** Lowest contrast neon may have, as designed and under an organization's tint. */
+type Floor = { untinted?: number; tinted?: number };
+type Floors = Record<string, Floor>;
 
 const readFloors = (): Floors =>
   existsSync(FIXTURE)
@@ -171,18 +175,70 @@ it.each<[string, Layer[], number]>([
   expect(Math.abs(measured - expected)).toBeLessThanOrEqual(0.05);
 });
 
-// Needs the base commit, which CI does not have.
+const TINT_CHROMAS = [0.015, 0.03, 0.045];
+const TINT_HUES = Array.from({ length: 72 }, (_, i) => i * 5);
+
+/** The worst value of every pair over all tints, by pair id. */
+function measureTinted(id: ThemeId): Map<string, number> {
+  const worst = new Map<string, number>();
+  for (const chroma of TINT_CHROMAS)
+    for (const hue of TINT_HUES) {
+      const tokens = themeTokens(id, {
+        '--surface-hue': `${hue}`,
+        '--surface-chroma': `${chroma}`,
+      });
+      for (const p of CONTRAST_PAIRS)
+        worst.set(
+          p.id,
+          Math.min(worst.get(p.id) ?? Infinity, measurePair(tokens, p)),
+        );
+    }
+  return worst;
+}
+
+const neonTinted = measureTinted('neon');
+
+/** Adds what is missing; a recorded value never changes. */
+function mergeFloors(existing: Floors, computed: Floors): Floors {
+  return Object.fromEntries(
+    [...new Set([...Object.keys(existing), ...Object.keys(computed)])]
+      .sort()
+      .map((id) => {
+        try {
+          return [id, mergeFrozen(existing[id] ?? {}, computed[id] ?? {})];
+        } catch (cause) {
+          throw new Error(id, { cause });
+        }
+      }),
+  );
+}
+
+it('floors gain a field but never change one', () => {
+  expect(
+    mergeFloors({ a: { untinted: 3 } }, { a: { tinted: 2 }, b: { tinted: 4 } }),
+  ).toEqual({ a: { untinted: 3, tinted: 2 }, b: { tinted: 4 } });
+  expect(() => mergeFloors({ a: { tinted: 3 } }, { a: { tinted: 2 } })).toThrow(
+    'a',
+  );
+});
+
+// Needs the base commit, which CI does not have. Its surfaces cannot be tinted,
+// so tinted floors come from the working tree; theme-parity proves both equal.
 it.runIf(WRITE)('writes the floors of the base commit', () => {
   const tokens = baseNeonTokens();
   const computed: Floors = {};
   for (const p of CONTRAST_PAIRS) {
     const value = measurePair(tokens, p);
-    if (value < p.min)
-      computed[p.id] = { untinted: Math.floor(value * 100) / 100 };
+    const tinted = neonTinted.get(p.id) ?? Infinity;
+    const floor = {
+      ...(value < p.min && { untinted: Math.floor(value * 100) / 100 }),
+      ...(tinted < p.min && { tinted: Math.floor(tinted * 100) / 100 }),
+    };
+    if (Object.keys(floor).length) computed[p.id] = floor;
   }
   writeFileSync(
     FIXTURE,
-    `${JSON.stringify(mergeFrozen(readFloors(), computed), null, 2)}\n`,
+    `${JSON.stringify(mergeFloors(readFloors(), computed), null, 2)}\n`,
   );
 });
 
@@ -190,13 +246,17 @@ it('neon meets every minimum, or its recorded floor', () => {
   const tokens = currentNeonTokens();
   const floors = readFloors();
   expect(Object.keys(floors).length).toBeGreaterThan(0);
-  const failures = CONTRAST_PAIRS.flatMap((p) => {
-    const value = measurePair(tokens, p);
-    const needed = Math.min(p.min, floors[p.id]?.untinted ?? p.min);
-    return value >= needed
-      ? []
-      : [`${p.id}: ${value.toFixed(2)}, needs ${needed}`];
-  });
+  const failures = CONTRAST_PAIRS.flatMap((p) =>
+    [
+      { kind: 'untinted', value: measurePair(tokens, p) } as const,
+      { kind: 'tinted', value: neonTinted.get(p.id) ?? 0 } as const,
+    ].flatMap(({ kind, value }) => {
+      const needed = Math.min(p.min, floors[p.id]?.[kind] ?? p.min);
+      return value >= needed
+        ? []
+        : [`${p.id}, ${kind}: ${value.toFixed(2)}, needs ${needed}`];
+    }),
+  );
   expect(failures).toEqual([]);
 });
 

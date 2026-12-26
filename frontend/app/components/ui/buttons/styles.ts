@@ -8,7 +8,7 @@ export const brandGradient =
 
 // Stroke + halo + cyan glow for labels sitting on brand-gradient surfaces.
 export const brandLabelOnGradient =
-  '[text-shadow:_0_1px_0_rgba(0,0,0,0.85),_0_2px_3px_rgba(0,0,0,0.5),_0_0_10px_var(--glow-cyan)] [&_svg]:text-white [&_svg]:drop-shadow-[0_1px_0_rgba(0,0,0,0.65)]';
+  '[text-shadow:_0_1px_0_rgba(0,0,0,0.85),_0_2px_3px_rgba(0,0,0,0.5),_0_0_10px_var(--glow-interactive)] [&_svg]:text-white [&_svg]:drop-shadow-[0_1px_0_rgba(0,0,0,0.65)]';
 
 // Brand secondary - supporting/contextual actions (subtle gradient + visible ring).
 // Control outlines use inset-ring: an outer ring-1 paints outside the box and any
@@ -17,7 +17,7 @@ export const brandSecondary =
   'bg-gradient-to-r from-selection/30 to-accent/25 inset-ring inset-ring-primary/70 text-foreground hover:from-selection/40 hover:to-accent/40';
 
 // Brand surface background - subtle purple gradient overlay matching homepage.
-// Defined as --brand-bg in :root (app.css). Uses arbitrary property [background-image:...]
+// Defined as --brand-bg in the theme files. Uses arbitrary property [background-image:...]
 // instead of bg-gradient-to-* so tailwind-merge doesn't strip coexisting bg-{color} classes
 // (e.g. bg-background on dialogs). Applied by default to Dialog and AlertDialog content.
 export const brandBg = '[background-image:var(--brand-bg)]';
@@ -26,14 +26,14 @@ export const brandBg = '[background-image:var(--brand-bg)]';
 // plus a subtle 1px inner-top highlight that reads as "lit from above",
 // giving the brand primary a neon-cyber lift without any bevel.
 export const brandGlowLift =
-  'shadow-[0_8px_20px_-8px_var(--glow-violet),inset_0_1px_0_rgba(255,255,255,0.18)]';
+  'shadow-[0_8px_20px_-8px_var(--glow-primary),inset_0_1px_0_rgba(255,255,255,0.18)]';
 
 // Brand glow shadow - visible on dark backgrounds, matches brand gradient
 // Defined as --shadow-brand-glow in @theme (app.css) for use with variants
 export const brandGlow = 'shadow-brand-glow';
 
 // Brand success surface - emerald-to-violet gradient for confirm dialogs and success containers.
-// Defined as --brand-success-bg in @theme (app.css). Uses arbitrary property to avoid
+// Defined as --brand-success-bg in the theme files. Uses arbitrary property to avoid
 // tailwind-merge conflicts with bg-* (background-color).
 export const brandSuccessBg = '[background-image:var(--brand-success-bg)]';
 
@@ -68,7 +68,7 @@ export const brandDialogPanel = 'bg-black/40 inset-ring inset-ring-white/10';
 // two text-color rules collide in source order.
 //
 // Body copy only — never use these for headlines, and never pair with a
-// text-shadow outline (use `text-outline-black` on display type instead).
+// text-shadow outline.
 export const brandReadableSuccess =
   '!text-success-tint font-medium tracking-[0.005em]';
 export const brandReadableWarning =

@@ -161,10 +161,10 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
                       className={cn(
                         'transition-all',
                         isActive
-                          ? 'drop-shadow-[0_0_6px_color-mix(in_oklab,var(--color-turn)_80%,transparent)]'
+                          ? 'drop-shadow-[0_0_6px_color-mix(in_oklab,var(--turn)_80%,transparent)]'
                           : isCompleted
-                            ? 'drop-shadow-[0_0_6px_color-mix(in_oklab,var(--color-ban)_60%,transparent)]'
-                            : 'drop-shadow-[0_0_4px_color-mix(in_oklab,var(--color-ban)_30%,transparent)]',
+                            ? 'drop-shadow-[0_0_6px_color-mix(in_oklab,var(--ban)_60%,transparent)]'
+                            : 'drop-shadow-[0_0_4px_color-mix(in_oklab,var(--ban)_30%,transparent)]',
                       )}
                     >
                       <div

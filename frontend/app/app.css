@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import '@fontsource-variable/inter/index.css';
+@import './styles/domain.css';
+@import './styles/theme-recipes.css';
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant draft-split (@media (min-width: 64rem) and (min-height: 56rem));
@@ -133,7 +135,7 @@ body {
   /* Inset, so a clipping ancestor cannot cut it. */
   button:focus-visible,
   [role='button']:focus-visible {
-    outline: 2px solid var(--color-ring);
+    outline: 2px solid var(--ring);
     outline-offset: -2px;
   }
 }
@@ -207,10 +209,54 @@ body {
   --color-selection: var(--selection);
   --color-selection-foreground: var(--selection-foreground);
 
-  /* Glow effects (neon accents) */
-  --color-glow-violet: var(--glow-violet);
-  --color-glow-cyan: var(--glow-cyan);
-  --color-glow-sky: var(--glow-sky);
+  /* Glow */
+  --color-glow-primary: var(--glow-primary);
+  --color-glow-interactive: var(--glow-interactive);
+  --color-glow-info: var(--glow-info);
+
+  /* Ink: text and icons */
+  --color-foreground-strong: var(--foreground-strong);
+  --color-accent-ink: var(--accent-ink);
+  --color-secondary-ink: var(--secondary-ink);
+  --color-secondary-ink-hover: var(--secondary-ink-hover);
+  --color-ban-ink: var(--ban-ink);
+  --color-draft-normal-ink: var(--draft-normal-ink);
+  --color-draft-shuffle-ink: var(--draft-shuffle-ink);
+  --color-role-admin-ink: var(--role-admin-ink);
+  --color-role-staff-ink: var(--role-staff-ink);
+  --color-discord-ink: var(--discord-ink);
+  --color-on-media: var(--on-media);
+  --color-on-bright: var(--on-bright);
+
+  /* Fills: the surface under a button or badge label */
+  --color-primary-fill: var(--primary-fill);
+  --color-primary-fill-end: var(--primary-fill-end);
+  --color-primary-fill-foreground: var(--primary-fill-foreground);
+  --color-primary-fill-border: var(--primary-fill-border);
+  --color-primary-fill-hover: var(--primary-fill-hover);
+  --color-primary-fill-hover-end: var(--primary-fill-hover-end);
+  --color-success-fill: var(--success-fill);
+  --color-warning-fill: var(--warning-fill);
+  --color-interactive-fill: var(--interactive-fill);
+  --color-accent-fill: var(--accent-fill);
+  --color-accent-fill-hover: var(--accent-fill-hover);
+  --color-selection-fill: var(--selection-fill);
+  --color-destructive-fill: var(--destructive-fill);
+  --color-fill-foreground: var(--fill-foreground);
+  --color-error-strong-bg: var(--error-strong-bg);
+  --color-disabled-foreground: var(--disabled-foreground);
+
+  /* Edges, fields and focus */
+  --color-secondary-edge: var(--secondary-edge);
+  --color-select-edge: var(--select-edge);
+  --color-select-edge-hover: var(--select-edge-hover);
+  --color-select-edge-open: var(--select-edge-open);
+  --color-field: var(--field-border);
+  --color-field-quiet: var(--field-border-quiet);
+  --color-focus-halo: var(--focus-halo);
+  --color-bracket-edge-win: var(--bracket-edge-win);
+  --color-bracket-edge-lose: var(--bracket-edge-lose);
+  --color-bracket-edge-idle: var(--bracket-edge-idle);
 
   /* Border glow */
   --color-border-glow: var(--border-glow);
@@ -220,7 +266,7 @@ body {
   --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
 
-  /* Domain colors (values in the "Domain colors" :root block) */
+  /* Domain colors (values in styles/domain.css) */
   --color-radiant: var(--radiant);
   --color-radiant-surface: var(--radiant-surface);
   --color-dire: var(--dire);
@@ -299,334 +345,16 @@ body {
 }
 
 :root {
-  /* Brand surface gradients (background-image, not background-color — avoids tailwind-merge conflicts) */
-  --brand-bg: linear-gradient(
-    to bottom right,
-    color-mix(in oklab, var(--primary) 10%, transparent),
-    transparent,
-    color-mix(in oklab, var(--accent) 10%, transparent)
-  );
-  /* Brand primary gradient, violet-500 to blue-500 (same as brandGradient) */
-  --brand-gradient: linear-gradient(
-    to right,
-    oklch(0.606 0.25 292.717),
-    oklch(0.623 0.214 259.815)
-  );
-  --brand-success-bg: linear-gradient(
-    135deg,
-    rgba(5, 150, 105, 0.28) 0%,
-    rgba(67, 56, 202, 0.18) 60%,
-    rgba(124, 58, 237, 0.12) 100%
-  );
-  /* Layered over an opaque bg-background, so the dialog never shows through. */
-  --brand-destructive-bg: linear-gradient(
-    135deg,
-    color-mix(in oklch, var(--destructive) 34%, transparent) 0%,
-    color-mix(in oklch, var(--destructive) 24%, transparent) 60%,
-    color-mix(in oklch, var(--primary) 14%, transparent) 100%
-  );
-  --brand-warning-bg: linear-gradient(
-    135deg,
-    color-mix(in oklch, var(--warning) 26%, transparent) 0%,
-    color-mix(in oklch, var(--warning) 16%, transparent) 60%,
-    color-mix(in oklch, var(--primary) 12%, transparent) 100%
-  );
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
   font-weight: 400;
 
   color-scheme: dark;
-  color: rgba(255, 255, 255, 0.87);
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  --radius: 0.625rem;
-
-  /* ===== Core shadcn variables (light mode) ===== */
-  --background: oklch(0.985 0.002 265);
-  --foreground: oklch(0.145 0.028 267);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0.028 267);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0.028 267);
-  --primary: oklch(0.5 0.2 265);
-  --primary-foreground: oklch(0.985 0.002 265);
-  --secondary: oklch(0.95 0.01 265);
-  --secondary-foreground: oklch(28.537% 0.07299 264.975);
-  --muted: oklch(0.95 0.01 265);
-  --muted-foreground: oklch(0.5 0.03 265);
-  --accent: oklch(0.95 0.015 265);
-  --accent-foreground: oklch(0.2 0.04 265);
-  --destructive: oklch(0.55 0.22 25);
-  --border: oklch(0.9 0.015 265);
-  --input: oklch(0.9 0.015 265);
-  --ring: oklch(0.5 0.2 265);
-
-  /* ===== Base/Surface scale (light mode - inverted) ===== */
-  --base-50: oklch(0.98 0.005 265);
-  --base-100: oklch(0.96 0.008 265);
-  --base-200: oklch(0.94 0.01 265);
-  --base-300: oklch(0.9 0.015 265);
-  --base-400: oklch(0.85 0.02 265);
-  --base-500: oklch(0.75 0.03 265);
-  --base-600: oklch(0.6 0.04 265);
-  --base-700: oklch(0.45 0.05 265);
-  --base-800: oklch(0.3 0.05 265);
-  --base-900: oklch(0.2 0.04 265);
-  --base-950: oklch(0.145 0.028 267);
-  --base-content: oklch(0.145 0.028 267);
-
-  /* ===== Interactive (cyan/teal) ===== */
-  --interactive: oklch(0.55 0.18 195);
-  --interactive-foreground: oklch(0.985 0.002 265);
-
-  /* ===== Status colors ===== */
-  --warning: oklch(0.75 0.18 85);
-  --warning-foreground: oklch(0.2 0.05 85);
-  --success: oklch(0.6 0.18 155);
-  --success-foreground: oklch(0.985 0.002 265);
-  --info: oklch(0.55 0.18 240);
-  --info-foreground: oklch(0.985 0.002 265);
-
-  /* ===== Charts ===== */
-  --chart-1: oklch(0.5 0.2 265);
-  --chart-2: oklch(0.55 0.18 195);
-  --chart-3: oklch(0.75 0.18 85);
-  --chart-4: oklch(0.55 0.22 300);
-  --chart-5: oklch(0.6 0.18 155);
-
-  /* ===== Sidebar ===== */
-  --sidebar: oklch(0.98 0.005 265);
-  --sidebar-foreground: oklch(0.145 0.028 267);
-  --sidebar-primary: oklch(0.5 0.2 265);
-  --sidebar-primary-foreground: oklch(0.985 0.002 265);
-  --sidebar-accent: oklch(0.95 0.015 265);
-  --sidebar-accent-foreground: oklch(0.2 0.04 265);
-  --sidebar-border: oklch(0.9 0.015 265);
-  --sidebar-ring: oklch(0.5 0.2 265);
 }
-.dark {
-  /* ===== ESPORTS CYBER THEME ===== */
-  /* Neon cyber esports | Dota-style draft UI | Dark mode first */
-
-  /* ===== Core shadcn variables ===== */
-  /* Background: slate-900 (lightened for shadow visibility) */
-  --background: oklch(0.208 0.042 265);
-  --foreground: oklch(0.968 0.007 248);
-  /* Card: slate-800 (elevated surface) */
-  --card: oklch(0.279 0.041 260);
-  --card-foreground: oklch(0.968 0.007 248);
-  /* Popover: dark neutral grey */
-  --popover: oklch(0.22 0.01 260);
-  --popover-foreground: oklch(0.968 0.007 248);
-  /* Primary: violet-400 (brighter for contrast) */
-  --primary: oklch(0.702 0.183 293);
-  --primary-hover: oklch(0.811 0.111 293);
-  --primary-active: oklch(0.606 0.25 293);
-  --primary-foreground: oklch(0.145 0.042 265);
-  /* Secondary: cyan (similar scale to primary) */
-  --secondary: oklch(0.702 0.183 195);
-  --secondary-hover: oklch(0.811 0.111 195);
-  --secondary-active: oklch(0.606 0.25 195);
-  --secondary-foreground: oklch(0.145 0.042 195);
-  /* Muted: slate-800 */
-  --muted: oklch(0.279 0.041 260);
-  --muted-foreground: oklch(0.704 0.04 257);
-  /* Accent: sky-600 (darker for readability) */
-  --accent: oklch(0.52 0.14 233);
-  --accent-foreground: oklch(0.95 0.02 233);
-  /* Destructive: rose-500 */
-  --destructive: oklch(0.645 0.246 16);
-  --destructive-foreground: oklch(0.968 0.007 248);
-  /* Border: slate-700, violet for glow */
-  --border: oklch(0.372 0.044 257);
-  --border-glow: oklch(0.702 0.183 293);
-  --input: oklch(0.279 0.041 260);
-  --ring: oklch(0.702 0.183 293);
-
-  /* ===== Base/Surface scale (slate-tinted) ===== */
-  /* 100 = lightest (elevated cards), 900 = page bg */
-  --base-50: oklch(0.45 0.03 260);
-  --base-100: oklch(0.4 0.035 260);
-  --base-200: oklch(0.35 0.04 260);
-  --base-300: oklch(0.32 0.042 260);
-  --base-400: oklch(0.279 0.041 260);
-  --base-500: oklch(0.24 0.042 263);
-  --base-600: oklch(0.208 0.042 265);
-  --base-700: oklch(0.18 0.042 265);
-  --base-800: oklch(0.155 0.042 265);
-  --base-900: oklch(0.129 0.042 265);
-  --base-950: oklch(0.11 0.04 265);
-  --base-content: oklch(0.968 0.007 248);
-
-  /* ===== Text scale (slate) ===== */
-  --text-primary: oklch(0.968 0.007 248);
-  --text-secondary: oklch(0.828 0.028 257);
-  --text-muted: oklch(0.704 0.04 257);
-
-  /* ===== Interactive (cyan-400 esports flair) ===== */
-  --interactive: oklch(0.789 0.154 212);
-  --interactive-foreground: oklch(0.129 0.042 265);
-
-  /* ===== Status colors (intentional accents) ===== */
-  /* Success: emerald-400 */
-  --success: oklch(0.765 0.177 163);
-  --success-foreground: oklch(0.15 0.04 163);
-  /* Warning: amber-400 */
-  --warning: oklch(0.82 0.164 84);
-  --warning-foreground: oklch(0.18 0.05 84);
-  /* Error: rose-500 */
-  --error: oklch(0.645 0.246 16);
-  --error-foreground: oklch(0.968 0.007 248);
-  /* Info: sky-400 */
-  --info: oklch(0.746 0.16 233);
-  --info-foreground: oklch(0.129 0.042 265);
-  /* Selection: violet-500 */
-  --selection: oklch(0.606 0.25 293);
-  --selection-foreground: oklch(0.968 0.007 248);
-
-  /* ===== Glow colors (neon accents) ===== */
-  --glow-violet: oklch(0.702 0.183 293 / 50%);
-  --glow-cyan: oklch(0.789 0.154 212 / 50%);
-  --glow-sky: oklch(0.746 0.16 233 / 50%);
-
-  /* ===== Charts ===== */
-  --chart-1: oklch(0.702 0.183 293);
-  --chart-2: oklch(0.789 0.154 212);
-  --chart-3: oklch(0.82 0.164 84);
-  --chart-4: oklch(0.673 0.182 277);
-  --chart-5: oklch(0.765 0.177 163);
-
-  /* ===== Sidebar ===== */
-  --sidebar: oklch(0.155 0.042 265);
-  --sidebar-foreground: oklch(0.968 0.007 248);
-  --sidebar-primary: oklch(0.702 0.183 293);
-  --sidebar-primary-foreground: oklch(0.145 0.042 265);
-  --sidebar-accent: oklch(0.279 0.041 260);
-  --sidebar-accent-foreground: oklch(0.968 0.007 248);
-  --sidebar-border: oklch(0.372 0.044 257);
-  --sidebar-ring: oklch(0.702 0.183 293);
-}
-
-/* ===== Domain colors =====
-   Fixed meanings that must look the same on every page (docs/THEMING-GUIDE.md,
-   "Domain Colors"). One value for both themes: the site renders dark-only.
-   Change a meaning's color here, never at the call site. */
-:root {
-  /* Team sides */
-  --radiant: oklch(0.792 0.209 151.7);
-  --radiant-surface: oklch(0.266 0.065 152.9);
-  --dire: oklch(0.704 0.191 22.2);
-  --dire-surface: oklch(0.258 0.092 26);
-  /* Game-neutral sides (no Radiant/Dire meaning) */
-  --side-first: oklch(0.746 0.16 233);
-  --side-first-surface: oklch(0.27 0.07 238);
-  --side-second: oklch(0.78 0.14 300);
-  --side-second-surface: oklch(0.27 0.08 300);
-
-  /* Draft actions */
-  --pick: oklch(0.792 0.209 151.7);
-  --pick-surface: oklch(0.266 0.065 152.9);
-  --ban: oklch(0.704 0.191 22.2);
-  --ban-surface: oklch(0.258 0.092 26);
-  --turn: oklch(0.852 0.199 91.9);
-  --turn-foreground: oklch(0.21 0.034 264.7);
-  /* Team draft: the pick or captain acting now (hero draft uses turn) */
-  --current-pick: oklch(0.627 0.194 149.2);
-  --current-pick-foreground: oklch(0.985 0.002 265);
-
-  /* Draft styles */
-  --draft-snake: oklch(0.723 0.219 149.6);
-  --draft-normal: oklch(0.705 0.213 47.6);
-  --draft-shuffle: oklch(0.627 0.265 303.9);
-
-  /* Positions: accent for text and icons, surface for badges */
-  --pos-carry: oklch(0.892 0.058 10);
-  --pos-carry-surface: oklch(0.41 0.159 10.3);
-  --pos-mid: oklch(0.917 0.08 205);
-  --pos-mid-surface: oklch(0.398 0.07 227.4);
-  --pos-offlane: oklch(0.905 0.093 164.2);
-  --pos-offlane-surface: oklch(0.378 0.077 168.9);
-  --pos-soft-support: oklch(0.894 0.057 293.3);
-  --pos-soft-support-surface: oklch(0.38 0.189 293.7);
-  --pos-hard-support: oklch(0.87 0.065 274);
-  --pos-hard-support-surface: oklch(0.359 0.144 278.7);
-
-  /* Site roles */
-  --role-owner: oklch(0.795 0.184 86);
-  --role-admin: oklch(0.577 0.245 27.3);
-  --role-staff: oklch(0.546 0.245 262.9);
-
-  /* Dota rank status */
-  --rank-ranked: oklch(0.879 0.169 91.6);
-  --rank-unranked: oklch(0.809 0.105 251.8);
-
-  /* Dota rank medals */
-  --tier-herald: oklch(0.871 0.006 286.3);
-  --tier-guardian: oklch(0.879 0.169 91.6);
-  --tier-crusader: oklch(0.897 0.196 126.7);
-  --tier-archon: oklch(0.828 0.111 230.3);
-  --tier-legend: oklch(0.811 0.111 293.6);
-  --tier-ancient: oklch(0.808 0.114 19.6);
-  --tier-divine: oklch(0.865 0.127 207.1);
-  --tier-immortal: oklch(0.945 0.129 101.5);
-
-  /* Hero attributes */
-  --attr-str: oklch(0.637 0.237 25.3);
-  --attr-agi: oklch(0.723 0.219 149.6);
-  --attr-int: oklch(0.623 0.214 259.8);
-  --attr-all: oklch(0.795 0.184 86);
-
-  /* Bracket sections (surfaces) */
-  --bracket-losers: oklch(0.396 0.141 25.7);
-  --bracket-grand-finals: oklch(0.381 0.176 305);
-  --bracket-swiss: oklch(0.379 0.146 265.5);
-
-  /* Signup status without a generic token */
-  --signup-tentative: oklch(0.811 0.111 293.6);
-
-  /* Placings and trophies */
-  --medal-gold: oklch(0.795 0.184 86);
-  --medal-silver: oklch(0.707 0.022 261.3);
-  --medal-bronze: oklch(0.555 0.163 49);
-
-  /* Presence */
-  --online: oklch(0.723 0.219 149.6);
-  --offline: oklch(0.707 0.022 261.3);
-  --live: oklch(0.637 0.237 25.3);
-
-  /* Match stats */
-  --stat-gold: oklch(0.852 0.199 91.9);
-  --stat-xp: oklch(0.707 0.165 254.6);
-
-  /* Captains */
-  --captain: oklch(0.795 0.184 86);
-
-  /* Search match highlight */
-  --search-match: oklch(0.792 0.209 151.7);
-
-  /* Opaque status surfaces (dialogs, toasts) and the near-white text on them */
-  --success-surface: oklch(0.266 0.065 152.9);
-  --warning-surface: oklch(0.266 0.079 36.3);
-  --error-surface: oklch(0.258 0.092 26);
-  --selection-surface: oklch(0.283 0.141 291.1);
-  --success-tint: oklch(0.979 0.021 166.1);
-  --warning-tint: oklch(0.98 0.016 73.7);
-  --error-tint: oklch(0.969 0.015 12.4);
-
-  /* Lighter destructive for hover on destructive text */
-  --destructive-hover: oklch(0.704 0.191 22.2);
-
-  /* Third-party brands */
-  --discord: oklch(0.585 0.204 277.1);
-}
-/* body{
-
-    background-color: #242424;
-
-} */
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -642,9 +370,9 @@ body {
   [data-slot='alert-dialog-content'] {
     background-image: linear-gradient(
       to bottom right,
-      color-mix(in oklch, var(--color-primary) 10%, transparent),
+      color-mix(in oklch, var(--primary) 10%, transparent),
       transparent,
-      color-mix(in oklch, var(--color-accent) 10%, transparent)
+      color-mix(in oklch, var(--accent) 10%, transparent)
     );
   }
 }
@@ -783,122 +511,12 @@ body {
   }
 }
 
-/* ===== GRADIENT UTILITIES ===== */
-/* Button gradient - violet to indigo */
-.gradient-button {
-  background: linear-gradient(to right, var(--primary), var(--secondary));
-}
-
-.gradient-button:hover {
-  background: linear-gradient(
-    to right,
-    var(--primary-hover),
-    var(--secondary-hover)
-  );
-}
-
-/* Button glow gradient - purple to violet to indigo */
-.gradient-button-glow {
-  background: linear-gradient(
-    to bottom right,
-    oklch(0.606 0.25 293),
-    oklch(0.541 0.251 293),
-    oklch(0.511 0.262 277)
-  );
-}
-
-/* Subtle background gradient - slate-950 to slate-900 */
-.gradient-bg-subtle {
-  background: linear-gradient(
-    to bottom,
-    oklch(0.129 0.042 265),
-    oklch(0.208 0.042 266)
-  );
-}
-
-/* Hero banner gradient */
-.gradient-hero {
-  background: linear-gradient(
-    135deg,
-    oklch(0.541 0.251 293 / 20%),
-    oklch(0.511 0.262 277 / 10%),
-    transparent
-  );
-}
-
-/* Cyber glow gradient (radial) */
-.gradient-glow-violet {
-  background: radial-gradient(
-    ellipse at center,
-    oklch(0.541 0.251 293 / 30%),
-    transparent 70%
-  );
-}
-
-.gradient-glow-cyan {
-  background: radial-gradient(
-    ellipse at center,
-    oklch(0.789 0.154 212 / 30%),
-    transparent 70%
-  );
-}
-
-/* Card hover glow effect */
-.glow-hover {
-  transition: box-shadow 0.3s ease;
-}
-
-.glow-hover:hover {
-  box-shadow: 0 0 20px var(--glow-violet);
-}
-
-/* Neon border effect */
-.border-glow {
-  border-color: var(--border-glow);
-  box-shadow: 0 0 10px var(--glow-violet);
-}
-
-/* Text with glow */
-.text-glow {
-  text-shadow: 0 0 10px currentColor;
-}
-
-.text-glow-violet {
-  color: var(--primary);
-  text-shadow: 0 0 10px var(--glow-violet);
-}
-
-.text-glow-cyan {
-  color: var(--interactive);
-  text-shadow: 0 0 10px var(--glow-cyan);
-}
-
-/* Text outline (dark stroke for contrast) */
-.text-outline {
-  text-shadow:
-    -1px -1px 0 var(--base-400),
-    1px -1px 0 var(--base-400),
-    -1px 1px 0 var(--base-400),
-    1px 1px 0 var(--base-400);
-}
-
 @utility text-outline-sm {
   text-shadow:
     -0.5px -0.5px 0 var(--base-400),
     0.5px -0.5px 0 var(--base-400),
     -0.5px 0.5px 0 var(--base-400),
     0.5px 0.5px 0 var(--base-400);
-}
-
-/* Pure-black text outline — use over colored brand surfaces (success/warning
-   gradients, hero backdrops) where the lighter --base-400 stroke disappears.
-   Reserved for display/title type, not body copy. */
-.text-outline-black {
-  text-shadow:
-    -1px -1px 0 #000,
-    1px -1px 0 #000,
-    -1px 1px 0 #000,
-    1px 1px 0 #000;
 }
 
 /* Accent text colors */
@@ -914,66 +532,8 @@ body {
   color: var(--selection);
 }
 
-/* Secondary text (links, tabs) */
-.text-link {
-  color: var(--secondary);
-  transition: color 0.15s;
-}
-
-.text-link:hover {
-  color: var(--secondary-hover);
-}
-
 @utility text-secondary-hover {
   color: var(--secondary-hover);
-}
-
-/* Muted text scale */
-.text-muted-primary {
-  color: var(--text-primary);
-}
-
-.text-muted-secondary {
-  color: var(--text-secondary);
-}
-
-.text-muted-tertiary {
-  color: var(--text-muted);
-}
-
-/* ===== SHADOW UTILITIES ===== */
-/* Standard shadows (visible on lighter bg) */
-.shadow-card {
-  box-shadow:
-    0 4px 6px -1px oklch(0 0 0 / 20%),
-    0 2px 4px -2px oklch(0 0 0 / 15%);
-}
-
-.shadow-card-lg {
-  box-shadow:
-    0 10px 15px -3px oklch(0 0 0 / 25%),
-    0 4px 6px -4px oklch(0 0 0 / 20%);
-}
-
-/* Glow shadows (cyber aesthetic) */
-.shadow-glow-sm {
-  box-shadow: 0 0 10px var(--glow-violet);
-}
-
-.shadow-glow {
-  box-shadow: 0 0 20px var(--glow-violet);
-}
-
-.shadow-glow-lg {
-  box-shadow: 0 0 30px var(--glow-violet);
-}
-
-.shadow-glow-cyan {
-  box-shadow: 0 0 20px var(--glow-cyan);
-}
-
-.shadow-glow-sky {
-  box-shadow: 0 0 20px var(--glow-sky);
 }
 
 /* Combined: dark shadow + subtle glow */
@@ -984,13 +544,6 @@ body {
     0 0 0 1px oklch(0.702 0.183 293 / 10%);
 }
 
-.shadow-elevated-lg {
-  box-shadow:
-    0 10px 15px -3px oklch(0 0 0 / 30%),
-    0 4px 6px -4px oklch(0 0 0 / 25%),
-    0 0 0 1px oklch(0.702 0.183 293 / 15%);
-}
-
 /* Hover shadow transition */
 @utility shadow-hover {
   transition: box-shadow 0.2s ease;
@@ -998,7 +551,7 @@ body {
   &:hover {
     box-shadow:
       0 10px 25px -5px oklch(0 0 0 / 30%),
-      0 0 15px var(--glow-violet);
+      0 0 15px var(--glow-primary);
   }
 }
 

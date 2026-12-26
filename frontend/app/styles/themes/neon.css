@@ -1,0 +1,324 @@
+/* Neon: violet and cyan glow on deep slate. :where(:root) also catches an
+   unknown data-theme; it has no specificity, so any theme beats it. */
+:where(:root),
+[data-theme='neon'] {
+  /* Surfaces */
+  --background: oklch(
+    0.208 var(--surface-chroma, 0.042) var(--surface-hue, 265)
+  );
+  --card: oklch(0.279 var(--surface-chroma, 0.041) var(--surface-hue, 260));
+  --popover: oklch(0.22 var(--surface-chroma, 0.01) var(--surface-hue, 260));
+  --muted: oklch(0.279 var(--surface-chroma, 0.041) var(--surface-hue, 260));
+  --input: oklch(0.279 var(--surface-chroma, 0.041) var(--surface-hue, 260));
+  --base-50: oklch(0.45 var(--surface-chroma, 0.03) var(--surface-hue, 260));
+  --base-100: oklch(0.4 var(--surface-chroma, 0.035) var(--surface-hue, 260));
+  --base-200: oklch(0.35 var(--surface-chroma, 0.04) var(--surface-hue, 260));
+  --base-300: oklch(0.32 var(--surface-chroma, 0.042) var(--surface-hue, 260));
+  --base-400: oklch(0.279 var(--surface-chroma, 0.041) var(--surface-hue, 260));
+  --base-500: oklch(0.24 var(--surface-chroma, 0.042) var(--surface-hue, 263));
+  --base-600: oklch(0.208 var(--surface-chroma, 0.042) var(--surface-hue, 265));
+  --base-700: oklch(0.18 var(--surface-chroma, 0.042) var(--surface-hue, 265));
+  --base-800: oklch(0.155 var(--surface-chroma, 0.042) var(--surface-hue, 265));
+  --base-900: oklch(0.129 var(--surface-chroma, 0.042) var(--surface-hue, 265));
+  --base-950: oklch(0.11 var(--surface-chroma, 0.04) var(--surface-hue, 265));
+
+  /* Text */
+  --foreground: oklch(0.968 0.007 248);
+  --card-foreground: oklch(0.968 0.007 248);
+  --popover-foreground: oklch(0.968 0.007 248);
+  --base-content: oklch(0.968 0.007 248);
+  --muted-foreground: oklch(0.704 0.04 257);
+  --text-primary: oklch(0.968 0.007 248);
+  --text-secondary: oklch(0.828 0.028 257);
+  --text-muted: oklch(0.704 0.04 257);
+
+  /* Colors */
+  --primary: oklch(0.702 0.183 293);
+  --primary-hover: oklch(0.811 0.111 293);
+  --primary-foreground: oklch(0.145 0.042 265);
+  --secondary: oklch(0.702 0.183 195);
+  --secondary-hover: oklch(0.811 0.111 195);
+  --secondary-foreground: oklch(0.145 0.042 195);
+  --accent: oklch(0.52 0.14 233);
+  --accent-foreground: oklch(0.95 0.02 233);
+  --interactive: oklch(0.789 0.154 212);
+  --interactive-foreground: oklch(0.129 0.042 265);
+  --border: oklch(0.372 0.044 257);
+  --border-glow: var(--primary);
+
+  /* Ink */
+  --foreground-strong: #ffffff;
+  --accent-ink: var(--accent);
+  --secondary-ink: var(--secondary);
+  --secondary-ink-hover: var(--secondary-hover);
+
+  /* Status */
+  --success: oklch(0.765 0.177 163);
+  --success-foreground: oklch(0.15 0.04 163);
+  --success-surface: oklch(0.266 0.065 152.9);
+  --success-tint: oklch(0.979 0.021 166.1);
+  --warning: oklch(0.82 0.164 84);
+  --warning-foreground: oklch(0.18 0.05 84);
+  --warning-surface: oklch(0.266 0.079 36.3);
+  --warning-tint: oklch(0.98 0.016 73.7);
+  --error: oklch(0.645 0.246 16);
+  --error-foreground: oklch(0.968 0.007 248);
+  --error-surface: oklch(0.258 0.092 26);
+  --error-tint: oklch(0.969 0.015 12.4);
+  --error-strong-bg: color-mix(in oklab, var(--error) 30%, transparent);
+  --info: oklch(0.746 0.16 233);
+  --info-foreground: oklch(0.129 0.042 265);
+  --destructive: oklch(0.645 0.246 16);
+  --destructive-foreground: oklch(0.968 0.007 248);
+  --destructive-hover: oklch(0.704 0.191 22.2);
+  --selection: oklch(0.606 0.25 293);
+  --selection-foreground: oklch(0.968 0.007 248);
+  --selection-surface: oklch(0.283 0.141 291.1);
+
+  /* Main action */
+  --primary-fill: oklch(0.606 0.25 292.717);
+  --primary-fill-end: oklch(0.623 0.214 259.815);
+  --primary-fill-foreground: #ffffff;
+  --primary-fill-border: transparent;
+  --primary-fill-hover: var(--primary-fill);
+  --primary-fill-hover-end: var(--primary-fill-end);
+  --primary-fill-hover-filter: brightness(1.1);
+
+  /* Colored fills and their label */
+  --success-fill: var(--success);
+  --warning-fill: var(--warning);
+  --interactive-fill: var(--interactive);
+  --accent-fill: var(--accent);
+  --selection-fill: var(--selection);
+  --destructive-fill: var(--destructive);
+  --accent-fill-hover: color-mix(in oklab, var(--primary) 90%, transparent);
+  --fill-foreground: #ffffff;
+
+  /* Disabled: `initial` keeps the button's own image */
+  --disabled-bg: var(--muted-foreground);
+  --disabled-foreground: var(--base-50);
+  --disabled-opacity: 0.7;
+  --disabled-image: initial;
+
+  /* Glow */
+  --glow-primary: color-mix(in oklab, var(--primary) 50%, transparent);
+  --glow-interactive: color-mix(in oklab, var(--interactive) 50%, transparent);
+  --glow-info: color-mix(in oklab, var(--info) 50%, transparent);
+  --elevated-ring: color-mix(in oklab, var(--primary) 10%, transparent);
+
+  /* Surface backgrounds */
+  --brand-bg: linear-gradient(
+    to bottom right,
+    color-mix(in oklab, var(--primary) 10%, transparent),
+    transparent,
+    color-mix(in oklab, var(--accent) 10%, transparent)
+  );
+  --brand-gradient: linear-gradient(
+    to right,
+    var(--primary-fill),
+    var(--primary-fill-end)
+  );
+  --brand-gradient-hover: linear-gradient(
+    to right,
+    var(--primary-fill-hover),
+    var(--primary-fill-hover-end)
+  );
+  --brand-success-bg: linear-gradient(
+    135deg,
+    rgba(5, 150, 105, 0.28) 0%,
+    rgba(67, 56, 202, 0.18) 60%,
+    rgba(124, 58, 237, 0.12) 100%
+  );
+  /* Layered over an opaque bg-background, so the dialog never shows through. */
+  --brand-destructive-bg: linear-gradient(
+    135deg,
+    color-mix(in oklch, var(--destructive) 34%, transparent) 0%,
+    color-mix(in oklch, var(--destructive) 24%, transparent) 60%,
+    color-mix(in oklch, var(--primary) 14%, transparent) 100%
+  );
+  --brand-warning-bg: linear-gradient(
+    135deg,
+    color-mix(in oklch, var(--warning) 26%, transparent) 0%,
+    color-mix(in oklch, var(--warning) 16%, transparent) 60%,
+    color-mix(in oklch, var(--primary) 12%, transparent) 100%
+  );
+  --brand-error-bg: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--error) 20%, transparent),
+    color-mix(in oklab, var(--selection) 20%, transparent)
+  );
+  --brand-hero-bg: linear-gradient(
+    to bottom right in oklab,
+    color-mix(in oklab, var(--primary) 5%, transparent),
+    transparent,
+    color-mix(in oklab, var(--accent) 5%, transparent)
+  );
+  --brand-cta-bg: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--primary) 10%, transparent),
+    color-mix(in oklab, var(--accent) 5%, transparent),
+    color-mix(in oklab, var(--primary) 10%, transparent)
+  );
+  --hero-blob-1: color-mix(in oklab, var(--primary) 10%, transparent);
+  --hero-blob-2: color-mix(in oklab, var(--accent) 10%, transparent);
+
+  /* Control backgrounds */
+  /* Shows under a hovered gradient */
+  --control-hover-base: color-mix(in oklab, var(--primary) 90%, transparent);
+  --brand-secondary-bg: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--selection) 30%, transparent),
+    color-mix(in oklab, var(--accent) 25%, transparent)
+  );
+  --brand-secondary-bg-hover: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--selection) 40%, transparent),
+    color-mix(in oklab, var(--accent) 40%, transparent)
+  );
+  --brand-edit-bg: linear-gradient(
+    to bottom right in oklab,
+    color-mix(in oklab, var(--selection) 80%, transparent),
+    color-mix(in oklab, var(--success) 40%, transparent),
+    color-mix(in oklab, var(--success) 55%, transparent)
+  );
+  --brand-edit-bg-hover: linear-gradient(
+    to bottom right in oklab,
+    color-mix(in oklab, var(--selection) 90%, transparent),
+    color-mix(in oklab, var(--success) 55%, transparent),
+    color-mix(in oklab, var(--success) 70%, transparent)
+  );
+  --brand-highlight-bg: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--secondary) 40%, transparent),
+    color-mix(in oklab, var(--selection) 35%, transparent)
+  );
+  --brand-highlight-bg-hover: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--secondary) 60%, transparent),
+    color-mix(in oklab, var(--selection) 50%, transparent)
+  );
+  --brand-close-bg: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--destructive) 75%, transparent),
+    color-mix(in oklab, var(--selection) 50%, transparent)
+  );
+  --brand-close-bg-hover: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--destructive) 90%, transparent),
+    color-mix(in oklab, var(--selection) 65%, transparent)
+  );
+  --brand-error-action-bg: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--destructive) 60%, transparent),
+    color-mix(in oklab, var(--selection) 40%, transparent)
+  );
+  --brand-error-action-bg-hover: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--destructive) 70%, transparent),
+    color-mix(in oklab, var(--selection) 50%, transparent)
+  );
+  --brand-control-bg: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--selection) 20%, transparent),
+    color-mix(in oklab, var(--accent) 15%, transparent)
+  );
+  --brand-control-bg-hover: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--selection) 30%, transparent),
+    color-mix(in oklab, var(--accent) 25%, transparent)
+  );
+  --brand-control-bg-open: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--selection) 35%, transparent),
+    color-mix(in oklab, var(--accent) 35%, transparent)
+  );
+  --brand-control-bg-checked: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, var(--selection) 40%, transparent),
+    color-mix(in oklab, var(--accent) 40%, transparent)
+  );
+  --radio-indicator-bg: linear-gradient(
+    to bottom right in oklab,
+    var(--primary),
+    var(--interactive)
+  );
+  --brand-title-bg: linear-gradient(
+    to right in oklab,
+    var(--primary),
+    var(--accent),
+    var(--primary)
+  );
+
+  /* Edges, fields and focus */
+  --secondary-edge: color-mix(in oklab, var(--primary) 70%, transparent);
+  --select-edge: color-mix(in oklab, var(--primary) 60%, transparent);
+  --select-edge-hover: color-mix(in oklab, var(--primary) 80%, transparent);
+  --select-edge-open: var(--primary);
+  --field-border: var(--border);
+  --field-border-quiet: var(--input);
+  --ring: var(--primary);
+  --focus-halo: color-mix(in oklab, var(--ring) 50%, transparent);
+
+  /* Label and icon shadows */
+  --label-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.85), 0 2px 3px rgba(0, 0, 0, 0.5),
+    0 0 10px var(--glow-interactive);
+  --label-shadow-tint:
+    0 1px 0 rgba(0, 0, 0, 0.85), 0 2px 3px rgba(0, 0, 0, 0.5);
+  --label-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --icon-shadow: 0 1px 0 rgba(0, 0, 0, 0.65);
+  --icon-shadow-soft: 1px 1px 1px rgba(0, 0, 0, 0.5);
+
+  /* Shape */
+  --radius: 0.625rem;
+  --control-radius: 0.25rem;
+  --button-radius: calc(var(--radius) - 2px);
+  --panel-radius: calc(var(--radius) + 4px);
+  --card-radius: 1.25rem;
+  --section-radius: 0px;
+
+  /* Depth */
+  --elevation: 1;
+  --card-edge: 0 0 #0000;
+  --card-lip: 4px;
+  --card-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.2), 0 10px 15px -3px rgba(0, 0, 0, 0.15),
+    0 20px 25px -5px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --card-shadow-hover:
+    0 6px 8px -1px rgba(0, 0, 0, 0.25), 0 12px 20px -3px rgba(0, 0, 0, 0.2),
+    0 24px 30px -5px rgba(0, 0, 0, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --card-shadow-active:
+    0 2px 4px -1px rgba(0, 0, 0, 0.2), 0 4px 6px -3px rgba(0, 0, 0, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --card-lift: -2px;
+  --button-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+
+  /* Type */
+  --body-font: system-ui, Avenir, Helvetica, Arial, sans-serif;
+  --heading-font: var(--body-font);
+  --heading-weight-medium: 500;
+  --heading-weight-semibold: 600;
+  --heading-weight-bold: 700;
+  --heading-tracking: normal;
+  --heading-size-adjust: none;
+  --button-weight: 500;
+  --link-cue: none;
+
+  /* Sidebar */
+  --sidebar: oklch(0.155 var(--surface-chroma, 0.042) var(--surface-hue, 265));
+  --sidebar-foreground: oklch(0.968 0.007 248);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: oklch(0.145 0.042 265);
+  --sidebar-accent: oklch(0.279 0.041 260);
+  --sidebar-accent-foreground: oklch(0.968 0.007 248);
+  --sidebar-border: oklch(0.372 0.044 257);
+  --sidebar-ring: var(--primary);
+
+  /* Charts */
+  --chart-1: var(--primary);
+  --chart-2: oklch(0.789 0.154 212);
+  --chart-3: oklch(0.82 0.164 84);
+  --chart-4: oklch(0.673 0.182 277);
+  --chart-5: oklch(0.765 0.177 163);
+}

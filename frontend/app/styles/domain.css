@@ -1,0 +1,114 @@
+/* Domain colors: fixed meanings that must look the same on every page
+   (docs/THEMING-GUIDE.md, "Domain Colors"). Change a meaning's color here,
+   never at the call site. `-ink` is the text and icon form: a theme may lighten
+   it for contrast on its surfaces. */
+:root,
+[data-theme] {
+  /* Team sides */
+  --radiant: oklch(0.792 0.209 151.7);
+  --radiant-surface: oklch(0.266 0.065 152.9);
+  --dire: oklch(0.704 0.191 22.2);
+  --dire-surface: oklch(0.258 0.092 26);
+  /* Game-neutral sides (no Radiant/Dire meaning) */
+  --side-first: oklch(0.746 0.16 233);
+  --side-first-surface: oklch(0.27 0.07 238);
+  --side-second: oklch(0.78 0.14 300);
+  --side-second-surface: oklch(0.27 0.08 300);
+
+  /* Draft actions */
+  --pick: oklch(0.792 0.209 151.7);
+  --pick-surface: oklch(0.266 0.065 152.9);
+  --ban: oklch(0.704 0.191 22.2);
+  --ban-ink: var(--ban);
+  --ban-surface: oklch(0.258 0.092 26);
+  --turn: oklch(0.852 0.199 91.9);
+  --turn-foreground: oklch(0.21 0.034 264.7);
+  /* Team draft: the pick or captain acting now (hero draft uses turn) */
+  --current-pick: oklch(0.627 0.194 149.2);
+  --current-pick-foreground: oklch(0.985 0.002 265);
+
+  /* Draft styles */
+  --draft-snake: oklch(0.723 0.219 149.6);
+  --draft-normal: oklch(0.705 0.213 47.6);
+  --draft-shuffle: oklch(0.627 0.265 303.9);
+  --draft-normal-ink: var(--draft-normal);
+  --draft-shuffle-ink: var(--draft-shuffle);
+
+  /* Positions: accent for text and icons, surface for badges */
+  --pos-carry: oklch(0.892 0.058 10);
+  --pos-carry-surface: oklch(0.41 0.159 10.3);
+  --pos-mid: oklch(0.917 0.08 205);
+  --pos-mid-surface: oklch(0.398 0.07 227.4);
+  --pos-offlane: oklch(0.905 0.093 164.2);
+  --pos-offlane-surface: oklch(0.378 0.077 168.9);
+  --pos-soft-support: oklch(0.894 0.057 293.3);
+  --pos-soft-support-surface: oklch(0.38 0.189 293.7);
+  --pos-hard-support: oklch(0.87 0.065 274);
+  --pos-hard-support-surface: oklch(0.359 0.144 278.7);
+
+  /* Site roles */
+  --role-owner: oklch(0.795 0.184 86);
+  --role-admin: oklch(0.577 0.245 27.3);
+  --role-staff: oklch(0.546 0.245 262.9);
+  --role-admin-ink: var(--role-admin);
+  --role-staff-ink: var(--role-staff);
+
+  /* Dota rank status */
+  --rank-ranked: oklch(0.879 0.169 91.6);
+  --rank-unranked: oklch(0.809 0.105 251.8);
+
+  /* Dota rank medals */
+  --tier-herald: oklch(0.871 0.006 286.3);
+  --tier-guardian: oklch(0.879 0.169 91.6);
+  --tier-crusader: oklch(0.897 0.196 126.7);
+  --tier-archon: oklch(0.828 0.111 230.3);
+  --tier-legend: oklch(0.811 0.111 293.6);
+  --tier-ancient: oklch(0.808 0.114 19.6);
+  --tier-divine: oklch(0.865 0.127 207.1);
+  --tier-immortal: oklch(0.945 0.129 101.5);
+
+  /* Hero attributes */
+  --attr-str: oklch(0.637 0.237 25.3);
+  --attr-agi: oklch(0.723 0.219 149.6);
+  --attr-int: oklch(0.623 0.214 259.8);
+  --attr-all: oklch(0.795 0.184 86);
+
+  /* Bracket sections (surfaces) */
+  --bracket-losers: oklch(0.396 0.141 25.7);
+  --bracket-grand-finals: oklch(0.381 0.176 305);
+  --bracket-swiss: oklch(0.379 0.146 265.5);
+  --bracket-edge-win: rgb(34 197 94);
+  --bracket-edge-lose: rgb(239 68 68);
+  --bracket-edge-idle: rgb(148 163 184);
+
+  /* Signup status without a generic token */
+  --signup-tentative: oklch(0.811 0.111 293.6);
+
+  /* Placings and trophies */
+  --medal-gold: oklch(0.795 0.184 86);
+  --medal-silver: oklch(0.707 0.022 261.3);
+  --medal-bronze: oklch(0.555 0.163 49);
+
+  /* Presence */
+  --online: oklch(0.723 0.219 149.6);
+  --offline: oklch(0.707 0.022 261.3);
+  --live: oklch(0.637 0.237 25.3);
+
+  /* Match stats */
+  --stat-gold: oklch(0.852 0.199 91.9);
+  --stat-xp: oklch(0.707 0.165 254.6);
+
+  /* Captains */
+  --captain: oklch(0.795 0.184 86);
+
+  /* Search match highlight */
+  --search-match: oklch(0.792 0.209 151.7);
+
+  /* Third-party brands */
+  --discord: oklch(0.585 0.204 277.1);
+  --discord-ink: var(--discord);
+
+  /* Labels on photos, scrims and badge colors, and on bright data colors */
+  --on-media: #ffffff;
+  --on-bright: #000000;
+}

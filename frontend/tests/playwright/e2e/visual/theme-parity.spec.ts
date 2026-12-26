@@ -147,6 +147,7 @@ const TOURNAMENT_DISCORD_FILES = [
 const NAVBAR_FILES = [
   'app/components/navbar/navbar.tsx',
   'app/components/navbar/NavItem.tsx',
+  'app/components/navbar/login.tsx',
 ];
 
 const FOCUS: Record<string, { file: string; subject: string }> = {

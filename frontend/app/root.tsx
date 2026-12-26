@@ -27,6 +27,7 @@ import {
 import { getLogger } from '~/lib/logger';
 import { Sentry } from '~/lib/sentry';
 import { resolveSessionHint } from '~/lib/sessionHint';
+import { DEFAULT_THEME_ID } from '~/theme/registry';
 import type { Route } from './+types/root';
 import './app.css';
 import ResponsiveAppBar from './components/navbar/navbar';
@@ -37,6 +38,7 @@ import {
 } from './components/teamdraft/FloatingDraftIndicator';
 import { FriendIdBanner } from './components/user/FriendIdBanner';
 import './i18n/types';
+import './styles/themes';
 
 const log = getLogger('root');
 
@@ -130,7 +132,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   useChangeLanguage(locale);
 
   return (
-    <html lang={locale} className="dark" data-theme="dark">
+    <html lang={locale} className="dark" data-theme={DEFAULT_THEME_ID}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />

@@ -1,3 +1,170 @@
+// --- Tokens -----------------------------------------------------------------
+
+const withParts = (name: string, ...parts: string[]) =>
+  ['', ...parts].map((part) => `--${name}${part && `-${part}`}`);
+
+const BASE_SCALE = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map(
+  (step) => `--base-${step}`,
+);
+
+/** Tokens theme-recipes.css derives, so a theme file may leave them out. */
+export const RECIPE_TOKENS: readonly string[] = [
+  '--glow-primary',
+  '--glow-interactive',
+  '--glow-info',
+  '--ring',
+  '--focus-halo',
+  '--sidebar-primary',
+  '--sidebar-ring',
+  '--chart-1',
+];
+
+/** Surfaces that follow `--surface-hue` and `--surface-chroma`. */
+export const TINTABLE_TOKENS: readonly string[] = [
+  '--background',
+  '--card',
+  '--popover',
+  '--muted',
+  '--input',
+  ...BASE_SCALE,
+  '--sidebar',
+];
+
+/** Every token a theme must define, in its file or through RECIPE_TOKENS. */
+export const REQUIRED_TOKENS: readonly string[] = [
+  ...RECIPE_TOKENS,
+
+  // Core
+  ...TINTABLE_TOKENS,
+  '--foreground',
+  '--card-foreground',
+  '--popover-foreground',
+  ...withParts('primary', 'hover', 'foreground'),
+  ...withParts('secondary', 'hover', 'foreground'),
+  ...withParts('accent', 'foreground'),
+  '--muted-foreground',
+  ...withParts('interactive', 'foreground'),
+  ...withParts('border', 'glow'),
+  '--base-content',
+  '--text-primary',
+  '--text-secondary',
+  '--text-muted',
+  '--sidebar-foreground',
+  '--sidebar-primary-foreground',
+  ...withParts('sidebar-accent', 'foreground'),
+  '--sidebar-border',
+  '--chart-2',
+  '--chart-3',
+  '--chart-4',
+  '--chart-5',
+
+  // Ink
+  '--foreground-strong',
+  '--accent-ink',
+  ...withParts('secondary-ink', 'hover'),
+
+  // Status
+  ...withParts('success', 'foreground', 'surface', 'tint'),
+  ...withParts('warning', 'foreground', 'surface', 'tint'),
+  ...withParts('error', 'foreground', 'surface', 'tint', 'strong-bg'),
+  ...withParts('info', 'foreground'),
+  ...withParts('destructive', 'foreground', 'hover'),
+  ...withParts('selection', 'foreground', 'surface'),
+
+  // Main action
+  ...withParts(
+    'primary-fill',
+    'end',
+    'foreground',
+    'border',
+    'hover',
+    'hover-end',
+    'hover-filter',
+  ),
+
+  // Coloured fills
+  '--success-fill',
+  '--warning-fill',
+  '--interactive-fill',
+  ...withParts('accent-fill', 'hover'),
+  '--selection-fill',
+  '--destructive-fill',
+  '--fill-foreground',
+
+  // Disabled
+  '--disabled-bg',
+  '--disabled-foreground',
+  '--disabled-opacity',
+  '--disabled-image',
+
+  // Surface backgrounds
+  '--brand-bg',
+  ...withParts('brand-gradient', 'hover'),
+  '--brand-success-bg',
+  '--brand-destructive-bg',
+  '--brand-warning-bg',
+  '--brand-error-bg',
+  '--brand-hero-bg',
+  '--brand-cta-bg',
+  '--hero-blob-1',
+  '--hero-blob-2',
+
+  // Control backgrounds
+  ...withParts('brand-secondary-bg', 'hover'),
+  ...withParts('brand-edit-bg', 'hover'),
+  ...withParts('brand-highlight-bg', 'hover'),
+  ...withParts('brand-close-bg', 'hover'),
+  ...withParts('brand-error-action-bg', 'hover'),
+  ...withParts('brand-control-bg', 'hover', 'open', 'checked'),
+  '--radio-indicator-bg',
+  '--brand-title-bg',
+  '--control-hover-base',
+
+  // Control edges
+  '--secondary-edge',
+  ...withParts('select-edge', 'hover', 'open'),
+
+  // Labels
+  ...withParts('label-shadow', 'tint', 'soft'),
+  ...withParts('icon-shadow', 'soft'),
+
+  // Shape
+  '--radius',
+  '--control-radius',
+  '--button-radius',
+  '--panel-radius',
+  '--card-radius',
+  '--section-radius',
+
+  // Depth
+  '--elevation',
+  '--elevated-ring',
+  '--card-edge',
+  '--card-lip',
+  ...withParts('card-shadow', 'hover', 'active'),
+  '--card-lift',
+  '--button-highlight',
+
+  // Fields
+  ...withParts('field-border', 'quiet'),
+
+  // Type
+  '--body-font',
+  '--heading-font',
+  '--heading-weight-medium',
+  '--heading-weight-semibold',
+  '--heading-weight-bold',
+  '--heading-tracking',
+  '--heading-size-adjust',
+  '--button-weight',
+  '--link-cue',
+];
+
+// --- Contrast ---------------------------------------------------------------
+
+/** Least contrast between a control at rest and hovered, open or checked. */
+export const MIN_STATE_CONTRAST = 1.1;
+
 export type Layer = { token: string; alpha?: number };
 
 export type ContrastPair = {

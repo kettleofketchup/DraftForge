@@ -103,10 +103,10 @@ tester.run(
         ],
       },
       {
-        code: "const s = 'shadow-[0_8px_30px_-8px_var(--glow-violet,rgba(124,58,237,0.45))]';",
+        code: "const s = 'shadow-[0_8px_30px_-8px_var(--glow-primary,rgba(124,58,237,0.45))]';",
         errors: [
           lit(
-            'shadow-[0_8px_30px_-8px_var(--glow-violet,rgba(124,58,237,0.45))]',
+            'shadow-[0_8px_30px_-8px_var(--glow-primary,rgba(124,58,237,0.45))]',
             'rgba(124,58,237,0.45)',
           ),
         ],

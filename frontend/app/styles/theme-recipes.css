@@ -1,0 +1,20 @@
+/* Formulas every theme shares; a theme file overrides them where it differs.
+   On [data-theme], not :root, so a nested theme computes its own. */
+[data-theme] {
+  color: var(--foreground);
+  font-family: var(--body-font);
+
+  /* Background tint of an organization. `initial` keeps the page's tint out of
+     a nested theme and lets the fallbacks in the theme file apply. */
+  --surface-hue: initial;
+  --surface-chroma: initial;
+
+  --glow-primary: color-mix(in oklab, var(--primary) 50%, transparent);
+  --glow-interactive: color-mix(in oklab, var(--interactive) 50%, transparent);
+  --glow-info: color-mix(in oklab, var(--info) 50%, transparent);
+  --ring: var(--primary);
+  --focus-halo: color-mix(in oklab, var(--ring) 50%, transparent);
+  --sidebar-primary: var(--primary);
+  --sidebar-ring: var(--ring);
+  --chart-1: var(--primary);
+}

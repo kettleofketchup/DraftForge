@@ -40,7 +40,7 @@ const AvatarContainer: React.FC<AvatarProps> = (props) => {
     <div
       className="relative w-12 h-12 flex-shrink-0 ring-primary ring-offset-base-100 rounded-full
                      ring ring-offset-0 shadow-xl hover:shadow-primary/5
-                       delay-150 duration-300 ease-in-out hover:bg-glow-sky"
+                       delay-150 duration-300 ease-in-out hover:bg-glow-info"
     >
       {props.children}
     </div>

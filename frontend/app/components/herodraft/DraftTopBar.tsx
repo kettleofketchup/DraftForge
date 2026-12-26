@@ -285,8 +285,8 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
                 className={cn(
                   'text-xl sm:text-3xl font-black tracking-wider',
                   currentAction === 'ban'
-                    ? 'text-ban drop-shadow-[0_0_10px_color-mix(in_oklab,var(--color-ban)_50%,transparent)]'
-                    : 'text-pick drop-shadow-[0_0_10px_color-mix(in_oklab,var(--color-pick)_50%,transparent)]',
+                    ? 'text-ban drop-shadow-[0_0_10px_color-mix(in_oklab,var(--ban)_50%,transparent)]'
+                    : 'text-pick drop-shadow-[0_0_10px_color-mix(in_oklab,var(--pick)_50%,transparent)]',
                 )}
               >
                 {currentAction.toUpperCase()}

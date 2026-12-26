@@ -54,7 +54,7 @@ describe('RadioGroupItem', () => {
     expect(item).toHaveClass(
       'border-primary/60',
       'focus-visible:ring-ring',
-      'enabled:data-[state=checked]:shadow-[0_0_10px_var(--glow-violet)]',
+      'enabled:data-[state=checked]:shadow-[0_0_10px_var(--glow-primary)]',
     );
   });
 

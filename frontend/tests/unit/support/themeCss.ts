@@ -11,6 +11,7 @@ import {
   type Rgb,
 } from '../../../app/theme/color';
 import type { ContrastPair, Layer } from '../../../app/theme/contract';
+import type { ThemeId } from '../../../app/theme/registry';
 import {
   NEON_BASE_EXPR,
   REMOVED_BASE_TOKENS,
@@ -341,6 +342,9 @@ function dissect(value: string): { skeleton: string; colors: Rgba[] } {
   return { skeleton, colors };
 }
 
+/** Every colour a resolved value holds: gradient stops, shadow colours. */
+export const colorsIn = (value: string): Rgba[] => dissect(value).colors;
+
 const TOLERANCE = 1 / 255 + 1e-6;
 
 function sameColor(a: Rgba, b: Rgba): boolean {
@@ -408,12 +412,15 @@ const brighten = ({ rgb, a }: Rgba, amount: number): Rgba => {
 };
 
 /** The colours a layer paints: one, or every stop of a gradient, or none. */
-function layerColors(tokens: TokenMap, { token, alpha = 1 }: Layer): Rgba[] {
+export function layerColors(
+  tokens: TokenMap,
+  { token, alpha = 1 }: Layer,
+): Rgba[] {
   if (tokens.get(token) === 'initial') return [];
   const value = resolveValue(tokens, token);
   if (value === 'none') return [];
   const colors = value.includes('gradient(')
-    ? dissect(value).colors
+    ? colorsIn(value)
     : [evalColor(value)];
   return colors.map(({ rgb, a }) => ({ rgb, a: a * alpha }));
 }
@@ -427,22 +434,30 @@ function filterAmount(tokens: TokenMap, filter: string | undefined): number {
   return Number(match[1]);
 }
 
+/** `layers` painted onto each other, bottom to top, for every gradient stop. */
+export function paint(tokens: TokenMap, layers: readonly Layer[]): Rgba[] {
+  let stacks: Rgba[] = [{ rgb: [0, 0, 0], a: 0 }];
+  for (const layer of layers) {
+    const colors = layerColors(tokens, layer);
+    if (colors.length)
+      stacks = stacks.flatMap((under) => colors.map((top) => over(top, under)));
+  }
+  return stacks;
+}
+
 /**
  * Lowest contrast of the pair over all gradient stops. `on[0]` is the page;
  * the layers above it are the element, which a filter or the disabled opacity
  * changes together with the label, as the browser does.
  */
 export function measurePair(tokens: TokenMap, pair: ContrastPair): number {
-  const [page, ...element] = pair.on.map((layer) => layerColors(tokens, layer));
+  const page = layerColors(tokens, pair.on[0]);
   const amount = filterAmount(tokens, pair.filter);
   const opacity =
     pair.group === 'disabled'
       ? Number(resolveValue(tokens, '--disabled-opacity'))
       : 1;
-  let stacks: Rgba[] = [{ rgb: [0, 0, 0], a: 0 }];
-  for (const colors of element)
-    if (colors.length)
-      stacks = stacks.flatMap((under) => colors.map((top) => over(top, under)));
+  const stacks = paint(tokens, pair.on.slice(1));
 
   let worst = Infinity;
   for (const surface of page) {
@@ -463,7 +478,57 @@ export function measurePair(tokens: TokenMap, pair: ContrastPair): number {
   return worst;
 }
 
-// --- neon -------------------------------------------------------------------
+// --- themes -----------------------------------------------------------------
+
+const customProperties = (css: string, selector: RegExp): TokenMap =>
+  new Map(
+    [...declarations(css, selector)].filter(([name]) => name.startsWith('--')),
+  );
+
+const readStyles = (file: string) =>
+  readFileSync(`${APP_DIR}styles/${file}`, 'utf8');
+
+const layers = new Map<string, TokenMap>();
+
+function layerOf(file: string, selector: RegExp): TokenMap {
+  let found = layers.get(file);
+  if (!found) {
+    found = customProperties(readStyles(file), selector);
+    layers.set(file, found);
+  }
+  return found;
+}
+
+export const domainTokens = () => layerOf('domain.css', /^\[data-theme\]$/);
+export const recipeTokens = () =>
+  layerOf('theme-recipes.css', /^\[data-theme\]$/);
+
+/** What the theme's own file declares. */
+export const themeFileTokens = (id: ThemeId) =>
+  layerOf(`themes/${id}.css`, new RegExp(`^\\[data-theme=(['"]?)${id}\\1\\]$`));
+
+const themes = new Map<ThemeId, TokenMap>();
+
+/** Every token under `data-theme={id}`, with `overrides` as inline style. */
+export function themeTokens(
+  id: ThemeId,
+  overrides?: Record<string, string>,
+): TokenMap {
+  let tokens = themes.get(id);
+  if (!tokens) {
+    tokens = new Map([
+      ...domainTokens(),
+      ...recipeTokens(),
+      ...themeFileTokens(id),
+    ]);
+    themes.set(id, tokens);
+  }
+  return overrides
+    ? new Map([...tokens, ...Object.entries(overrides)])
+    : tokens;
+}
+
+// --- neon at the base commit ------------------------------------------------
 
 /** `app.css` before the theming refactor. Needs the base commit: writers only. */
 export function baseCss(): string {
@@ -496,13 +561,9 @@ export function baseNeonTokens(): TokenMap {
   return neonTokensOf(baseCss());
 }
 
-let current: TokenMap | undefined;
-
 /** Neon in the working tree. */
 export function currentNeonTokens(): TokenMap {
-  // The new names are not in app.css yet; neonTokensOf lays them over it.
-  current ??= neonTokensOf(readFileSync(`${APP_DIR}app.css`, 'utf8'));
-  return current;
+  return themeTokens('neon');
 }
 
 type Compiler = Awaited<
