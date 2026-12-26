@@ -128,6 +128,9 @@ jobs:
       - name: Check the generated season API is current
         run: just py::gen-seasons-api --check
 
+      - name: Check the generated organization site API is current
+        run: just py::gen-org-site-api --check
+
       - name: Check the generated Discord server management API is current
         run: just py::gen-discord-server-management-api --check
       - name: Check the generated Discord membership sync API is current

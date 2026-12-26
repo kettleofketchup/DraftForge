@@ -2,6 +2,10 @@ import re
 from datetime import timedelta
 from typing import Final, Literal
 
+from django.conf import settings
+
+from orgsites.site_urls import canonical_hosts
+
 LABEL_MIN: Final = 3
 LABEL_MAX: Final = 30
 HOLD: Final = timedelta(days=90)
@@ -64,4 +68,7 @@ def normalize_label(raw: str) -> str:
 
 def check_reserved(label: str) -> None:
     if label in RESERVED or _RESERVED_PATTERN.fullmatch(label):
+        raise LabelError("reserved_label")
+    base = settings.ORG_SITE_BASE_DOMAIN
+    if base and f"{label}.{base}" in canonical_hosts():
         raise LabelError("reserved_label")

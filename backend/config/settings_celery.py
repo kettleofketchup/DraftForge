@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from config.discord_api import DISCORD_API_BASE_URL  # noqa: F401
 from config.dota_lobby import DotaLobbyConfig
 from config.installed_apps import MODEL_APPS
+from config.org_sites import OrgSitesConfig
 from config.redis_host import resolve_redis_host
 from config.signup_post import SignupPostConfig
 from config.signup_records import SIGNUP_RECORDS_PURGE_MAX_CALLS  # noqa: F401
@@ -80,6 +81,8 @@ DOTA_LOBBY_TIMEOUT_SECONDS = _dota_lobby.timeout_seconds
 DOTA_LOBBY_REF_PREFIX = _dota_lobby.ref_prefix
 DOTA_LOBBY_WEBHOOK_TOLERANCE_SECONDS = _dota_lobby.webhook_tolerance_seconds
 DOTA_LOBBY_REGION = _dota_lobby.region
+
+ORG_SITE_BASE_DOMAIN: str = OrgSitesConfig.from_env().base_domain
 
 # Discord bot token — required by discordbot.dm.send_dm and the discordbot.utils
 # REST helpers.
