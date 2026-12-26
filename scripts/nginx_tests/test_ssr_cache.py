@@ -334,7 +334,7 @@ def test_same_path_on_two_hosts_is_cached_separately(shared: Stack, path: str) -
 
 @pytest.mark.parametrize(
     ("path", "cookie"),
-    [("/no-store", EN), ("/set-cookie", EN), ("/no-locale-cookie", "")],
+    [("/no-store", EN), ("/set-cookie", EN), ("/first-lang?lang=es", "")],
 )
 def test_uncacheable_responses_are_not_stored(
     shared: Stack, path: str, cookie: str
@@ -343,6 +343,50 @@ def test_uncacheable_responses_are_not_stored(
     again = shared.get(path, cookie)
     assert "HIT" not in (first.cache, again.cache)
     assert again.body["n"] != first.body["n"]
+
+
+def test_first_visit_without_cookies_is_cached(shared: Stack) -> None:
+    host = "first-visit.localhost"
+    first = shared.get("/", host=host)
+    again = shared.get("/", host=host)
+    assert (first.cache, again.cache) == ("MISS", "HIT")
+    assert again.body == first.body
+
+
+def test_page_in_another_language_than_its_key_is_not_stored(shared: Stack) -> None:
+    odd = {"Accept-Language": "en;q=0.5,es;q=0.9"}
+    assert shared.get("/odd-language", headers=odd).body["cache_locale"] == "en"
+    assert shared.get("/odd-language").cache == "MISS"
+
+
+@pytest.mark.parametrize(
+    ("accept_language", "key_locale"),
+    [
+        ("es-MX,es;q=0.9", "es"),
+        ("*,es;q=0.5", "en"),
+        ("en;q=0.5,es;q=0.9", "en"),
+        ("es;q=0.5,en;q=0.9", "es"),
+        ("est,en", "es"),
+        ("en-US,en;q=0.9", "en"),
+        ("fr", "en"),
+    ],
+)
+def test_upstream_is_told_the_locale_in_the_key(
+    shared: Stack, accept_language: str, key_locale: str
+) -> None:
+    accept = {"Accept-Language": accept_language}
+    told = shared.get(f"/told?{uuid.uuid4().hex}", headers=accept)
+    assert told.body["cache_locale"] == key_locale
+
+    for cookie_locale in ("en", "es"):
+        shared.get("/keyed", f"df-locale={cookie_locale}")
+    keyed = shared.get("/keyed", headers=accept)
+    assert (keyed.cache, keyed.body["locale"]) == ("HIT", key_locale)
+
+
+def test_client_cannot_choose_the_key_locale(shared: Stack) -> None:
+    r = shared.get("/forged-locale", headers={"X-DF-Cache-Locale": "es"})
+    assert r.body["cache_locale"] == "en"
 
 
 def test_production_build_keys_on_its_manifest_hash(shared: Stack) -> None:

@@ -61,10 +61,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   // wiring) out of the client bundle.
   const { resolveRequestLocale } = await import('~/i18n/i18n.server');
   const { locale, setCookie } = await resolveRequestLocale(request);
-  const sessionHint = resolveSessionHint(
-    request.headers.get('Cookie'),
-    new URL(request.url).pathname,
-  );
+  const sessionHint = resolveSessionHint(request.headers.get('Cookie'));
   if (!setCookie) return { locale, sessionHint };
   return data(
     { locale, sessionHint },
