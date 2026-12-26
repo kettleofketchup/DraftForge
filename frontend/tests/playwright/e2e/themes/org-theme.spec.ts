@@ -19,6 +19,7 @@ import {
   recordHtmlTheme,
   setThemeCookies,
   waitForHtmlHydration,
+  type HtmlThemeSample,
 } from '../../fixtures/theme';
 
 /** THEMED_THEME in backend/tests/data/org_theme.py. */
@@ -357,8 +358,15 @@ test.describe('Organization theme at first paint (@cicd)', () => {
       expect(seen.map(({ at }) => at)).toEqual(
         expect.arrayContaining(['body', 'frame']),
       );
+      // A production build's stylesheet still loads at `body`, and blocks painting until then.
+      const unstyled = (s: HtmlThemeSample) =>
+        s.at === 'body' && s.primaryFill === '';
       expect(
-        seen.filter((s) => s.theme !== theme || s.primaryFill !== primaryFill),
+        seen.filter(
+          (s) =>
+            s.theme !== theme ||
+            (s.primaryFill !== primaryFill && !unstyled(s)),
+        ),
       ).toEqual([]);
     });
   }
