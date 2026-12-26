@@ -165,6 +165,14 @@ describe('main action buttons', () => {
   });
 });
 
+// A border colour alone paints nothing: no button that uses the recipe has a
+// border width.
+it.each(MAIN)('%s can draw the main fill outline', (_name, element) => {
+  const { classList } = control(element);
+  expect(classList).toContain('inset-ring');
+  expect(classList).toContain('inset-ring-primary-fill-border');
+});
+
 describe('every other button', () => {
   it.each(OTHER)('%s has no bg-primary underneath', (_name, element) => {
     const classes = control(element).className;

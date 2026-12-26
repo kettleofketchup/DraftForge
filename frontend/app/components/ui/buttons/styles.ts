@@ -6,7 +6,7 @@
 // arbitrary property, so tailwind-merge keeps bg-primary under it; it names its
 // image for `disabled:bg-disabled`, as the bg-brand-* utilities do.
 export const brandGradient =
-  '[--control-image:var(--brand-gradient)] [background-image:var(--brand-gradient)] hover:[background-image:var(--brand-gradient-hover)] hover:[filter:var(--primary-fill-hover-filter)] border-primary-fill-border text-primary-fill-foreground';
+  '[--control-image:var(--brand-gradient)] [background-image:var(--brand-gradient)] hover:[background-image:var(--brand-gradient-hover)] hover:[filter:var(--primary-fill-hover-filter)] inset-ring inset-ring-primary-fill-border text-primary-fill-foreground';
 
 // Shadow for labels and icons sitting on brand-gradient surfaces.
 export const brandLabelOnGradient =
