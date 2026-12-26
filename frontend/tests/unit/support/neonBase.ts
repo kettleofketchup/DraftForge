@@ -55,6 +55,7 @@ export const NEON_BASE_EXPR: Record<string, string> = {
   '--disabled-icon': '#ffffff',
 
   // Glow
+  '--glow-error': 'color-mix(in oklch, var(--error) 50%, transparent)',
   '--elevated-ring': mix('--primary', 10),
 
   // Surface backgrounds
@@ -304,6 +305,11 @@ export const NEON_BASE_SOURCE: Record<string, NeonBaseSource> = {
 
   '--disabled-icon': text('text-white'),
 
+  '--glow-error': {
+    classes: 'shadow-error-glow',
+    property: '--tw-shadow',
+    pick: colorAt(0),
+  },
   '--elevated-ring': {
     classes: 'shadow-elevated',
     property: 'box-shadow',

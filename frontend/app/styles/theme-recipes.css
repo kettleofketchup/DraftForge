@@ -12,6 +12,7 @@
   --glow-primary: color-mix(in oklab, var(--primary) 50%, transparent);
   --glow-interactive: color-mix(in oklab, var(--interactive) 50%, transparent);
   --glow-info: color-mix(in oklab, var(--info) 50%, transparent);
+  --glow-error: color-mix(in oklch, var(--error) 50%, transparent);
   --ring: var(--primary);
   --focus-halo: color-mix(in oklab, var(--ring) 50%, transparent);
   --sidebar-primary: var(--primary);

@@ -104,7 +104,7 @@ Text and icon colors whose surface twin would be hard to read as text.
 
 | Tokens | Use |
 |--------|-----|
-| `--glow-primary`¹, `--glow-interactive`¹, `--glow-info`¹ | Halos. `transparent` in a theme without glow |
+| `--glow-primary`¹, `--glow-interactive`¹, `--glow-info`¹, `--glow-error`¹ | Halos. `transparent` in a theme without glow |
 | `--elevated-ring` | The 1px ring of `shadow-elevated` (navbar, game and team cards) |
 
 ### Surface backgrounds

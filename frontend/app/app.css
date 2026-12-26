@@ -397,8 +397,7 @@ body {
     0 calc(8px * var(--elevation)) calc(20px * var(--elevation))
       calc(-8px * var(--elevation)) var(--tw-shadow-color, var(--glow-primary)),
     var(--button-highlight);
-  --shadow-error-glow: 0 0 8px
-    color-mix(in oklch, var(--error) 50%, transparent);
+  --shadow-error-glow: 0 0 8px var(--glow-error);
 }
 
 :root {

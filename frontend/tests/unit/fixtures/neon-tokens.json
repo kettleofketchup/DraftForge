@@ -109,6 +109,7 @@
   "--focus-halo": "color-mix(in oklab, oklch(0.702 0.183 293) 50%, transparent)",
   "--foreground": "oklch(0.968 0.007 248)",
   "--foreground-strong": "#ffffff",
+  "--glow-error": "color-mix(in oklch, oklch(0.645 0.246 16) 50%, transparent)",
   "--glow-info": "oklch(0.746 0.16 233 / 50%)",
   "--glow-interactive": "oklch(0.789 0.154 212 / 50%)",
   "--glow-primary": "oklch(0.702 0.183 293 / 50%)",

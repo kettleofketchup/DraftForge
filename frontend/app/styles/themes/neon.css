@@ -111,6 +111,7 @@
   --glow-primary: color-mix(in oklab, var(--primary) 50%, transparent);
   --glow-interactive: color-mix(in oklab, var(--interactive) 50%, transparent);
   --glow-info: color-mix(in oklab, var(--info) 50%, transparent);
+  --glow-error: color-mix(in oklch, var(--error) 50%, transparent);
   --elevated-ring: color-mix(in oklab, var(--primary) 10%, transparent);
 
   /* Surface backgrounds */

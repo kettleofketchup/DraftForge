@@ -12,6 +12,7 @@ export const RECIPE_TOKENS: readonly string[] = [
   '--glow-primary',
   '--glow-interactive',
   '--glow-info',
+  '--glow-error',
   '--ring',
   '--focus-halo',
   '--sidebar-primary',
