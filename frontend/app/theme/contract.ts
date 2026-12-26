@@ -421,6 +421,12 @@ const LABELS: ContrastPair[] = [
   ...label('--foreground-strong', ['--brand-bg']),
   ...label('--foreground-strong', ['--brand-error-bg']),
   ...label('--foreground-strong', ['--error-strong-bg']),
+
+  // An error card inside an error panel
+  ...grid('label', ['--foreground', '--foreground-strong'], LABEL_SURFACES, [
+    '--brand-error-bg',
+    '--error-strong-bg',
+  ]),
 ];
 
 const DISABLED: ContrastPair[] = grid(
