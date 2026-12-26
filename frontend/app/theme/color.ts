@@ -123,6 +123,12 @@ export function oklabDistance(a: Rgb, b: Rgb): number {
   return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 }
 
-export function formatOklch({ l, c, h }: Oklch): string {
-  return `oklch(${+l.toFixed(4)} ${+c.toFixed(4)} ${+h.toFixed(3)})`;
+/** The colour as it is painted, in steps of 1/255. */
+export function quantize(rgb: Rgb): Rgb {
+  const step = (v: number) => Math.round(clamp01(v) * 255) / 255;
+  return [step(rgb[0]), step(rgb[1]), step(rgb[2])];
+}
+
+export function formatRgb(rgb: Rgb): string {
+  return `rgb(${rgb.map((v) => Math.round(clamp01(v) * 255)).join(' ')})`;
 }

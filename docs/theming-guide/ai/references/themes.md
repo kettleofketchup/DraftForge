@@ -56,7 +56,7 @@ Review has to catch the rest: literal radii, font families and elevation, a toke
 ## Reviewing a theme change
 
 - [ ] The change is in the theme's file and the registry, with no component edit. A component that needs one had a hard-wired value: fix that separately.
-- [ ] `textSurface` and `tintSurface` in the registry equal `--base-200` and `--base-300`.
+- [ ] `textSurface` and `tintSurface` in the registry equal `--base-200` and `--base-300`, and `colors` equals the tokens of the same names.
 - [ ] Tintable surfaces keep `var(--surface-chroma, …)` and `var(--surface-hue, …)`.
 - [ ] Values that repeat a color refer to it with `var()` or `color-mix()`.
 - [ ] A flat theme uses one-color gradients for `--brand-*` control backgrounds and `--brand-title-bg`, not `none`: they carry hover, open and checked states.

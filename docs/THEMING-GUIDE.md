@@ -218,8 +218,10 @@ themselves. Do not set a font on them.
    the theme file. There is no import line to add for the theme file itself:
    `styles/themes.ts` loads every file in the folder.
 3. Add an entry to `THEMES` in `frontend/app/theme/registry.ts`. `textSurface` and
-   `tintSurface` repeat the theme's `--base-200` and `--base-300`; a test compares them. Set
-   `gradient: false` if every background is one flat color.
+   `tintSurface` repeat the theme's `--base-200` and `--base-300`, and `colors` repeats
+   `--foreground`, `--success`, `--warning` and `--error`; a test compares them. Set
+   `gradient: false` if every background is one flat color. `maxTintChroma` is only for a
+   theme whose contrast cannot take the strongest background tint; a new theme leaves it out.
 4. Run the theme tests from `frontend/`:
 
     ```bash

@@ -13,6 +13,7 @@ import {
   REQUIRED_TOKENS,
   TINTABLE_TOKENS,
 } from '../../app/theme/contract';
+import { ORG_VARIABLES } from '../../app/theme/orgTheme';
 import {
   DEFAULT_THEME_ID,
   isThemeId,
@@ -340,6 +341,21 @@ describe.each(THEMES.map(({ id }) => id))('%s', (id) => {
         .map(Number);
     expect(channels('--base-200')).toEqual([...textSurface]);
     expect(channels('--base-300')).toEqual([...tintSurface]);
+  });
+
+  it('has the colours its registry entry names', () => {
+    for (const [name, [l, c, h]] of Object.entries(themeDef(id).colors))
+      expect(resolveValue(tokens, `--${name}`), name).toBe(
+        `oklch(${l} ${c} ${h})`,
+      );
+  });
+
+  // A nested theme would otherwise show the organization of the page around it.
+  it('resets every variable an organization can set', () => {
+    const inherited = ORG_VARIABLES.filter(
+      (token) => !own.has(token) && !recipeTokens().has(token),
+    );
+    expect(inherited).toEqual([]);
   });
 
   it.runIf(!themeDef(id).gradient)(

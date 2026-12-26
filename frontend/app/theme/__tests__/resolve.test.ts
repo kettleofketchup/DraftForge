@@ -43,6 +43,18 @@ describe('resolveTheme', () => {
     ).toMatchObject({ id: VIEWER_ID, source: 'preview' });
   });
 
+  it('derives variables for the organization and the preview, not the viewer', () => {
+    const themed = { ...ORG_THEME, primary: '#0b1f3a' };
+    const vars = expect.objectContaining({ '--primary-fill': 'rgb(11 31 58)' });
+    expect(resolveTheme({ ...none, orgTheme: themed }).vars).toEqual(vars);
+    expect(resolveTheme({ ...none, preview: { theme: themed } }).vars).toEqual(
+      vars,
+    );
+    expect(
+      resolveTheme({ ...none, orgTheme: themed, orgThemesAllowed: false }).vars,
+    ).toEqual({});
+  });
+
   it("previews 'site default' as the viewer's theme, not the saved one", () => {
     const input = { ...none, preview: { theme: null }, orgTheme: ORG_THEME };
     expect(resolveTheme({ ...input, viewerTheme: VIEWER_ID })).toMatchObject({
