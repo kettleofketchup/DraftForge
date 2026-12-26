@@ -2,7 +2,7 @@
 
 import re
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any, Final
 from uuid import UUID
 
@@ -95,8 +95,8 @@ def check_input(
     """Raises unless every id in `value` is declared and the site's own."""
     if not isinstance(value, dict) and not _holds_objects(value):
         raise UndeclaredField("")
-    for name, field in declared.items():
-        required = isinstance(field, Field) and field.required
+    for name, rule in declared.items():
+        required = isinstance(rule, Field) and rule.required
         if required and not _has(value, name.split(".")):
             raise ForeignId
     parents = {
@@ -106,6 +106,10 @@ def check_input(
         if char == "."
     }
     _Walk(declared, lookup, frozenset(opaque), frozenset(parents)).visit(value, "")
+
+
+def _same_id(raw: str) -> str:
+    return str(int(raw)) if len(raw) <= 20 else UUID(raw).hex
 
 
 def _is_own(raw: str, resolver: Resolver, lookup: Lookup) -> bool:
@@ -135,6 +139,7 @@ class _Walk:
     lookup: Lookup
     opaque: frozenset[str]
     parents: frozenset[str]
+    accepted: set[tuple[Resolver, str]] = field(default_factory=set)
 
     def visit(self, value: Any, path: str) -> None:
         if isinstance(value, list):
@@ -164,11 +169,22 @@ class _Walk:
             for item in value:
                 self._check(item, field)
         elif value is not None and value != "":
-            check_id(value, field.resolver, self.lookup)
-        elif field.null == "refuse" or (
-            field.null == "keep_owner" and not _is_own("", field.resolver, self.lookup)
-        ):
+            raw = clean_id(value)
+            if raw is None:
+                raise ForeignId
+            self._check_once(raw, _same_id(raw), field.resolver)
+        elif field.null == "refuse":
             raise ForeignId
+        elif field.null == "keep_owner":
+            self._check_once("", "", field.resolver)
+
+    def _check_once(self, raw: str, same: str, resolver: Resolver) -> None:
+        """A resolver can cost a query, and a body can repeat an id without end."""
+        if (resolver, same) in self.accepted:
+            return
+        if not _is_own(raw, resolver, self.lookup):
+            raise ForeignId
+        self.accepted.add((resolver, same))
 
 
 def _may_pass(key: str, value: object) -> bool:

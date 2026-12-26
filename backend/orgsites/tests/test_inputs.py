@@ -175,6 +175,36 @@ class CheckInputTests(SimpleTestCase):
         self.check({"teams": []}, {"teams": ROW})
         self.assertForeign({"teams": [1, 9]}, {"teams": ROW})
 
+    def test_a_repeated_id_is_looked_up_once(self) -> None:
+        find = mock.Mock(return_value=ORG_A)
+        counted = Resolver("COUNTED", find)
+        fields = {
+            "teams": counted,
+            "rows.pk": counted,
+            "league": Field(counted, null="keep_owner"),
+        }
+        hex_text = UUID_TEXT.replace("-", "")
+        for body, lookups in (
+            ({"teams": [1] * 1000}, 1),
+            ({"teams": [1, "1", "01", "001"]}, 1),
+            ({"rows": [{"pk": 1}] * 1000}, 1),
+            ({"teams": [1] * 5, "rows": [{"pk": 1}] * 5}, 1),
+            ({"teams": [UUID_TEXT, UUID_TEXT.upper(), hex_text]}, 1),
+            ({"league": [None, ""] * 500}, 1),
+            ({"teams": [1, 2, 1, 2]}, 2),
+        ):
+            with self.subTest(body=str(body)[:60]):
+                find.reset_mock()
+                self.check(body, fields)
+                self.assertEqual(find.call_count, lookups)
+
+    def test_an_accepted_id_counts_for_its_own_resolver_only(self) -> None:
+        nobody = Resolver("NOBODY", lambda look: None)
+        self.assertForeign(
+            {"teams": [1], "league": 1}, {"teams": ROW, "league": nobody}
+        )
+        self.assertForeign({"teams": [1, 1, 9]}, {"teams": ROW})
+
     def test_nested_ids(self) -> None:
         fields = {"radiantTeam.pk": ROW, "context.organization_id": ROW}
         own = {"radiantTeam": {"pk": 1}, "context": {"organization_id": 1}}
