@@ -6,6 +6,7 @@ export const FEATURE_KEYS = [
   'leadership',
   'mmr_sync',
   'promotion',
+  'subdomain',
 ] as const;
 export const FeatureKeySchema = z.enum(FEATURE_KEYS);
 export type FeatureKey = z.infer<typeof FeatureKeySchema>;

@@ -80,4 +80,6 @@ ORG_LOG_ACTION_CHOICES: list[tuple[str, str]] = [
     ("reconcile_promotion_credit_mode", "Reconcile Promotion Credit Mode"),
     ("add_rsvp_restriction", "Add RSVP Restriction"),
     ("lift_rsvp_restriction", "Lift RSVP Restriction"),
+    ("set_subdomain", "Set Subdomain"),
+    ("release_subdomain", "Release Subdomain"),
 ]

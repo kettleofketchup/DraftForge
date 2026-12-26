@@ -10,13 +10,14 @@ const row = (feature: string) => ({
 });
 
 describe('OrgFeatureRowsSchema', () => {
-  it('accepts every feature row the backend returns, leadership included', () => {
+  it('accepts every feature row the backend returns, subdomain included', () => {
     const parsed = OrgFeatureRowsSchema.parse([
       row('conduct'),
       row('contributions'),
       row('leadership'),
       row('mmr_sync'),
       row('promotion'),
+      row('subdomain'),
     ]);
     expect(parsed.map((r) => r.feature)).toEqual([
       'conduct',
@@ -24,6 +25,7 @@ describe('OrgFeatureRowsSchema', () => {
       'leadership',
       'mmr_sync',
       'promotion',
+      'subdomain',
     ]);
   });
 

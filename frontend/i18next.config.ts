@@ -10,6 +10,7 @@ export default defineConfig({
       'app/components/discord/**/*.{ts,tsx}',
       'app/features/event-discord-preview/**/*.{ts,tsx}',
       'app/components/organization/tabs/orgSettings/LeadershipSection.tsx',
+      'app/features/org-features/**/*.{ts,tsx}',
     ],
     output: 'app/i18n/locales/{{language}}/{{namespace}}.json',
     defaultNS: 'navbar',

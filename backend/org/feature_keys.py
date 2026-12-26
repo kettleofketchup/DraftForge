@@ -7,3 +7,4 @@ class FeatureKey(models.TextChoices):
     LEADERSHIP = "leadership", "Leadership"
     MMR_SYNC = "mmr_sync", "MMR sync API"
     PROMOTION = "promotion", "Promotion"
+    SUBDOMAIN = "subdomain", "Subdomain"
