@@ -44,8 +44,11 @@ export const TeamCard: React.FC<Props> = memo(
               </h2>
 
               <h3 className="text-xl font-semibold leading-snug">
-                <span data-testid="team-avg-mmr-label">Avg MMR</span>:{' '}
-                {averageMMR}
+                {/* inline-block: the em box of a tall heading face overhangs into the name. */}
+                <span className="inline-block" data-testid="team-avg-mmr-label">
+                  Avg MMR
+                </span>
+                {':'} {averageMMR}
               </h3>
             </div>
           )}

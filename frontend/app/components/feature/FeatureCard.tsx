@@ -397,12 +397,18 @@ export const FeatureCard = ({
         {/* Tabbed content if we have both quick preview and full video */}
         {hasBothTabs ? (
           <Tabs defaultValue="quick">
-            <TabsList className="grid w-full grid-cols-2 mb-4">
-              <TabsTrigger value="quick" className="flex items-center gap-2">
+            <TabsList className="grid w-full grid-cols-2 items-stretch mb-4">
+              <TabsTrigger
+                value="quick"
+                className="flex items-center gap-2 whitespace-normal px-0 sm:px-4"
+              >
                 <ImageIcon className="w-4 h-4" />
                 Quick Preview
               </TabsTrigger>
-              <TabsTrigger value="full" className="flex items-center gap-2">
+              <TabsTrigger
+                value="full"
+                className="flex items-center gap-2 whitespace-normal px-0 sm:px-4"
+              >
                 <Film className="w-4 h-4" />
                 Full Video
               </TabsTrigger>
