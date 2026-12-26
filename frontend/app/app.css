@@ -128,6 +128,7 @@ body {
     --font-weight-medium: var(--heading-weight-medium);
     --font-weight-semibold: var(--heading-weight-semibold);
     --font-weight-bold: var(--heading-weight-bold);
+    --tracking-tight: var(--heading-tracking-tight);
     font-family: var(--heading-font);
     font-size-adjust: var(--heading-size-adjust);
     letter-spacing: var(--heading-tracking);
@@ -346,6 +347,7 @@ body {
   --color-medal-gold: var(--medal-gold);
   --color-medal-silver: var(--medal-silver);
   --color-medal-bronze: var(--medal-bronze);
+  --color-medal-bronze-foreground: var(--medal-bronze-foreground);
   --color-online: var(--online);
   --color-offline: var(--offline);
   --color-live: var(--live);
@@ -477,7 +479,10 @@ body {
         right: calc(-1 * (var(--btn-br, 0px) + var(--btn-gr, 2px)));
         bottom: calc(-1 * (var(--btn-bb, 0px) + var(--btn-gb, 2px)));
         left: calc(-1 * (var(--btn-bl, 0px) + var(--btn-gl, 2px)));
-        border-radius: calc(var(--btn-radius, 6px) + var(--btn-gt, 2px));
+        border-radius: calc(
+          var(--btn-radius, calc(var(--button-radius) - 2px)) +
+            var(--btn-gt, 2px)
+        );
         transition:
           top 150ms ease-out,
           right 150ms ease-out,

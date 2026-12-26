@@ -116,6 +116,7 @@
   "--heading-font": "system-ui, Avenir, Helvetica, Arial, sans-serif",
   "--heading-size-adjust": "none",
   "--heading-tracking": "normal",
+  "--heading-tracking-tight": "-0.025em",
   "--heading-weight-bold": "700",
   "--heading-weight-medium": "500",
   "--heading-weight-semibold": "600",

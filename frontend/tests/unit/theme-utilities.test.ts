@@ -68,6 +68,14 @@ describe('shape', () => {
   });
 });
 
+it('a hovered button without a measured radius follows the theme', async () => {
+  const after = await utility(
+    'btn-surface',
+    "&:hover:not(:disabled, [aria-disabled='true'], [data-disabled]) &::after",
+  );
+  expect(after['border-radius']).toContain('var(--button-radius)');
+});
+
 describe('type', () => {
   it.each([
     ['font-sans', 'var(--body-font)'],
@@ -96,6 +104,7 @@ describe('type', () => {
       '--font-weight-medium': 'var(--heading-weight-medium)',
       '--font-weight-semibold': 'var(--heading-weight-semibold)',
       '--font-weight-bold': 'var(--heading-weight-bold)',
+      '--tracking-tight': 'var(--heading-tracking-tight)',
       'font-family': 'var(--heading-font)',
       'font-size-adjust': 'var(--heading-size-adjust)',
       'letter-spacing': 'var(--heading-tracking)',

@@ -248,7 +248,7 @@ function TeamCard({
   const rankColors = [
     'bg-medal-gold text-base-950', // 1st - Gold
     'bg-medal-silver text-base-950', // 2nd - Silver
-    'bg-medal-bronze text-foreground', // 3rd - Bronze
+    'bg-medal-bronze text-medal-bronze-foreground', // 3rd - Bronze
   ];
   const rankColor = rankColors[rank - 1] || 'bg-base-50 text-foreground';
 

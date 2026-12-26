@@ -188,7 +188,7 @@ no shadow write `0 0 #0000`: `none` inside a list drops the whole `box-shadow`.
 |--------|-----|
 | `--body-font`, `--heading-font` | Real font stacks (not `inherit`): `font-sans` and `font-heading` |
 | `--heading-weight-medium`, `--heading-weight-semibold`, `--heading-weight-bold` | What `font-medium`, `font-semibold` and `font-bold` mean on a heading |
-| `--heading-tracking`, `--heading-size-adjust` | Letter spacing, and `font-size-adjust` for a face that looks small |
+| `--heading-tracking`, `--heading-tracking-tight`¹, `--heading-size-adjust` | Letter spacing, the same for a heading with `tracking-tight`, and `font-size-adjust` for a face that looks small |
 | `--button-weight` | Weight of button labels |
 | `--link-cue` | `none`, or `underline` when `--primary` looks like body text |
 
@@ -415,7 +415,7 @@ fills that go behind an accent. Use opacity modifiers for tints (`bg-radiant-sur
 | Bracket sections | `bracket-losers`, `bracket-grand-finals`, `bracket-swiss` | Section and header tints for non-winners brackets (surfaces) | `red`/`purple`/`blue` `-900`/`-950` tints |
 | Bracket edges | `bracket-edge-win`, `bracket-edge-lose`, `bracket-edge-idle` | Lines between bracket matches | Literal edge strokes |
 | Signup status | `signup-tentative` | The Tentative badge; other statuses use `info`/`warning`/`primary`/`success`/`error` | `violet-300`/`-500` |
-| Placings | `medal-gold`, `medal-silver`, `medal-bronze` | 1st/2nd/3rd, trophies | `yellow-500`, `gray-400`, `amber-700` |
+| Placings | `medal-gold`, `medal-silver`, `medal-bronze`, `medal-bronze-foreground` | 1st/2nd/3rd, trophies | `yellow-500`, `gray-400`, `amber-700` |
 | Presence | `online`, `offline`, `live` | Online dots, draft connection state, live match badges | `green-500` / `gray-400`/`500` / `red-500` dots |
 | Match stats | `stat-gold`, `stat-xp` | GPM and XPM numbers | `yellow-400`, `blue-400` |
 | Captains | `captain` | Captain names and the captain avatar ring | `yellow-400`/`yellow-500` |

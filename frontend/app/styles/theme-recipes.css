@@ -18,4 +18,5 @@
   --sidebar-primary: var(--primary);
   --sidebar-ring: var(--ring);
   --chart-1: var(--primary);
+  --heading-tracking-tight: -0.025em;
 }

@@ -88,6 +88,7 @@
   --medal-gold: oklch(0.795 0.184 86);
   --medal-silver: oklch(0.707 0.022 261.3);
   --medal-bronze: oklch(0.555 0.163 49);
+  --medal-bronze-foreground: var(--foreground);
 
   /* Presence */
   --online: oklch(0.723 0.219 149.6);

@@ -18,6 +18,7 @@ export const RECIPE_TOKENS: readonly string[] = [
   '--sidebar-primary',
   '--sidebar-ring',
   '--chart-1',
+  '--heading-tracking-tight',
 ];
 
 /** Surfaces that follow `--surface-hue` and `--surface-chroma`. */
@@ -564,7 +565,7 @@ const DOMAIN: ContrastPair[] = [
   pair('domain', '--foreground', ['--discord']),
   pair('domain', '--base-950', ['--medal-gold']),
   pair('domain', '--base-950', ['--medal-silver']),
-  pair('domain', '--foreground', ['--medal-bronze']),
+  pair('domain', '--medal-bronze-foreground', ['--medal-bronze']),
 ];
 
 /** Every text, edge and icon colour with what it is drawn on. */
