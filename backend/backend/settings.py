@@ -212,6 +212,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "telemetry.middleware.TelemetryMiddleware",  # AFTER AuthenticationMiddleware
     "telemetry.db.QueryStatsMiddleware",  # AFTER TelemetryMiddleware (uses its context)
+    "orgsites.middleware.OrgSiteMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "corsheaders.middleware.CorsMiddleware",
