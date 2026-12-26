@@ -8,15 +8,10 @@ import { getLogger } from '~/lib/logger';
 const log = getLogger('HeroDraftPage');
 
 /**
- * Standalone page for HeroDraft that renders the full HeroDraftModal.
+ * HeroDraftModal as a page, for direct visits to /herodraft/:id.
  *
- * This page is used when navigating directly to /herodraft/:id
- * (e.g., from a demo test or direct URL access).
- *
- * Note: Draft state is managed by the WebSocket store. This page only
- * loads the draft over HTTP to validate it exists before opening the modal,
- * and a refetch that fails later must not close a running draft. The modal's
- * WebSocket connection provides real-time state.
+ * The HTTP load only checks that the draft exists; the modal's WebSocket store
+ * holds its live state, so a refetch that fails later must not close a running draft.
  */
 export const HeroDraftPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
