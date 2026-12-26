@@ -40,7 +40,7 @@ const RadioGroupItem = React.forwardRef<
       <RadioGroupPrimitive.Indicator className="flex size-full items-center justify-center">
         <span
           data-slot="radio-group-dot"
-          className="size-2 rounded-full bg-gradient-to-br from-primary to-interactive"
+          className="size-2 rounded-full bg-radio-indicator"
         />
       </RadioGroupPrimitive.Indicator>
     </RadioGroupPrimitive.Item>

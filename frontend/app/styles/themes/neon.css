@@ -293,6 +293,8 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.05);
   --card-lift: -2px;
   --button-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  /* On buttons that also cast a dark shadow */
+  --button-highlight-tint: inset 0 1px 0 rgba(0, 0, 0, 0.3);
 
   /* Type */
   --body-font: system-ui, Avenir, Helvetica, Arial, sans-serif;

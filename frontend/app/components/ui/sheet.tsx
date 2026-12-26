@@ -65,7 +65,7 @@ const SheetContent = React.forwardRef<
     >
       <SheetPrimitive.Close
         data-testid="sheet-close-button"
-        className="absolute right-4 top-4 z-10 rounded-md bg-gradient-to-r from-destructive/75 to-selection/50 p-1.5 text-white shadow-lg hover:from-destructive/90 hover:to-selection/65 disabled:pointer-events-none"
+        className="absolute right-4 top-4 z-10 rounded-md bg-brand-close hover:bg-brand-close-hover p-1.5 text-fill-foreground shadow-lg disabled:pointer-events-none"
       >
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>

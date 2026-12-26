@@ -7,7 +7,7 @@ const twMerge = extendTailwindMerge({
     theme: {
       radius: ['button', 'card', 'section'],
       font: ['heading'],
-      shadow: ['elevated'],
+      shadow: ['elevated', 'brand-lift'],
     },
   },
 });

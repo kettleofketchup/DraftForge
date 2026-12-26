@@ -55,10 +55,10 @@ const CancelButton = React.forwardRef<HTMLButtonElement, CancelButtonProps>(
       default: depth ? brandNeutralOpaqueLift : brandNeutralOpaque,
       success: depth
         ? brandButtonVariants.success
-        : 'bg-success/80 text-white hover:bg-success/95',
+        : 'bg-success-fill/80 text-fill-foreground hover:bg-success-fill/95',
       destructive: depth
         ? brandButtonVariants.destructive
-        : 'bg-destructive text-white hover:bg-destructive/90',
+        : 'bg-destructive-fill text-fill-foreground hover:bg-destructive-fill/90',
     };
 
     return (

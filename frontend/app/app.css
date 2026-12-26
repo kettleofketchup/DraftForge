@@ -389,6 +389,10 @@ body {
       calc(-2px * var(--elevation)) var(--tw-shadow-color, rgba(0, 0, 0, 0.4)),
     0 calc(8px * var(--elevation)) calc(20px * var(--elevation))
       calc(-4px * var(--elevation)) var(--tw-shadow-color, rgba(0, 0, 0, 0.3));
+  --shadow-brand-lift:
+    0 calc(8px * var(--elevation)) calc(20px * var(--elevation))
+      calc(-8px * var(--elevation)) var(--tw-shadow-color, var(--glow-primary)),
+    var(--button-highlight);
   --shadow-error-glow: 0 0 8px
     color-mix(in oklch, var(--error) 50%, transparent);
 }
@@ -486,6 +490,111 @@ body {
       transition: none;
     }
   }
+}
+
+/* --- Control backgrounds --------------------------------------------------
+   Named, so tailwind-merge drops the bg-primary of <Button> under them. The
+   ones drawn on <Button> show --control-hover-base while hovered. */
+@property --control-image {
+  syntax: '*';
+  inherits: false;
+}
+@utility bg-brand-secondary {
+  --control-image: var(--brand-secondary-bg);
+  background-color: transparent;
+  background-image: var(--control-image);
+}
+@utility bg-brand-secondary-hover {
+  --control-image: var(--brand-secondary-bg-hover);
+  background-color: var(--control-hover-base);
+  background-image: var(--control-image);
+}
+@utility bg-brand-edit {
+  --control-image: var(--brand-edit-bg);
+  background-color: transparent;
+  background-image: var(--control-image);
+}
+@utility bg-brand-edit-hover {
+  --control-image: var(--brand-edit-bg-hover);
+  background-color: var(--control-hover-base);
+  background-image: var(--control-image);
+}
+@utility bg-brand-highlight {
+  --control-image: var(--brand-highlight-bg);
+  background-color: transparent;
+  background-image: var(--control-image);
+}
+@utility bg-brand-highlight-hover {
+  --control-image: var(--brand-highlight-bg-hover);
+  background-color: var(--control-hover-base);
+  background-image: var(--control-image);
+}
+@utility bg-brand-error-action {
+  --control-image: var(--brand-error-action-bg);
+  background-color: transparent;
+  background-image: var(--control-image);
+}
+@utility bg-brand-error-action-hover {
+  --control-image: var(--brand-error-action-bg-hover);
+  background-color: var(--control-hover-base);
+  background-image: var(--control-image);
+}
+@utility bg-brand-error {
+  --control-image: var(--brand-error-bg);
+  background-color: transparent;
+  background-image: var(--control-image);
+}
+@utility bg-brand-error-hover {
+  --control-image: var(--brand-error-bg);
+  background-color: var(--control-hover-base);
+  background-image: var(--control-image);
+}
+@utility bg-brand-control {
+  --control-image: var(--brand-control-bg);
+  background-color: transparent;
+  background-image: var(--control-image);
+}
+@utility bg-brand-control-hover {
+  --control-image: var(--brand-control-bg-hover);
+  background-color: transparent;
+  background-image: var(--control-image);
+}
+@utility bg-brand-control-open {
+  --control-image: var(--brand-control-bg-open);
+  background-color: transparent;
+  background-image: var(--control-image);
+}
+@utility bg-brand-control-checked {
+  --control-image: var(--brand-control-bg-checked);
+  background-color: transparent;
+  background-image: var(--control-image);
+}
+@utility bg-brand-close {
+  --control-image: var(--brand-close-bg);
+  background-color: transparent;
+  background-image: var(--control-image);
+}
+@utility bg-brand-close-hover {
+  --control-image: var(--brand-close-bg-hover);
+  background-color: transparent;
+  background-image: var(--control-image);
+}
+@utility bg-radio-indicator {
+  --control-image: var(--radio-indicator-bg);
+  background-color: transparent;
+  background-image: var(--control-image);
+}
+/* Keeps the button's own image unless the theme sets --disabled-image. */
+@utility bg-disabled {
+  background-color: var(--disabled-bg);
+  background-image: var(--disabled-image, var(--control-image, none));
+}
+
+/* Headline text painted with the theme's title background */
+@utility brand-title {
+  background-image: var(--brand-title-bg);
+  background-clip: text;
+  color: transparent;
 }
 
 /* Fades a horizontal scroller's edge while more content sits past it.

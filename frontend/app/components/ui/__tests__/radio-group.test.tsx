@@ -66,7 +66,7 @@ describe('RadioGroupItem', () => {
     expect(checked).toHaveAttribute('data-state', 'checked');
     const dot = checked.querySelector('[data-slot="radio-group-dot"]');
     expect(dot).not.toBeNull();
-    expect(dot).toHaveClass('from-primary', 'to-interactive');
+    expect(dot).toHaveClass('bg-radio-indicator');
     expect(unchecked.querySelector('[data-slot="radio-group-dot"]')).toBeNull();
 
     fireEvent.click(unchecked);

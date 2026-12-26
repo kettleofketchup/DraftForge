@@ -143,7 +143,7 @@ export const REQUIRED_TOKENS: readonly string[] = [
   '--card-lip',
   ...withParts('card-shadow', 'hover', 'active'),
   '--card-lift',
-  '--button-highlight',
+  ...withParts('button-highlight', 'tint'),
 
   // Fields
   ...withParts('field-border', 'quiet'),

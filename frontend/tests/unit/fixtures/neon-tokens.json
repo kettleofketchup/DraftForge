@@ -54,6 +54,7 @@
   "--brand-title-bg": "linear-gradient(to right in oklab, oklch(0.702 0.183 293), oklch(0.52 0.14 233), oklch(0.702 0.183 293))",
   "--brand-warning-bg": "linear-gradient( 135deg, color-mix(in oklch, oklch(0.82 0.164 84) 26%, transparent) 0%, color-mix(in oklch, oklch(0.82 0.164 84) 16%, transparent) 60%, color-mix(in oklch, oklch(0.702 0.183 293) 12%, transparent) 100% )",
   "--button-highlight": "inset 0 1px 0 rgba(255, 255, 255, 0.18)",
+  "--button-highlight-tint": "inset 0 1px 0 rgba(0, 0, 0, 0.3)",
   "--button-radius": "calc(0.625rem - 2px)",
   "--button-weight": "500",
   "--captain": "oklch(0.795 0.184 86)",

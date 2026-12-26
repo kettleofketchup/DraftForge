@@ -191,6 +191,7 @@ export const NEON_BASE_EXPR: Record<string, string> = {
     '0 2px 4px -1px rgba(0, 0, 0, 0.2), 0 4px 6px -3px rgba(0, 0, 0, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
   '--card-lift': '-2px',
   '--button-highlight': 'inset 0 1px 0 rgba(255, 255, 255, 0.18)',
+  '--button-highlight-tint': 'inset 0 1px 0 rgba(0, 0, 0, 0.3)',
 
   // Fields and focus
   '--field-border': 'var(--border)',
@@ -417,6 +418,12 @@ export const NEON_BASE_SOURCE: Record<string, NeonBaseSource> = {
   '--button-highlight': {
     classes:
       'shadow-[0_8px_20px_-8px_var(--glow-violet),inset_0_1px_0_rgba(255,255,255,0.18)]',
+    property: '--tw-shadow',
+    pick: (value) => value.slice(value.indexOf('inset')),
+  },
+  '--button-highlight-tint': {
+    classes:
+      'shadow-black/30 shadow-[0_8px_20px_-8px_var(--glow-violet),inset_0_1px_0_rgba(255,255,255,0.18)]',
     property: '--tw-shadow',
     pick: (value) => value.slice(value.indexOf('inset')),
   },

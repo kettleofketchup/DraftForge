@@ -161,6 +161,82 @@ describe('depth', () => {
   });
 });
 
+describe('control backgrounds', () => {
+  const HOVER_BASE = 'var(--control-hover-base)';
+
+  it.each([
+    ['bg-brand-secondary', '--brand-secondary-bg', 'transparent'],
+    ['bg-brand-secondary-hover', '--brand-secondary-bg-hover', HOVER_BASE],
+    ['bg-brand-edit', '--brand-edit-bg', 'transparent'],
+    ['bg-brand-edit-hover', '--brand-edit-bg-hover', HOVER_BASE],
+    ['bg-brand-highlight', '--brand-highlight-bg', 'transparent'],
+    ['bg-brand-highlight-hover', '--brand-highlight-bg-hover', HOVER_BASE],
+    ['bg-brand-error-action', '--brand-error-action-bg', 'transparent'],
+    [
+      'bg-brand-error-action-hover',
+      '--brand-error-action-bg-hover',
+      HOVER_BASE,
+    ],
+    ['bg-brand-error', '--brand-error-bg', 'transparent'],
+    ['bg-brand-error-hover', '--brand-error-bg', HOVER_BASE],
+    ['bg-brand-control', '--brand-control-bg', 'transparent'],
+    ['bg-brand-control-hover', '--brand-control-bg-hover', 'transparent'],
+    ['bg-brand-control-open', '--brand-control-bg-open', 'transparent'],
+    ['bg-brand-control-checked', '--brand-control-bg-checked', 'transparent'],
+    ['bg-brand-close', '--brand-close-bg', 'transparent'],
+    ['bg-brand-close-hover', '--brand-close-bg-hover', 'transparent'],
+    ['bg-radio-indicator', '--radio-indicator-bg', 'transparent'],
+  ])('%s paints %s', async (className, token, base) => {
+    expect(await utility(className)).toEqual({
+      '--control-image': `var(${token})`,
+      'background-color': base,
+      'background-image': 'var(--control-image)',
+    });
+  });
+
+  it('bg-disabled keeps the image of the control', async () => {
+    expect(await utility('bg-disabled')).toEqual({
+      'background-color': 'var(--disabled-bg)',
+      'background-image': 'var(--disabled-image, var(--control-image, none))',
+    });
+  });
+
+  it('--control-image does not reach nested controls', () => {
+    const rule = parseRules(APP_CSS).find(
+      ({ path }) => path.join() === '@property --control-image',
+    );
+    expect(Object.fromEntries(rule?.declarations ?? [])).toEqual({
+      syntax: "'*'",
+      inherits: 'false',
+    });
+  });
+
+  it('brand-title clips its background to the text', async () => {
+    expect(await utility('brand-title')).toEqual({
+      'background-image': 'var(--brand-title-bg)',
+      'background-clip': 'text',
+      color: 'transparent',
+    });
+  });
+
+  it('the hover filter is a token', async () => {
+    expect(
+      await utility(
+        'hover:[filter:var(--primary-fill-hover-filter)]',
+        '&:hover',
+      ),
+    ).toEqual({ filter: 'var(--primary-fill-hover-filter)' });
+  });
+
+  it('shadow-brand-lift flattens, and its glow takes a tint', async () => {
+    const { '--tw-shadow': shadow } = await utility('shadow-brand-lift');
+    expect(splitTop(shadow, ',')).toEqual([
+      '0 calc(8px * var(--elevation)) calc(20px * var(--elevation)) calc(-8px * var(--elevation)) var(--tw-shadow-color, var(--glow-primary))',
+      'var(--button-highlight)',
+    ]);
+  });
+});
+
 describe('fields and focus', () => {
   it.each([
     ['border-field', 'border-color', 'var(--field-border)'],

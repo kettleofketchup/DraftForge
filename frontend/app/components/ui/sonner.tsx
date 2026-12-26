@@ -20,11 +20,11 @@ const Toaster = ({ style, ...props }: ToasterProps) => {
         classNames: {
           // Sonner's theme="dark" applies inline background styles, so we need
           // !important (Tailwind !) to override them with our brand colors.
-          toast: `!bg-background ${brandBg} text-white border-base-50`,
-          success: `!bg-success-surface ${brandBg} text-white border-base-50`,
-          warning: `!bg-warning-surface ${brandBg} text-white border-base-50`,
+          toast: `!bg-background ${brandBg} text-foreground-strong border-base-50`,
+          success: `!bg-success-surface ${brandBg} text-foreground-strong border-base-50`,
+          warning: `!bg-warning-surface ${brandBg} text-foreground-strong border-base-50`,
           closeButton:
-            'bg-destructive/50 text-white hover:bg-destructive/60 border-destructive/60',
+            'bg-destructive-fill/50 text-fill-foreground hover:bg-destructive-fill/60 border-destructive/60',
         },
       }}
       {...props}

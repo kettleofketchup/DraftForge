@@ -59,13 +59,21 @@ export function MobileNavDropdown({
         'rounded-lg',
         isPrimary
           ? [brandGradient, `shadow-lg ${brandGlowLift}`]
-          : brandSecondary,
+          : // Not a <Button>, so no hover base.
+            [brandSecondary, '[--control-hover-base:transparent]'],
         className,
       )}
     >
       {/* Subdued action label */}
       {label && (
-        <div className="text-[10px] font-medium uppercase tracking-wider text-white/50 px-3 pt-2">
+        <div
+          className={cn(
+            'text-[10px] font-medium uppercase tracking-wider px-3 pt-2',
+            isPrimary
+              ? 'text-primary-fill-foreground/50'
+              : 'text-foreground-strong/50',
+          )}
+        >
           {label}
         </div>
       )}
@@ -74,7 +82,12 @@ export function MobileNavDropdown({
       <Select value={value} onValueChange={onValueChange}>
         <SelectTrigger
           data-testid={triggerTestId}
-          className="w-full h-10 border-0 rounded-none bg-transparent px-3 text-base font-semibold text-white text-left justify-start focus-visible:ring-0 focus-visible:ring-offset-0 [&>svg:last-child]:text-white [&>svg:last-child]:h-5 [&>svg:last-child]:w-5"
+          className={cn(
+            'w-full h-10 border-0 rounded-none bg-transparent px-3 text-base font-semibold text-left justify-start focus-visible:ring-0 focus-visible:ring-offset-0 [&>svg:last-child]:text-current [&>svg:last-child]:h-5 [&>svg:last-child]:w-5',
+            isPrimary
+              ? 'text-primary-fill-foreground'
+              : 'text-foreground-strong',
+          )}
         >
           <SelectValue />
         </SelectTrigger>
@@ -91,7 +104,7 @@ export function MobileNavDropdown({
               className={cn(
                 'min-h-[44px] flex items-center text-base cursor-pointer',
                 option.value === value &&
-                  'bg-secondary/20 text-secondary font-medium',
+                  'bg-secondary-ink/20 text-secondary-ink font-medium',
               )}
             >
               {option.label}
