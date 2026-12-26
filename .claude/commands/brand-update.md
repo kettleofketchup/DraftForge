@@ -16,11 +16,13 @@ This command edits ONLY these files. Do not edit any other UI/component file in 
 
 | File | Role |
 |---|---|
-| `docs/THEMING-GUIDE.md` | Canonical brand guide (human-first). Edit only when a *fundamental* rule changes (palette, button policy, status colors, mandatory components, status patterns, glow effects, dialog surface contract). The `## References` section at the bottom must keep one link per AI reference page (`theming-guide/ai/references/<name>.md`). Do not inline them with `pymdownx.snippets`: their relative links only resolve from their own location. |
+| `docs/THEMING-GUIDE.md` | Canonical brand guide (human-first). Edit only when a *fundamental* rule changes (token contract, adding a theme, button policy, status colors, mandatory components, status patterns, gradients and glow, dialog surface contract). The `## References` section at the bottom must keep one link per AI reference page (`theming-guide/ai/references/<name>.md`). Do not inline them with `pymdownx.snippets`: their relative links only resolve from their own location. |
 | `docs/theming-guide/ai/index.md` | AI-references hub (hidden from MkDocs nav by simply not being listed in `mkdocs.yml`). Update the reference map table when adding/removing reference files. |
 | `docs/theming-guide/ai/references/scope.md` | In-scope source trees + special cases (mandatory components, button policy, dialog surface exception). Edit when scope changes. |
+| `docs/theming-guide/ai/references/themes.md` | Theme files, token by job (surface, ink, fill), which gate catches what, theme-change checklist. Edit together with the guide's token tables when `frontend/app/theme/contract.ts` changes. |
 | `docs/theming-guide/ai/references/component-substitutions.md` | Raw HTML / hand-rolled markup → DraftForge component replacement table. Buttons, avatars, breadcrumbs, dialogs, status indicators. |
-| `docs/theming-guide/ai/references/inline-styles.md` | `style={{}}`, raw violet/slate Tailwind classes, hardcoded gradients/hex/oklch, `space-x-*`, `w-N h-N`, `cn()`, ad-hoc glow. |
+| `docs/theming-guide/ai/references/inline-styles.md` | `style={{}}`, raw palette classes, white or black text, hardcoded gradients and color literals, `space-x-*`, `w-N h-N`, `cn()`, ad-hoc glow. |
+| `docs/theming-guide/ai/references/scrollbars-dialogs.md` | `<ScrollArea>` inside `<DialogContent>`: clipping rule, padding cancel, edge clipping of rings and shadows. |
 | `docs/theming-guide/ai/references/review-checklist.md` | Single ordered checklist; the spine of a review pass. |
 | `docs/theming-guide/ai/references/grep-recipes.md` | `rg` recipes per anti-pattern. |
 | `docs/theming-guide/ai/references/severity-rubric.md` | `block` / `warn` / `nit` definitions + finding output format. |
@@ -96,7 +98,7 @@ This command edits ONLY these files. Do not edit any other UI/component file in 
 - Do not paste rule content into `SKILL.md`. The skill's job is to point at the canonical refs.
 - Do not edit individual frontend `.tsx` files in this pass — that's a normal review/edit, not a brand-rule update.
 - Do not invent a new reference file when an existing one is the right home for the rule.
-- Do not edit `frontend/app/app.css`, `frontend/tailwind.config.js`, or `frontend/app/components/ui/buttons/styles.ts` here — token/style-constant changes flow through a normal PR.
+- Do not edit `frontend/app/app.css`, `frontend/app/styles/`, `frontend/app/theme/`, or `frontend/app/components/ui/buttons/styles.ts` here — token/style-constant changes flow through a normal PR.
 - Do not edit `frontend/app/components/ui/buttons/README.md` here — that's the folder convention, not the rule SSoT (but cross-reference it from `component-substitutions.md` if relevant).
 - Do not add the AI references to `mkdocs.yml` `nav:` — they're intentionally hidden.
 
