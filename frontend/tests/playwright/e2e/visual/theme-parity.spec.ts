@@ -1053,6 +1053,15 @@ for (const vp of Object.keys(VIEWPORTS) as Vp[]) {
       test.setTimeout(120_000);
       trackRequests(page);
       await keepGradientPrecision(page);
+      // "Closest" is measured from the backend's clock, which is not frozen.
+      await page.route(/[?&]ordering=closest\b/, (route) =>
+        route.continue({
+          url: route
+            .request()
+            .url()
+            .replace('ordering=closest', 'ordering=scheduled_at'),
+        }),
+      );
       await page.clock.setFixedTime(frozenNow());
       await loginAdmin(context);
     });
