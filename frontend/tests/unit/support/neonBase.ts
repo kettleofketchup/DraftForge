@@ -62,6 +62,7 @@ export const NEON_BASE_EXPR: Record<string, string> = {
     mix('--error', 20),
     mix('--selection', 20),
   ),
+  '--brand-error-bg-hover': 'var(--brand-error-bg)',
   '--brand-hero-bg': gradient(
     'to bottom right',
     mix('--primary', 5),
@@ -303,6 +304,9 @@ export const NEON_BASE_SOURCE: Record<string, NeonBaseSource> = {
 
   '--brand-gradient-hover': image(brandGradient),
   '--brand-error-bg': image('bg-gradient-to-r from-error/20 to-selection/20'),
+  '--brand-error-bg-hover': image(
+    'bg-gradient-to-r from-error/20 to-selection/20',
+  ),
   '--brand-hero-bg': image(
     'bg-gradient-to-br from-primary/5 via-transparent to-accent/5',
   ),

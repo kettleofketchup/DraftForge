@@ -44,6 +44,7 @@
   "--brand-error-action-bg": "linear-gradient(to right in oklab, color-mix(in oklab, oklch(0.645 0.246 16) 60%, transparent), color-mix(in oklab, oklch(0.606 0.25 293) 40%, transparent))",
   "--brand-error-action-bg-hover": "linear-gradient(to right in oklab, color-mix(in oklab, oklch(0.645 0.246 16) 70%, transparent), color-mix(in oklab, oklch(0.606 0.25 293) 50%, transparent))",
   "--brand-error-bg": "linear-gradient(to right in oklab, color-mix(in oklab, oklch(0.645 0.246 16) 20%, transparent), color-mix(in oklab, oklch(0.606 0.25 293) 20%, transparent))",
+  "--brand-error-bg-hover": "linear-gradient(to right in oklab, color-mix(in oklab, oklch(0.645 0.246 16) 20%, transparent), color-mix(in oklab, oklch(0.606 0.25 293) 20%, transparent))",
   "--brand-gradient": "linear-gradient( to right, oklch(0.606 0.25 292.717), oklch(0.623 0.214 259.815) )",
   "--brand-gradient-hover": "linear-gradient(to right, oklch(0.606 0.25 292.717), oklch(0.623 0.214 259.815))",
   "--brand-hero-bg": "linear-gradient(to bottom right in oklab, color-mix(in oklab, oklch(0.702 0.183 293) 5%, transparent), transparent, color-mix(in oklab, oklch(0.52 0.14 233) 5%, transparent))",

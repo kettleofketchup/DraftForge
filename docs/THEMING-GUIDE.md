@@ -115,7 +115,7 @@ Images laid over a solid color. A flat theme sets them to `none`, and the blobs 
 | `--brand-bg` | Dialogs and branded surfaces ([`brandBg`](#brand-surface-background-brandbg)) |
 | `--brand-gradient`, `--brand-gradient-hover` | The main button. Always a gradient from its two fill tokens, in a flat theme too |
 | `--brand-success-bg`, `--brand-destructive-bg`, `--brand-warning-bg` | Confirm dialogs |
-| `--brand-error-bg` | Error containers |
+| `--brand-error-bg`, `--brand-error-bg-hover` | Error containers and the admin menu trigger |
 | `--brand-hero-bg`, `--brand-cta-bg`, `--hero-blob-1`, `--hero-blob-2` | Home and About |
 
 ### Control backgrounds

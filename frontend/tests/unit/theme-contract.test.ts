@@ -155,6 +155,11 @@ const STATES: State[] = [
     state: `${rest}-hover`,
     under: ['--control-hover-base'],
   })),
+  {
+    rest: '--brand-error-bg',
+    state: '--brand-error-bg-hover',
+    under: ['--control-hover-base'],
+  },
   { rest: '--brand-close-bg', state: '--brand-close-bg-hover', under: [] },
   ...['hover', 'open', 'checked'].map((state) => ({
     rest: '--brand-control-bg',
@@ -176,6 +181,7 @@ const SURFACES = [
   '--brand-destructive-bg',
   '--brand-warning-bg',
   '--brand-error-bg',
+  '--brand-error-bg-hover',
   '--brand-hero-bg',
   '--brand-cta-bg',
   '--hero-blob-1',
@@ -384,7 +390,9 @@ describe('flat theme rule', () => {
     const based = flatProblems(
       made(rest, { ...changes, '--control-hover-base': grey(90) }),
     );
-    expect(based).toHaveLength(STATES.length - BUTTON_IMAGES.length);
+    expect(based).toHaveLength(
+      STATES.filter(({ under }) => under.length === 0).length,
+    );
   });
 
   it('rejects a gradient and an absent control background', () => {

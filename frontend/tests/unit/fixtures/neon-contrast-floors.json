@@ -378,7 +378,7 @@
     "tinted": 3.69,
     "untinted": 3.77
   },
-  "label: --foreground on --base-200 + --control-hover-base + --brand-error-bg with --primary-fill-hover-filter": {
+  "label: --foreground on --base-200 + --control-hover-base + --brand-error-bg-hover with --primary-fill-hover-filter": {
     "tinted": 3.02,
     "untinted": 3.02
   },
@@ -394,7 +394,7 @@
     "tinted": 3.42,
     "untinted": 3.42
   },
-  "label: --foreground on --card + --control-hover-base + --brand-error-bg with --primary-fill-hover-filter": {
+  "label: --foreground on --card + --control-hover-base + --brand-error-bg-hover with --primary-fill-hover-filter": {
     "tinted": 3.08,
     "untinted": 3.08
   },

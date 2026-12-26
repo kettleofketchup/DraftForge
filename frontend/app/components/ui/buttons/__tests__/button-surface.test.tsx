@@ -199,10 +199,12 @@ it('a caller replaces the button weight', () => {
   expect(classList).not.toContain('font-(--button-weight)');
 });
 
-it('the admin dropdown still changes on hover without a hover base', () => {
+it('the admin dropdown follows the theme on hover', () => {
   const { classList } = control(dropdown('admin'));
   expect(classList).toContain('hover:bg-brand-error-hover');
-  expect(classList).toContain('hover:brightness-110');
+  expect(classList).toContain(
+    'hover:[filter:var(--primary-fill-hover-filter)]',
+  );
 });
 
 it('a disabled NavButton names the gradient it keeps', () => {

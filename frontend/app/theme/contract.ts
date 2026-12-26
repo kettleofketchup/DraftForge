@@ -103,7 +103,7 @@ export const REQUIRED_TOKENS: readonly string[] = [
   '--brand-success-bg',
   '--brand-destructive-bg',
   '--brand-warning-bg',
-  '--brand-error-bg',
+  ...withParts('brand-error-bg', 'hover'),
   '--brand-hero-bg',
   '--brand-cta-bg',
   '--hero-blob-1',
@@ -374,7 +374,7 @@ const LABELS: ContrastPair[] = [
   ...label('--foreground', ['--brand-error-bg']),
   ...label(
     '--foreground',
-    ['--control-hover-base', '--brand-error-bg'],
+    ['--control-hover-base', '--brand-error-bg-hover'],
     HOVER_FILTER,
   ),
 

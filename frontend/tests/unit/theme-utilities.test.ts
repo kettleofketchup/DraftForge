@@ -178,7 +178,7 @@ describe('control backgrounds', () => {
       HOVER_BASE,
     ],
     ['bg-brand-error', '--brand-error-bg', 'transparent'],
-    ['bg-brand-error-hover', '--brand-error-bg', HOVER_BASE],
+    ['bg-brand-error-hover', '--brand-error-bg-hover', HOVER_BASE],
     ['bg-brand-control', '--brand-control-bg', 'transparent'],
     ['bg-brand-control-hover', '--brand-control-bg-hover', 'transparent'],
     ['bg-brand-control-open', '--brand-control-bg-open', 'transparent'],

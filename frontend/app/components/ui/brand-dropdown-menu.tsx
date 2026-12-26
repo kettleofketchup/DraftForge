@@ -65,7 +65,7 @@ const variantStyles = {
 const triggerVariants = {
   primary: `${buttonLift} ${buttonDisabled} ${brandGradient} ${brandGlowLift} ${brandLabelOnGradient} border-0`,
   secondary: `${buttonLift} ${buttonDisabled} ${brandSecondary}`,
-  admin: `${buttonLift} ${buttonDisabled} ${brandErrorBg} hover:bg-brand-error-hover text-foreground hover:brightness-110 shadow-error/10`,
+  admin: `${buttonLift} ${buttonDisabled} ${brandErrorBg} hover:bg-brand-error-hover text-foreground hover:[filter:var(--primary-fill-hover-filter)] shadow-error/10`,
 } as const;
 
 /**

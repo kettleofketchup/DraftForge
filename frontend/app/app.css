@@ -545,7 +545,7 @@ body {
   background-image: var(--control-image);
 }
 @utility bg-brand-error-hover {
-  --control-image: var(--brand-error-bg);
+  --control-image: var(--brand-error-bg-hover);
   background-color: var(--control-hover-base);
   background-image: var(--control-image);
 }

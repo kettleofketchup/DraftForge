@@ -147,6 +147,7 @@
     color-mix(in oklab, var(--error) 20%, transparent),
     color-mix(in oklab, var(--selection) 20%, transparent)
   );
+  --brand-error-bg-hover: var(--brand-error-bg);
   --brand-hero-bg: linear-gradient(
     to bottom right in oklab,
     color-mix(in oklab, var(--primary) 5%, transparent),
