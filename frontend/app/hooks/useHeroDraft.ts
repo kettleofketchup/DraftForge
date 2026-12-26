@@ -16,7 +16,10 @@ import { getLogger } from '~/lib/logger';
 
 const log = getLogger('useHeroDraft');
 
-export function useHeroDraft(draftId: number | null) {
+export function useHeroDraft(
+  draftId: number | null,
+  options?: { retry?: boolean; refetchOnWindowFocus?: boolean },
+) {
   return useQuery({
     queryKey: ['herodraft', draftId],
     queryFn: () => {
@@ -24,6 +27,7 @@ export function useHeroDraft(draftId: number | null) {
       return getHeroDraft(draftId);
     },
     enabled: !!draftId,
+    ...options,
   });
 }
 
