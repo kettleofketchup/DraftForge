@@ -1,0 +1,284 @@
+/* Tidal: deep water. Tones layer instead of lines, shapes are soft, and warm
+   sand answers the pale aqua. */
+@import '@fontsource-variable/nunito/index.css';
+
+[data-theme='tidal'] {
+  /* Surfaces */
+  --background: oklch(
+    0.225 var(--surface-chroma, 0.032) var(--surface-hue, 205)
+  );
+  --card: oklch(0.27 var(--surface-chroma, 0.038) var(--surface-hue, 203));
+  --popover: oklch(0.27 var(--surface-chroma, 0.038) var(--surface-hue, 203));
+  --muted: oklch(0.29 var(--surface-chroma, 0.042) var(--surface-hue, 203));
+  --input: oklch(0.29 var(--surface-chroma, 0.042) var(--surface-hue, 203));
+  --base-50: oklch(0.415 var(--surface-chroma, 0.042) var(--surface-hue, 203));
+  --base-100: oklch(0.37 var(--surface-chroma, 0.042) var(--surface-hue, 203));
+  --base-200: oklch(0.32 var(--surface-chroma, 0.042) var(--surface-hue, 203));
+  --base-300: oklch(0.29 var(--surface-chroma, 0.042) var(--surface-hue, 203));
+  --base-400: oklch(0.27 var(--surface-chroma, 0.038) var(--surface-hue, 203));
+  --base-500: oklch(0.245 var(--surface-chroma, 0.035) var(--surface-hue, 203));
+  --base-600: oklch(0.225 var(--surface-chroma, 0.032) var(--surface-hue, 205));
+  --base-700: oklch(0.2 var(--surface-chroma, 0.029) var(--surface-hue, 205));
+  --base-800: oklch(0.175 var(--surface-chroma, 0.026) var(--surface-hue, 205));
+  --base-900: oklch(0.15 var(--surface-chroma, 0.022) var(--surface-hue, 205));
+  --base-950: oklch(0.125 var(--surface-chroma, 0.018) var(--surface-hue, 205));
+
+  /* Text */
+  --foreground: oklch(0.965 0.012 190);
+  --card-foreground: oklch(0.965 0.012 190);
+  --popover-foreground: oklch(0.965 0.012 190);
+  --base-content: oklch(0.965 0.012 190);
+  --muted-foreground: oklch(0.78 0.03 195);
+  --text-primary: oklch(0.965 0.012 190);
+  --text-secondary: oklch(0.88 0.022 192);
+  --text-muted: oklch(0.78 0.03 195);
+
+  /* Colors */
+  --primary: oklch(0.87 0.085 190);
+  --primary-hover: oklch(0.92 0.065 190);
+  --primary-foreground: oklch(0.23 0.04 205);
+  --secondary: oklch(0.335 0.042 203);
+  --secondary-hover: oklch(0.39 0.045 203);
+  --secondary-foreground: oklch(0.965 0.012 190);
+  --accent: oklch(0.355 0.045 203);
+  --accent-foreground: oklch(0.965 0.012 190);
+  --interactive: oklch(0.89 0.045 55);
+  --interactive-foreground: oklch(0.23 0.04 205);
+  --border: oklch(0.36 0.04 203);
+  --border-glow: var(--border);
+
+  /* Ink */
+  --foreground-strong: oklch(0.99 0.005 190);
+  --accent-ink: oklch(0.89 0.045 55);
+  --secondary-ink: oklch(0.89 0.045 55);
+  --secondary-ink-hover: oklch(0.93 0.035 55);
+
+  /* Status */
+  --success: oklch(0.8 0.17 148);
+  --success-foreground: oklch(0.18 0.04 148);
+  --success-surface: oklch(0.31 0.06 150);
+  --success-tint: oklch(0.97 0.03 150);
+  --warning: oklch(0.865 0.155 92);
+  --warning-foreground: oklch(0.2 0.04 85);
+  --warning-surface: oklch(0.32 0.05 85);
+  --warning-tint: oklch(0.97 0.035 88);
+  --error: oklch(0.8 0.123 20);
+  --error-foreground: oklch(0.18 0.04 20);
+  --error-surface: oklch(0.3 0.06 20);
+  --error-tint: oklch(0.97 0.02 20);
+  --error-strong-bg: color-mix(in oklab, var(--error) 20%, transparent);
+  --info: oklch(0.81 0.09 245);
+  --info-foreground: oklch(0.18 0.03 245);
+  --destructive: oklch(0.8 0.123 20);
+  --destructive-foreground: oklch(0.18 0.04 20);
+  --destructive-hover: oklch(0.85 0.09 20);
+  --selection: oklch(0.87 0.085 190);
+  --selection-foreground: oklch(0.23 0.04 205);
+  --selection-surface: oklch(0.37 0.05 198);
+
+  /* Main action */
+  --primary-fill: oklch(0.87 0.085 190);
+  --primary-fill-end: var(--primary-fill);
+  --primary-fill-foreground: oklch(0.23 0.04 205);
+  --primary-fill-muted: oklch(0.4 0.05 200);
+  --primary-fill-border: transparent;
+  --primary-fill-hover: oklch(0.795 0.085 191);
+  --primary-fill-hover-end: var(--primary-fill-hover);
+  --primary-fill-hover-filter: none;
+  --primary-fill-inset: transparent;
+  --primary-fill-inset-hover: transparent;
+
+  /* Colored fills and their label */
+  --success-fill: oklch(0.48 0.11 150);
+  --warning-fill: oklch(0.49 0.095 75);
+  --interactive-fill: oklch(0.47 0.05 50);
+  --accent-fill: oklch(0.45 0.065 203);
+  --selection-fill: oklch(0.46 0.07 198);
+  --destructive-fill: oklch(0.55 0.19 20);
+  --accent-fill-hover: oklch(0.5 0.075 203);
+  --fill-foreground: #ffffff;
+
+  /* Disabled */
+  --disabled-bg: var(--base-200);
+  --disabled-foreground: var(--muted-foreground);
+  --disabled-opacity: 1;
+  --disabled-image: none;
+  --disabled-icon: var(--disabled-foreground);
+
+  /* Glow */
+  --glow-primary: transparent;
+  --glow-interactive: transparent;
+  --glow-info: transparent;
+  --glow-error: transparent;
+  --elevated-ring: var(--border);
+
+  /* Surface backgrounds */
+  --brand-bg: none;
+  --brand-gradient: linear-gradient(
+    to right,
+    var(--primary-fill),
+    var(--primary-fill-end)
+  );
+  --brand-gradient-hover: linear-gradient(
+    to right,
+    var(--primary-fill-hover),
+    var(--primary-fill-hover-end)
+  );
+  --brand-success-bg: none;
+  --brand-destructive-bg: none;
+  --brand-warning-bg: none;
+  --brand-error-bg: linear-gradient(
+    color-mix(in oklab, var(--error) 12%, transparent),
+    color-mix(in oklab, var(--error) 12%, transparent)
+  );
+  --brand-error-bg-hover: linear-gradient(
+    color-mix(in oklab, var(--error) 22%, transparent),
+    color-mix(in oklab, var(--error) 22%, transparent)
+  );
+  --brand-hero-bg: none;
+  --brand-cta-bg: none;
+  --hero-blob-1: transparent;
+  --hero-blob-2: transparent;
+
+  /* Control backgrounds: one color each, because they carry the states.
+     Aqua films, so they work on any surface. */
+  --control-hover-base: transparent;
+  --brand-secondary-bg: linear-gradient(
+    oklch(0.92 0.05 195 / 12%),
+    oklch(0.92 0.05 195 / 12%)
+  );
+  --brand-secondary-bg-hover: linear-gradient(
+    oklch(0.92 0.05 195 / 20%),
+    oklch(0.92 0.05 195 / 20%)
+  );
+  --brand-edit-bg: linear-gradient(
+    oklch(0.92 0.05 195 / 20%),
+    oklch(0.92 0.05 195 / 20%)
+  );
+  --brand-edit-bg-hover: linear-gradient(
+    oklch(0.92 0.05 195 / 28%),
+    oklch(0.92 0.05 195 / 28%)
+  );
+  --brand-highlight-bg: linear-gradient(
+    oklch(0.92 0.05 195 / 16%),
+    oklch(0.92 0.05 195 / 16%)
+  );
+  --brand-highlight-bg-hover: linear-gradient(
+    oklch(0.92 0.05 195 / 24%),
+    oklch(0.92 0.05 195 / 24%)
+  );
+  --brand-close-bg: linear-gradient(
+    oklch(0.92 0.05 195 / 10%),
+    oklch(0.92 0.05 195 / 10%)
+  );
+  --brand-close-bg-hover: linear-gradient(
+    oklch(0.92 0.05 195 / 20%),
+    oklch(0.92 0.05 195 / 20%)
+  );
+  --brand-error-action-bg: linear-gradient(
+    var(--destructive-fill),
+    var(--destructive-fill)
+  );
+  --brand-error-action-bg-hover: linear-gradient(
+    oklch(0.48 0.165 20),
+    oklch(0.48 0.165 20)
+  );
+  --brand-control-bg: linear-gradient(
+    oklch(0.92 0.05 195 / 6%),
+    oklch(0.92 0.05 195 / 6%)
+  );
+  --brand-control-bg-hover: linear-gradient(
+    oklch(0.92 0.05 195 / 12%),
+    oklch(0.92 0.05 195 / 12%)
+  );
+  --brand-control-bg-open: linear-gradient(
+    oklch(0.92 0.05 195 / 15%),
+    oklch(0.92 0.05 195 / 15%)
+  );
+  --brand-control-bg-checked: linear-gradient(
+    oklch(0.92 0.05 195 / 15%),
+    oklch(0.92 0.05 195 / 15%)
+  );
+  --radio-indicator-bg: linear-gradient(var(--primary), var(--primary));
+  --brand-title-bg: linear-gradient(var(--foreground), var(--foreground));
+
+  /* Edges, fields and focus. A field needs 3:1 on a card; a hairline does not. */
+  --secondary-edge: transparent;
+  --select-edge: var(--field-border);
+  --select-edge-hover: oklch(0.67 0.055 200);
+  --select-edge-open: var(--primary);
+  --node-edge: oklch(0.54 0.05 203);
+  --field-border: oklch(0.58 0.05 203);
+  --field-border-quiet: var(--field-border);
+  --ring: oklch(0.88 0.08 190);
+  --focus-halo: color-mix(in oklab, var(--ring) 70%, transparent);
+
+  /* Label and icon shadows */
+  --label-shadow: 0 0 0 transparent;
+  --label-shadow-tint: 0 0 0 transparent;
+  --label-shadow-soft: 0 0 0 transparent;
+  --icon-shadow: 0 0 0 transparent;
+  --icon-shadow-soft: 0 0 0 transparent;
+
+  /* Shape */
+  --radius: 1rem;
+  --control-radius: 0.5rem;
+  --button-radius: 9999px;
+  --panel-radius: 1.5rem;
+  --card-radius: 1.5rem;
+  --section-radius: 1.5rem;
+
+  /* Depth: lighter surfaces and wide soft shadows, no lines */
+  --elevation: 1.5;
+  --card-edge: 0 0 #0000;
+  --card-lip: 0px;
+  --card-shadow: 0 6px 16px -4px rgb(0 0 0 / 0.35);
+  --card-shadow-hover:
+    0 12px 28px -6px rgb(0 0 0 / 0.45), inset 0 0 0 100vmax oklch(1 0 0 / 3%);
+  --card-shadow-active: 0 4px 10px -4px rgb(0 0 0 / 0.35);
+  --card-lift: -2px;
+  --button-highlight: 0 0 #0000;
+  --button-highlight-tint: 0 0 #0000;
+
+  /* Type */
+  --body-font: 'Nunito Variable', system-ui, Helvetica, Arial, sans-serif;
+  --heading-font: var(--body-font);
+  --heading-weight-medium: 700;
+  --heading-weight-semibold: 800;
+  --heading-weight-bold: 800;
+  --heading-tracking: -0.01em;
+  --heading-size-adjust: none;
+  --button-weight: 700;
+  --link-cue: underline;
+
+  /* Sidebar */
+  --sidebar: oklch(0.245 var(--surface-chroma, 0.035) var(--surface-hue, 203));
+  --sidebar-foreground: oklch(0.965 0.012 190);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: oklch(0.23 0.04 205);
+  --sidebar-accent: oklch(0.335 0.042 203);
+  --sidebar-accent-foreground: oklch(0.965 0.012 190);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+
+  /* Charts */
+  --chart-1: var(--primary);
+  --chart-2: oklch(0.89 0.045 55);
+  --chart-3: oklch(0.86 0.14 88);
+  --chart-4: oklch(0.76 0.1 300);
+  --chart-5: oklch(0.74 0.1 245);
+
+  /* Domain colors, same meaning: lighter as text, darker under a white label */
+  --current-pick: oklch(0.55 0.155 149.2);
+  --current-pick-foreground: #ffffff;
+  --live: oklch(0.59 0.22 25.3);
+  --discord: oklch(0.555 0.2 277.1);
+  --medal-bronze: oklch(0.67 0.13 52);
+  --medal-bronze-foreground: oklch(0.2 0.03 50);
+  --ban-ink: oklch(0.8 0.12 20);
+  --discord-ink: oklch(0.8 0.1 277);
+  --draft-normal-ink: oklch(0.81 0.125 48);
+  --draft-shuffle-ink: oklch(0.81 0.12 304);
+  --role-admin-ink: oklch(0.8 0.12 27);
+  --role-staff-ink: oklch(0.8 0.1 263);
+}

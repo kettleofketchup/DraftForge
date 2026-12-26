@@ -39,6 +39,14 @@ export const THEMES = [
     textSurface: [0.28, 0.014, 50],
     tintSurface: [0.255, 0.013, 50],
   },
+  {
+    id: 'tidal',
+    name: 'Tidal',
+    description: 'Deep teal in soft layers, with pale aqua and sand',
+    gradient: false,
+    textSurface: [0.32, 0.042, 203],
+    tintSurface: [0.29, 0.042, 203],
+  },
 ] as const satisfies readonly ThemeDef[];
 
 export type ThemeId = (typeof THEMES)[number]['id'];

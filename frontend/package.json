@@ -32,6 +32,7 @@
   "dependencies": {
     "@discord/embedded-app-sdk": "^2.5.0",
     "@fontsource-variable/inter": "^5.2.8",
+    "@fontsource-variable/nunito": "5.3.1",
     "@fontsource-variable/sofia-sans": "5.3.1",
     "@fontsource-variable/sofia-sans-extra-condensed": "5.3.1",
     "@headlessui/react": "^2.2.7",

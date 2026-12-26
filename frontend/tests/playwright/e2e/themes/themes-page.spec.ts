@@ -108,6 +108,7 @@ const THEME_FONTS: Record<ThemeId, string[]> = {
   neon: [],
   slate: ['inter'],
   aegis: ['sofia-sans', 'sofia-sans-extra-condensed'],
+  tidal: ['nunito'],
 };
 
 test.describe('Theme fonts (@cicd)', () => {
