@@ -159,6 +159,11 @@ DISCORDBOT_PACKAGES = RetiredPaths(
             "discordbot.live_renderers",
             "discordbot.live_signals",
             "discordbot.live_worker",
+            "discordbot.dm_context",
+            "discordbot.dm_keys",
+            "discordbot.dm_ledger",
+            "discordbot.dm_types",
+            "discordbot.gateway_dm",
         }
     ),
     homes={
@@ -166,6 +171,11 @@ DISCORDBOT_PACKAGES = RetiredPaths(
         "discordbot.live_renderers": ("discordbot.live.renderers",),
         "discordbot.live_signals": ("discordbot.live.signals",),
         "discordbot.live_worker": ("discordbot.live.worker",),
+        "discordbot.dm_context": ("discordbot.dm.context",),
+        "discordbot.dm_keys": ("discordbot.dm.keys",),
+        "discordbot.dm_ledger": ("discordbot.dm.ledger",),
+        "discordbot.dm_types": ("discordbot.dm.types",),
+        "discordbot.gateway_dm": ("discordbot.dm.gateway",),
     },
 )
 

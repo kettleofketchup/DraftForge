@@ -24,8 +24,8 @@ from rest_framework.response import Response
 
 from common.game import GameType
 from common.utils import isTestEnvironment
-from discordbot.dm import DMRequest, send_dm
-from discordbot.dm_keys import test_notification_key
+from discordbot.dm.keys import test_notification_key
+from discordbot.dm.send import DMRequest, send_dm
 from discordbot.models import DMKind, DMStatus, DMSubject
 from discordbot.utils import (
     DISCORD_API_BASE,

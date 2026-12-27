@@ -187,7 +187,7 @@ outcome), `plan_unknown_recipients`, `delivery_result_ignored`, `policy_updated`
 
 Celery has no database, so member DMs go through
 `notifications.dispatch.send_member_message`. It plans each recipient over the
-internal API, sends through the DM ledger (`discordbot.dm.send_dm`) and records the
+internal API, sends through the DM ledger (`discordbot.dm.send.send_dm`) and records the
 outcome over the internal API. It never opens a DM channel itself.
 
 ```python
@@ -264,7 +264,7 @@ event, result, content, embed, view)`; `reply_to_signup`, `reply_signed_up` and
 `defer(ephemeral=True, thinking=True)` (the module docstring explains why `thinking=True`
 must stay), plans the member over the internal API with
 `dedupe_scope="interaction:<interaction id>"`, sends through
-`discordbot.gateway_dm.send_interaction_dm` and records the result with `dm_id` set to the
+`discordbot.dm.gateway.send_interaction_dm` and records the result with `dm_id` set to the
 ledger row.
 
 | Plan / send outcome | Member sees | Recorded |

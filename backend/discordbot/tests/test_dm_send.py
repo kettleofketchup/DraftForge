@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, patch
 import requests
 from django.test import SimpleTestCase, override_settings
 
-from discordbot import dm
-from discordbot.dm import V2_FLAG, DMRequest, _parse_discord_error, send_dm
-from discordbot.dm_ledger import ClaimResult
+from discordbot.dm import send as dm
+from discordbot.dm.ledger import ClaimResult
+from discordbot.dm.send import V2_FLAG, DMRequest, _parse_discord_error, send_dm
 from discordbot.models import DMKind, DMStatus, DMSubject
 from discordbot.schemas import DMClaimBody, DMFinalizeBody
 from discordbot.utils import DiscordAuthError, DiscordRateLimitTimeout
@@ -84,11 +84,11 @@ def _req(**overrides: Any) -> DMRequest:
 
 
 @override_settings(TEST=False)
-@patch("discordbot.dm.log")
-@patch("discordbot.dm._rate_limited_request", side_effect=_discord())
-@patch("discordbot.dm.finalize_dm", return_value=True)
-@patch("discordbot.dm.mark_dm_sending", return_value=True)
-@patch("discordbot.dm.claim_dm", return_value=_granted())
+@patch("discordbot.dm.send.log")
+@patch("discordbot.dm.send._rate_limited_request", side_effect=_discord())
+@patch("discordbot.dm.send.finalize_dm", return_value=True)
+@patch("discordbot.dm.send.mark_dm_sending", return_value=True)
+@patch("discordbot.dm.send.claim_dm", return_value=_granted())
 class SendDMTests(SimpleTestCase):
     def _final(self, finalize: MagicMock) -> DMFinalizeBody:
         finalize.assert_called_once()
@@ -907,7 +907,7 @@ class SendDMTests(SimpleTestCase):
 
 @override_settings(TEST=False)
 @patch("discordbot.internal_client.dm_ledger.time.sleep")
-@patch("discordbot.dm._rate_limited_request", side_effect=_discord())
+@patch("discordbot.dm.send._rate_limited_request", side_effect=_discord())
 class SendDMLedgerTransportTests(SimpleTestCase):
     def test_claim_timeout_then_retry_sends_once(
         self, request: MagicMock, sleep: MagicMock
@@ -954,13 +954,13 @@ class ClaimTokenTests(SimpleTestCase):
     def test_uses_celery_task_id(self) -> None:
         task = MagicMock()
         task.request.id = "task-abc"
-        with patch("discordbot.dm.current_task", task):
+        with patch("discordbot.dm.send.current_task", task):
             token = dm._claim_token()
         self.assertTrue(token.startswith("task-abc:"))
         self.assertEqual(len(token.split(":")[1]), 8)
 
     def test_local_without_task(self) -> None:
-        with patch("discordbot.dm.current_task", None):
+        with patch("discordbot.dm.send.current_task", None):
             self.assertTrue(dm._claim_token().startswith("local:"))
 
     def test_tokens_unique(self) -> None:

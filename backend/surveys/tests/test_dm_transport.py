@@ -8,7 +8,7 @@ import requests
 from django.test import override_settings
 from rest_framework.test import APIClient
 
-from discordbot import dm
+from discordbot.dm import send as dm
 from discordbot.models import DiscordDM, DMStatus
 from surveys import internal_client
 from surveys.delivery.dm import plan_survey_dms
@@ -60,7 +60,8 @@ class SurveyDMTransportTests(RespondentFixture):
             ),
             patch("django.utils.timezone.now", side_effect=lambda: self.now),
             patch(
-                "discordbot.dm._rate_limited_request", side_effect=self.discord_post
+                "discordbot.dm.send._rate_limited_request",
+                side_effect=self.discord_post,
             ) as transport,
         ):
             yield transport

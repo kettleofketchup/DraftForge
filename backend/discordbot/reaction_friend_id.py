@@ -12,8 +12,8 @@ from discordbot.components.base import (
     friend_id_reentry_view,
     offers_friend_id_reentry,
 )
-from discordbot.dm_keys import friend_id_check_key
-from discordbot.gateway_dm import send_user_dm
+from discordbot.dm.gateway import send_user_dm
+from discordbot.dm.keys import friend_id_check_key
 from discordbot.models import DMKind, DMSubject
 from discordbot.schemas import ReactionResponse
 from notifications.signup_replies import notice_line, refusal_reply

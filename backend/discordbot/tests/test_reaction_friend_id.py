@@ -10,15 +10,15 @@ import discord
 from django.test import SimpleTestCase
 
 from discordbot import bot as bot_module
-from discordbot import gateway_dm
 from discordbot.components.base import FriendIdReentryButton, FriendIdReentryView
-from discordbot.dm_ledger import ClaimResult
+from discordbot.dm import gateway as gateway_dm
+from discordbot.dm.ledger import ClaimResult
 from discordbot.internal_client import bot_actions
 from discordbot.models import DMStatus
 from discordbot.reaction_friend_id import dm_reaction_friend_id_result
 from discordbot.schemas import DMClaimBody, ReactionResponse
 
-MOD = "discordbot.gateway_dm"
+MOD = "discordbot.dm.gateway"
 LOG = "discordbot.reaction_friend_id.log"
 USER_ID = 4321
 EVENT_ID = 17

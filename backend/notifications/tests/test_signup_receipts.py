@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app.models import CustomUser, GameType
-from discordbot.dm import DMOutcome, DMRequest
+from discordbot.dm.send import DMOutcome, DMRequest
 from discordbot.models import DMKind, DMStatus
 from events.constants import ActorRole, SignupMeans
 from events.discord import handlers

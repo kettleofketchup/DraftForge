@@ -13,8 +13,8 @@ from rest_framework.test import APIClient
 from app.models import CustomUser
 from common.internal_client import transport
 from discordbot.bot import KettleBot
-from discordbot.dm import DMOutcome
-from discordbot.dm_context import validate_context
+from discordbot.dm.context import validate_context
+from discordbot.dm.send import DMOutcome
 from discordbot.internal_client.bot_actions import reaction_signup
 from discordbot.models import DiscordDM, DiscordMessageLog, DMKind, DMStatus, DMSubject
 from discordbot.refusals import PENDING_TITLE, REFUSAL_TITLE
@@ -276,7 +276,7 @@ class ReactionSenderLedgerTests(TransactionTestCase):
 
         with (
             ledger_bridge(),
-            patch("discordbot.dm._rate_limited_request", transport_stub),
+            patch("discordbot.dm.send._rate_limited_request", transport_stub),
         ):
             return async_to_sync(_go)()
 

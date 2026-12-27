@@ -13,7 +13,7 @@ import requests
 from celery import Task, current_task
 from django.conf import settings
 
-from discordbot.dm_types import PERMANENT_DM_ERROR_CODES, ErrorClass
+from discordbot.dm.types import PERMANENT_DM_ERROR_CODES, ErrorClass
 from discordbot.internal_client.dm_ledger import claim_dm, finalize_dm, mark_dm_sending
 from discordbot.models import DMKind, DMStatus, DMSubject
 from discordbot.payloads import V2_FLAG, build_dm_payload

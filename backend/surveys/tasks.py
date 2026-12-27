@@ -1,6 +1,6 @@
 from celery import shared_task
 
-from discordbot.dm import DMRequest, send_dm
+from discordbot.dm.send import DMRequest, send_dm
 from discordbot.models import DMKind
 from surveys import internal_client
 

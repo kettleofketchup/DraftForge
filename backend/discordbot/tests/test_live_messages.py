@@ -9,7 +9,7 @@ from django.db import connection, transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from discordbot import dm_ledger
+from discordbot.dm import ledger as dm_ledger
 from discordbot.live.messages import (
     EDIT_LEASE,
     _expirable,

@@ -6,6 +6,9 @@
   |---|---|
   | `discordbot.live_messages` | `discordbot.live.messages` |
   | `discordbot.live_worker` | `discordbot.live.worker` |
+  | `discordbot.dm` | `discordbot.dm.send` |
+  | `discordbot.dm_ledger` | `discordbot.dm.ledger` |
+  | `discordbot.gateway_dm` | `discordbot.dm.gateway` |
 
   Update any log query that filters on `logger` with one of the old names; queries on the event
   name, `system` or `subsystem` need no change.

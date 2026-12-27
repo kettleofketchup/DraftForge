@@ -24,7 +24,7 @@ import discord
 from discord import ui
 from django.conf import settings
 
-from discordbot import components, gateway_dm, interaction_router
+from discordbot import components, interaction_router
 from discordbot.custom_ids import (
     DeclineId,
     NotifyId,
@@ -32,7 +32,8 @@ from discordbot.custom_ids import (
     SignupId,
     TentativeId,
 )
-from discordbot.dm_ledger import ClaimResult
+from discordbot.dm import gateway as gateway_dm
+from discordbot.dm.ledger import ClaimResult
 from discordbot.models import DMStatus
 from notifications import interaction as member_replies
 from notifications.schemas import PlanItem, PlanResponse
