@@ -7,6 +7,7 @@ from league.models import League
 from org.mmr import get_org_mmrs
 from org.models import Organization
 from org.serializers import OrganizationsSerializer
+from seasons.selectors import seasons_enabled
 from user.serializers import (
     STEAM_VERIFICATION_READ_FIELDS,
     PositionsSerializer,
@@ -179,6 +180,7 @@ class LeagueSerializer(serializers.ModelSerializer):
     # allow_null=True permits leagues without a Steam League ID; the column's
     # unique constraint ignores NULL (SQL treats NULLs as distinct).
     steam_league_id = serializers.IntegerField(allow_null=True, required=False)
+    seasons_enabled = serializers.SerializerMethodField()
 
     class Meta:
         model = League
@@ -197,6 +199,7 @@ class LeagueSerializer(serializers.ModelSerializer):
             "staff",
             "tournament_count",
             "users_count",
+            "seasons_enabled",
             "last_synced",
             "created_at",
             "updated_at",
@@ -214,6 +217,12 @@ class LeagueSerializer(serializers.ModelSerializer):
         """Return the organization's name, kept for backwards compatibility."""
         first_org = obj.organization
         return first_org.name if first_org else None
+
+    def get_seasons_enabled(self, obj: League) -> bool:
+        annotated: bool | None = getattr(obj, "seasons_enabled_ann", None)
+        if annotated is not None:
+            return bool(annotated)
+        return seasons_enabled(obj)
 
     def update(self, instance: League, validated_data: dict[str, Any]) -> League:
         validated_data.pop("organization", None)

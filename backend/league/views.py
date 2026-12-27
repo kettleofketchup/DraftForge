@@ -3,7 +3,7 @@
 from typing import Any
 
 from cacheops import cached_as
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Count, Exists, OuterRef, Q, QuerySet
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -24,6 +24,7 @@ from league.serializers import LeagueSerializer, LeaguesSerializer, LeagueUserSe
 from org.membership import member_access
 from org.models import Organization, OrgUser, OrgUserGameMmr
 from org.permissions import can_view_org_members, has_org_staff_access
+from seasons.models import LeagueSeasonSettings
 from tournament.models import Game, Tournament
 from tournament.serializers.game import LeagueMatchSerializer
 from user.models import BaseUserProfile, DotaUserProfile
@@ -50,6 +51,14 @@ class LeagueView(viewsets.ModelViewSet):
             )
             .order_by("name")
         )
+        if self.action != "list":
+            queryset = queryset.annotate(
+                seasons_enabled_ann=Exists(
+                    LeagueSeasonSettings.objects.filter(
+                        league=OuterRef("pk"), enabled=True
+                    )
+                )
+            )
 
         org_id = self.request.query_params.get("organization")
         if org_id:
@@ -122,7 +131,14 @@ class LeagueView(viewsets.ModelViewSet):
         pk = kwargs.get("pk")
         cache_key = f"league_detail:{pk}"
 
-        @cached_as(League, Tournament, Organization, extra=cache_key, timeout=60 * 10)
+        @cached_as(
+            League,
+            Tournament,
+            Organization,
+            LeagueSeasonSettings,
+            extra=cache_key,
+            timeout=60 * 10,
+        )
         def get_data() -> Any:
             instance = self.get_object()
             serializer = self.get_serializer(instance)
