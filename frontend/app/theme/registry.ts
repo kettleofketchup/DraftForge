@@ -22,6 +22,31 @@ export const THEMES = [
     textSurface: [0.35, 0.04, 260],
     tintSurface: [0.32, 0.042, 260],
   },
+  {
+    id: 'slate',
+    name: 'Slate',
+    description:
+      'Near-black and flat, with hairline borders and a white accent',
+    gradient: false,
+    textSurface: [0.27, 0, 0],
+    tintSurface: [0.25, 0, 0],
+  },
+  {
+    id: 'aegis',
+    name: 'Aegis',
+    description: 'Burnished copper on warm charcoal, with hard edges',
+    gradient: false,
+    textSurface: [0.28, 0.014, 50],
+    tintSurface: [0.255, 0.013, 50],
+  },
+  {
+    id: 'tidal',
+    name: 'Tidal',
+    description: 'Deep teal in soft layers, with pale aqua and sand',
+    gradient: false,
+    textSurface: [0.32, 0.042, 203],
+    tintSurface: [0.29, 0.042, 203],
+  },
 ] as const satisfies readonly ThemeDef[];
 
 export type ThemeId = (typeof THEMES)[number]['id'];

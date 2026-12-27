@@ -1,5 +1,7 @@
-import { Code2 } from 'lucide-react';
+import { Code2, Palette } from 'lucide-react';
+import { Link } from 'react-router';
 import { Badge } from '~/components/ui/badge';
+import { SecondaryButton } from '~/components/ui/buttons';
 import { getLogger } from '~/lib/logger';
 
 const log = getLogger('AboutHero');
@@ -24,6 +26,12 @@ export function AboutHero() {
         <p className="text-xl text-base-content/70">
           Tournament & Guild Management for Dota 2 Communities
         </p>
+        <SecondaryButton asChild className="mt-6">
+          <Link to="/themes">
+            <Palette />
+            Browse themes
+          </Link>
+        </SecondaryButton>
       </div>
     </section>
   );

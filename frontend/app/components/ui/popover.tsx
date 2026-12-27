@@ -1,6 +1,7 @@
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import * as React from 'react';
 
+import { usePortalContainer } from '~/components/ui/portal-container';
 import { cn } from '~/lib/utils';
 
 function Popover({
@@ -33,7 +34,7 @@ function PopoverContent({
   return (
     <PopoverPrimitive.Portal
       forceMount={forceMount}
-      container={portalContainer}
+      container={usePortalContainer(portalContainer)}
     >
       <PopoverPrimitive.Content
         data-slot="popover-content"

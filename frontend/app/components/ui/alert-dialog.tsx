@@ -8,6 +8,7 @@ import {
   brandSecondary,
   darkShadow,
 } from '~/components/ui/buttons/styles';
+import { usePortalContainer } from '~/components/ui/portal-container';
 import { cn } from '~/lib/utils';
 
 function AlertDialog({
@@ -25,10 +26,15 @@ function AlertDialogTrigger({
 }
 
 function AlertDialogPortal({
+  container,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Portal>) {
   return (
-    <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />
+    <AlertDialogPrimitive.Portal
+      data-slot="alert-dialog-portal"
+      container={usePortalContainer(container)}
+      {...props}
+    />
   );
 }
 

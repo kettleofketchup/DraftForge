@@ -3,6 +3,7 @@ import { CheckIcon, ChevronDownIcon } from 'lucide-react';
 import * as React from 'react';
 
 import { brandBg } from '~/components/ui/buttons';
+import { usePortalContainer } from '~/components/ui/portal-container';
 import {
   Select,
   SelectGroup,
@@ -71,7 +72,7 @@ export const BrandSelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
   React.ComponentProps<typeof SelectPrimitive.Content>
 >(({ className, children, position = 'popper', ...props }, ref) => (
-  <SelectPrimitive.Portal>
+  <SelectPrimitive.Portal container={usePortalContainer()}>
     <SelectPrimitive.Content
       ref={ref}
       data-slot="select-content"

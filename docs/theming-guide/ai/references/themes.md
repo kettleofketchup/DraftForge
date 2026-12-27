@@ -12,6 +12,8 @@ A theme is one CSS file of custom properties. Components read tokens and never n
 | Token → utility mapping, named utilities (`bg-brand-*`, `card-edge`) | `frontend/app/app.css` |
 | Theme list and the default | `frontend/app/theme/registry.ts` |
 | Required tokens and contrast pairs | `frontend/app/theme/contract.ts` |
+| Which theme a page shows | `resolveTheme()` in `frontend/app/theme/resolve.ts` |
+| The `/themes` page and its samples | `frontend/app/features/themes/` |
 
 `frontend/tailwind.config.js` is not a token source. Findings that point there are wrong.
 
@@ -61,6 +63,9 @@ Review has to catch the rest: literal radii, font families and elevation, a toke
 - [ ] "No shadow" is `0 0 #0000` inside a shadow list and `0 0 0 transparent` for `--icon-shadow*`, never `none`.
 - [ ] Domain colors keep their hue and meaning; only contrast justifies a change.
 - [ ] The font package is imported in the theme file, and `--body-font` and `--heading-font` are full stacks.
+- [ ] It was looked at on `/themes`, and `just test::pw::spec themes` passes.
+- [ ] Overlays use the `components/ui` wrappers, which follow `PortalContainerContext`; a bare Radix `Portal` takes the page's theme inside a specimen.
+- [ ] The server never reads the `df-theme` cookie: cached HTML is shared by all viewers.
 - [ ] No light mode: `className="dark"` stays on `<html>`.
 
 How to add, rename or remove a theme, or add a token: [`THEMING-GUIDE.md` §"Working With Themes"](../../../THEMING-GUIDE.md#working-with-themes).

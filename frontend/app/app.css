@@ -1,6 +1,5 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import '@fontsource-variable/inter/index.css';
 @import './styles/domain.css';
 @import './styles/theme-recipes.css';
 

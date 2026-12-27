@@ -14,6 +14,7 @@ export default [
   route('event-series/:repeaterId', 'routes/series.tsx'),
   route('leaderboard', 'routes/leaderboard.tsx'),
   route('about', 'routes/about.tsx'),
+  route('themes', 'routes/themes.tsx'),
   route('blog', 'routes/blog.tsx'),
   route('changelog', 'routes/changelog.tsx'),
   route('users', 'routes/users.tsx'),

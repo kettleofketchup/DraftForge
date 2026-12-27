@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useClickAway } from '@uidotdev/usehooks';
-import { ClipboardList, LogOutIcon, UserPenIcon } from 'lucide-react';
+import { ClipboardList, LogOutIcon, Palette, UserPenIcon } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -134,6 +134,14 @@ export const ProfileButton: React.FC = () => {
               <Button touch className="w-full justify-start">
                 <ClipboardList />
                 {t('surveys')}
+              </Button>
+            </Link>
+          </DropdownMenuLabel>
+          <DropdownMenuLabel>
+            <Link to="/themes" data-testid="navbarThemesButton">
+              <Button touch className="w-full justify-start">
+                <Palette />
+                {t('themes')}
               </Button>
             </Link>
           </DropdownMenuLabel>
