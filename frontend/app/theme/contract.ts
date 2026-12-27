@@ -345,7 +345,7 @@ const LABELS: ContrastPair[] = [
   ...label('--primary-fill-muted', ['--primary-fill-hover-end'], HOVER_FILTER),
 
   // Coloured buttons and badges
-  ...labelOn('--fill-foreground', '--success-fill', [40, 45, 55, 60, 80, 95]),
+  ...labelOn('--fill-foreground', '--success-fill', [40, 45, 55, 60, 80]),
   ...labelOn('--fill-foreground', '--warning-fill', [45, 60]),
   ...labelOn('--fill-foreground', '--interactive-fill', [55, 70]),
   ...labelOn('--fill-foreground', '--accent-fill', [75, 95, 100]),

@@ -121,10 +121,8 @@ export function EventAdminActions({
       icon: <Undo2 className="h-4 w-4 mr-1.5" />,
       label: 'Reopen Signups',
       onClick: onReopenSignupsClick,
-      // BrandDropdownAction.variant doesn't currently include 'warning' — actual
-      // union is 'default' | 'primary' | 'success' | 'destructive'. Use 'destructive'
-      // as the closest semantic match; desktop WarningButton carries the on-brand
-      // orange treatment.
+      // BrandDropdownAction has no 'warning' variant; 'destructive' is the closest
+      // match to the desktop WarningButton.
       variant: 'destructive',
       disabled: actions.reopenSignups.isPending,
     });

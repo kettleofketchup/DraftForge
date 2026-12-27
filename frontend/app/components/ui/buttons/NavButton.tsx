@@ -33,7 +33,7 @@ const directionConfig: Record<
 };
 
 /**
- * A navigation button with sky blue theme styling and a soft-shadow lift.
+ * A navigation button with the main action gradient and a soft-shadow lift.
  * Used for navigation between pages or items.
  *
  * @example

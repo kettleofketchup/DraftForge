@@ -9,7 +9,7 @@ export interface CancelButtonProps extends Omit<
   React.ComponentProps<typeof Button>,
   'variant'
 > {
-  /** Color variant - 'success' for green cancel (e.g., in warning dialogs) */
+  /** Color variant - 'success' uses the main action gradient (e.g., in warning dialogs) */
   variant?: CancelButtonVariant;
 }
 
@@ -21,7 +21,7 @@ export interface CancelButtonProps extends Omit<
  * ```tsx
  * <CancelButton onClick={handleCancel}>Cancel</CancelButton>
  *
- * // Green cancel button for warning dialogs
+ * // Main action gradient, for warning dialogs
  * <CancelButton variant="success">Cancel</CancelButton>
  *
  * // Red cancel button for destructive emphasis
