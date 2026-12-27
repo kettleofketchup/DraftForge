@@ -169,7 +169,6 @@ export function MySignupActions({
           size="sm"
           onClick={onCancel}
           loading={cancelPending}
-          depth={false}
           data-testid="event-cancel-tentative-btn"
         >
           <XCircle className="h-4 w-4 mr-1.5" />
@@ -188,7 +187,6 @@ export function MySignupActions({
         size="sm"
         onClick={onCancel}
         loading={cancelPending}
-        depth={false}
         data-testid="event-cancel-rsvp-btn"
       >
         <XCircle className="h-4 w-4 mr-1.5" />

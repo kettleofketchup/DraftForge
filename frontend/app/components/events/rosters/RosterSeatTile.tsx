@@ -113,7 +113,6 @@ export function RosterSeatTile({
               <TooltipTrigger asChild>
                 <DestructiveButton
                   size="icon-sm"
-                  depth={false}
                   aria-label="Cancel hold"
                   data-testid={`roster-seat-cancel-${seat.id}`}
                   loading={cancelling}

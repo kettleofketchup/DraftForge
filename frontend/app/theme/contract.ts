@@ -357,7 +357,6 @@ const LABELS: ContrastPair[] = [
   ),
   ...label('--foreground', ['--destructive-fill']),
   ...label('--fill-foreground', ['--accent-fill-hover'], HOVER_FILTER),
-  ...labelOn('--on-bright', '--warning', [80, 95]),
 
   // Solid shadcn surfaces
   ...labelOn('--primary-foreground', '--primary', [90, 100]),

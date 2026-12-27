@@ -1,12 +1,7 @@
 import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
-import {
-  brandSecondary,
-  brandSecondaryLift,
-  buttonDisabled,
-  buttonLift,
-} from './styles';
+import { brandSecondary, buttonDisabled, buttonLift } from './styles';
 
 export type SecondaryColor =
   | 'green'
@@ -24,8 +19,6 @@ export interface SecondaryButtonProps extends Omit<
 > {
   /** Optional background color for contextual actions */
   color?: SecondaryColor;
-  /** Whether to apply the soft-shadow lift (default: false for brand, true for colored) */
-  depth?: boolean;
 }
 
 const colorStyles: Record<SecondaryColor, string> = {
@@ -49,9 +42,6 @@ const colorStyles: Record<SecondaryColor, string> = {
  * // Brand secondary (default)
  * <SecondaryButton onClick={handleAction}>Stats</SecondaryButton>
  *
- * // With soft-shadow lift
- * <SecondaryButton depth>Secondary with Depth</SecondaryButton>
- *
  * // Colored variant for contextual actions
  * <SecondaryButton color="sky" size="sm">Regenerate</SecondaryButton>
  * ```
@@ -59,14 +49,7 @@ const colorStyles: Record<SecondaryColor, string> = {
 const SecondaryButton = React.forwardRef<
   HTMLButtonElement,
   SecondaryButtonProps
->(({ color, className, children, depth, touch = true, ...props }, ref) => {
-  const useDepth = depth ?? !!color;
-  const styles = color
-    ? colorStyles[color]
-    : useDepth
-      ? brandSecondaryLift
-      : brandSecondary;
-
+>(({ color, className, children, touch = true, ...props }, ref) => {
   return (
     <Button
       ref={ref}
@@ -74,8 +57,9 @@ const SecondaryButton = React.forwardRef<
       // No variant prop — brand styles fully control appearance via className.
       // Passing variant="secondary" introduces shadcn classes that override brand bg.
       className={cn(
-        styles,
-        !useDepth && 'shadow-lg shadow-black/30',
+        color
+          ? colorStyles[color]
+          : [brandSecondary, 'shadow-lg shadow-black/30'],
         className,
       )}
       {...props}

@@ -10,8 +10,6 @@ export interface WarningButtonProps extends Omit<
 > {
   /** Whether the button is in a loading state */
   loading?: boolean;
-  /** Whether to apply the soft-shadow lift (default: true) */
-  depth?: boolean;
 }
 
 /**
@@ -32,7 +30,6 @@ const WarningButton = React.forwardRef<HTMLButtonElement, WarningButtonProps>(
       disabled,
       children,
       className,
-      depth = true,
       size,
       touch = true,
       ...props
@@ -45,12 +42,7 @@ const WarningButton = React.forwardRef<HTMLButtonElement, WarningButtonProps>(
         disabled={disabled || loading}
         size={size}
         touch={touch}
-        className={cn(
-          depth
-            ? brandButtonVariants.warning
-            : 'bg-warning text-warning-foreground hover:bg-warning/90',
-          className,
-        )}
+        className={cn(brandButtonVariants.warning, className)}
         {...props}
       >
         {loading ? (

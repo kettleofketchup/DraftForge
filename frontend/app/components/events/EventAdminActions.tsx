@@ -216,12 +216,8 @@ export function EventAdminActions({
 
         {event.state === EventState.ROLL_CALL && (
           <>
-            {/* Reopen is the corrective/secondary action — `depth={false}` flattens it
-                so PrimaryButton "Open Roll Call" wins visual primacy per THEMING-GUIDE
-                "Button Policy: one primary action per view/section". */}
             <WarningButton
               size="sm"
-              depth={false}
               aria-haspopup="dialog"
               onClick={onReopenSignupsClick}
               loading={actions.reopenSignups.isPending}

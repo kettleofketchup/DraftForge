@@ -81,7 +81,6 @@ export const DiscordMemberStrip = React.memo(function DiscordMemberStrip({
           <ConfirmButton
             variant="success"
             size="sm"
-            depth={false}
             onClick={handleClick}
             loading={adding}
           >

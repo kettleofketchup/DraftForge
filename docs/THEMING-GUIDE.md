@@ -565,8 +565,8 @@ bevelled and flat buttons read as inconsistent.
 
 The lift lives in `buttonLift` (`shadow-lg shadow-black/30`) and the muted
 disabled treatment in `buttonDisabled`; the gradient primary adds `brandGlowLift`
-(the theme's glow + inset highlight). The `depth` prop is retained for backwards
-compatibility but only toggles the soft shadow now — there is no bevel.
+(the theme's glow + inset highlight). There is no flat variant
+and no bevel.
 
 **Hover grows the surface, not the button.** `<Button>` (`ui/button.tsx`)
 carries `btn-surface` (`app.css`): a `::after` clone of the button's own

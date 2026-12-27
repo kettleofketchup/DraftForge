@@ -10,8 +10,6 @@ export interface DestructiveButtonProps extends Omit<
 > {
   /** Whether the button is in a loading state */
   loading?: boolean;
-  /** Whether to apply the soft-shadow lift (default: true) */
-  depth?: boolean;
 }
 
 /**
@@ -35,7 +33,6 @@ const DestructiveButton = React.forwardRef<
       disabled,
       children,
       className,
-      depth = true,
       size,
       touch = true,
       ...props
@@ -58,9 +55,7 @@ const DestructiveButton = React.forwardRef<
         size={size}
         touch={touch}
         className={cn(
-          depth
-            ? `${buttonLift} ${buttonDisabled} ${brandErrorPrimary} shadow-destructive/10`
-            : brandErrorPrimary,
+          `${buttonLift} ${buttonDisabled} ${brandErrorPrimary} shadow-destructive/10`,
           className,
         )}
         {...props}
