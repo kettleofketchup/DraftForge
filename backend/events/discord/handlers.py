@@ -4,7 +4,7 @@ Thin dispatcher for Discord button and modal handlers.
 Called by discord.py View/Modal callbacks (discordbot/components/). These are
 synchronous functions — the caller wraps them with sync_to_async. Each public
 ``handle_*`` keeps its EXACT name and ``/discord/...`` route binding
-(internal_signup_views.py); the body loads the event, resolves the per-game
+(discordbot/views/internal/signups.py); the body loads the event, resolves the per-game
 handler via ``get_signup_handler(event.game_type)`` (server truth), and
 delegates. Return dicts with an 'action' key so the caller knows how to respond.
 

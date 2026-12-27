@@ -45,7 +45,7 @@ WEB_SETTINGS = "backend.settings"
 RESTAMP_ENTRY_POINTS = (
     "events.completion",
     "events.reopen",
-    "app.views.internal",
+    "events.views.internal",
     "backend.urls",
 )
 

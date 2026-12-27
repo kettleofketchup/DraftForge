@@ -9,7 +9,7 @@ from rest_framework.decorators import (
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.auth import InternalServiceAuth, IsInternalService
+from common.internal_api.auth import InternalServiceAuth, IsInternalService
 from discordbot import live_messages
 from discordbot.schemas import (
     LIVE_EDIT_SCAN_HEADER,

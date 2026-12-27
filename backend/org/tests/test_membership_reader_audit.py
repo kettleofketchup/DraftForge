@@ -5,7 +5,6 @@ from typing import Literal
 from django.test import SimpleTestCase
 
 AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
-    "app/views/internal.py": "H",  # Repeater subscription identity, not authorization.
     "draft/serializers/hero.py": "H",  # Retained draft roster display.
     "events/discord/_shared.py": "I",
     "events/discord/friend_id.py": "I",  # Re-entry modal prefill, as _shared.py.
@@ -16,6 +15,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "events/signups/serializers.py": "H",  # Existing signups show their retained profile.
     "events/signups/lifecycle.py": "I",
     "events/views/__init__.py": "I",
+    "events/views/internal.py": "H",  # Repeater subscription identity, not authorization.
     "events/signups/views.py": "I",
     "events/signups/friend_id.py": "A",  # Departed members recheck the signup like non-members.
     "events/signups/on_behalf.py": "A",  # Only current members sign up others.

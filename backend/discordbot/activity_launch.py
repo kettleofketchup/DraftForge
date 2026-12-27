@@ -19,8 +19,8 @@ from rest_framework.decorators import (
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.auth import InternalServiceAuth, IsInternalService
 from app.models import CustomUser
+from common.internal_api.auth import InternalServiceAuth, IsInternalService
 from discordbot.activity import discord_json
 from discordbot.activity_intent import record_intent
 from discordbot.activity_targets import draft_site_url, draft_tournament_id

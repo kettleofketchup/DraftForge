@@ -69,7 +69,7 @@ class OrgProxy:
 
 
 class EventTaskSchema(BaseModel):
-    """Validates: get_event_for_task() (app/views/internal.py)"""
+    """Validates: get_event_for_task() (events/views/internal.py)"""
 
     id: int
     name: str
@@ -229,7 +229,7 @@ class EventSignupSchema(BaseModel):
 
 
 class RepeaterSubscriberSchema(BaseModel):
-    """Validates: get_repeater_subscribers() (app/views/internal.py)"""
+    """Validates: get_repeater_subscribers() (events/views/internal.py)"""
 
     user_pk: int
     discord_id: str
@@ -253,7 +253,7 @@ class EventTemplateSchema(BaseModel):
 
 
 class ScheduledEventDueSchema(BaseModel):
-    """Validates: get_due_scheduled_events() (app/views/internal.py)"""
+    """Validates: get_due_scheduled_events() (events/views/internal.py)"""
 
     pk: int
     is_recurring: bool = False
@@ -351,7 +351,7 @@ class StaffFriendIdIn(BaseModel):
 # ---------------------------------------------------------------------------
 # Bot-API response schemas — contract of events.discord.handlers.handle_*.
 # Validated client-side in discordbot/internal_client/signup_actions.py and
-# returned by the views in discordbot/internal_signup_views.py.
+# returned by the views in discordbot/views/internal/signups.py.
 # ---------------------------------------------------------------------------
 
 
