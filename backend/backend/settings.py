@@ -189,7 +189,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Django REST Framework — internal service token accepted globally alongside session auth
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "discordbot.activity_auth.ActivityAuthentication",
+        "discordbot.activity.auth.ActivityAuthentication",
         "rest_framework.authentication.SessionAuthentication",
         "common.internal_api.auth.InternalServiceAuth",
     ],

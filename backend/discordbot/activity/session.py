@@ -17,17 +17,17 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.models import CustomUser
-from discordbot import activity_fake
-from discordbot.activity_auth import (
+from discordbot.activity import fake as activity_fake
+from discordbot.activity.auth import (
     ActivityIdentity,
     instance_pin,
     issue_activity_token,
     session_tournament,
 )
-from discordbot.activity_intent import LaunchIntent, peek_intent
-from discordbot.activity_menu import resolve_initial_view
-from discordbot.activity_roles import draft_role
-from discordbot.activity_targets import draft_tournament_id
+from discordbot.activity.intent import LaunchIntent, peek_intent
+from discordbot.activity.menu import resolve_initial_view
+from discordbot.activity.roles import draft_role
+from discordbot.activity.targets import draft_tournament_id
 from discordbot.models import DraftActivityChannel, DraftActivityInstance
 from discordbot.utils import DISCORD_API_BASE, _get_headers, _rate_limited_request
 from draft.models import Draft, HeroDraft

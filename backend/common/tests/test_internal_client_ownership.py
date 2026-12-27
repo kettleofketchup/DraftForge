@@ -12,7 +12,7 @@ import common.internal_client
 import org.internal_client
 from backend import test_runner
 from common.internal_client import transport
-from discordbot import activity_launch_gateway
+from discordbot.activity import launch_gateway as activity_launch_gateway
 from discordbot.internal_client import (
     bot_actions,
     discord_state,

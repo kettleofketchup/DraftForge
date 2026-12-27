@@ -9,6 +9,11 @@
   | `discordbot.dm` | `discordbot.dm.send` |
   | `discordbot.dm_ledger` | `discordbot.dm.ledger` |
   | `discordbot.gateway_dm` | `discordbot.dm.gateway` |
+  | `discordbot.activity` | `discordbot.activity.session` |
+  | `discordbot.activity_auth` | `discordbot.activity.auth` |
+  | `discordbot.activity_fake` | `discordbot.activity.fake` |
+  | `discordbot.activity_intent` | `discordbot.activity.intent` |
+  | `discordbot.activity_launch` | `discordbot.activity.launch` |
 
   Update any log query that filters on `logger` with one of the old names; queries on the event
   name, `system` or `subsystem` need no change.

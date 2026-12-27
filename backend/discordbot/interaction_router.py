@@ -8,8 +8,8 @@ import discord
 from asgiref.sync import sync_to_async
 from django.conf import settings
 
-from discordbot.activity_ids import decode_draft_launch
-from discordbot.activity_launch_gateway import handle_draft_launch
+from discordbot.activity.ids import decode_draft_launch
+from discordbot.activity.launch_gateway import handle_draft_launch
 from discordbot.components import (
     DeclineButton,
     FriendIdReentryButton,

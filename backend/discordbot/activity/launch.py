@@ -21,9 +21,9 @@ from rest_framework.response import Response
 
 from app.models import CustomUser
 from common.internal_api.auth import InternalServiceAuth, IsInternalService
-from discordbot.activity import discord_json
-from discordbot.activity_intent import record_intent
-from discordbot.activity_targets import draft_site_url, draft_tournament_id
+from discordbot.activity.intent import record_intent
+from discordbot.activity.session import discord_json
+from discordbot.activity.targets import draft_site_url, draft_tournament_id
 from discordbot.models import DraftActivityChannel
 from draft.models import Draft, HeroDraft
 from events.models import Event

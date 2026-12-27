@@ -9,15 +9,15 @@ from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 from app.models import CustomUser
-from discordbot.activity_auth import (
+from discordbot.activity.auth import (
     ActivityIdentity,
     Pin,
     instance_pin,
     scope_allows,
 )
-from discordbot.activity_intent import peek_intent
-from discordbot.activity_roles import Role, draft_role, involves_user
-from discordbot.activity_targets import draft_tournament_id
+from discordbot.activity.intent import peek_intent
+from discordbot.activity.roles import Role, draft_role, involves_user
+from discordbot.activity.targets import draft_tournament_id
 from discordbot.models import DraftActivityChannel
 from draft.models import Draft, DraftTeam, HeroDraft
 from tournament.models import Team, Tournament
