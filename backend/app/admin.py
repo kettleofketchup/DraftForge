@@ -11,6 +11,7 @@ from org.accounts import clear_mmr_verifier, lock_account_memberships
 from org.api_connections.lifecycle import handle_credential_owner_loss
 from org.promotion.services import release_earning_sends
 from org.standing import api as standing
+from seasons import hooks as season_hooks
 from surveys import hooks as survey_hooks
 
 from .models import CustomUser
@@ -35,7 +36,12 @@ class CustomUserAdmin(admin.ModelAdmin):
         to_delete, model_count, perms_needed, protected = super().get_deleted_objects(
             objs, request
         )
-        for blockers in standing.deletion_blockers([obj.pk for obj in objs]):
+        user_pks = [obj.pk for obj in objs]
+        blocker_sets = [
+            *((qs, True) for qs in standing.deletion_blockers(user_pks)),
+            *((qs, False) for qs in season_hooks.deletion_blockers(user_pks)),
+        ]
+        for blockers, deletes_rows in blocker_sets:
             opts = blockers.model._meta
             prefix = f"{capfirst(opts.verbose_name)}: "
             protected = [item for item in protected if not str(item).startswith(prefix)]
@@ -47,7 +53,9 @@ class CustomUserAdmin(admin.ModelAdmin):
                     **model_count,
                     name: model_count.get(name, 0) + len(entries),
                 }
-                if not request.user.has_perm(
+                if not deletes_rows:
+                    perms_needed = perms_needed - {opts.verbose_name}
+                elif not request.user.has_perm(
                     f"{opts.app_label}.delete_{opts.model_name}"
                 ):
                     perms_needed = {*perms_needed, opts.verbose_name}
@@ -61,6 +69,7 @@ class CustomUserAdmin(admin.ModelAdmin):
             standing.on_user_deleted(obj, actor=request.user)
             clear_mmr_verifier(obj)
             survey_hooks.identity_forgotten(obj.pk)
+            season_hooks.identity_forgotten(obj.pk)
             super().delete_model(request, obj)
 
     def delete_queryset(
@@ -74,6 +83,7 @@ class CustomUserAdmin(admin.ModelAdmin):
                 standing.on_user_deleted(user, actor=request.user)
                 clear_mmr_verifier(user)
                 survey_hooks.identity_forgotten(user.pk)
+                season_hooks.identity_forgotten(user.pk)
             super().delete_queryset(request, queryset)
 
 
