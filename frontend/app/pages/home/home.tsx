@@ -148,7 +148,7 @@ export default function HomePage() {
             transition={{ duration: 0.6, delay: 0.3 }}
             className="flex flex-col sm:flex-row gap-4 justify-center"
           >
-            <PrimaryButton size="lg" depth={false} asChild>
+            <PrimaryButton size="lg" asChild>
               <Link to="/tournaments">
                 Browse Tournaments
                 <ChevronRight className="w-4 h-4" />
@@ -432,7 +432,7 @@ export default function HomePage() {
                 to create unforgettable competitive experiences.
               </p>
               <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                <PrimaryButton size="lg" depth={false} asChild>
+                <PrimaryButton size="lg" asChild>
                   <Link to="/tournaments">Get Started</Link>
                 </PrimaryButton>
                 <SecondaryButton size="lg" asChild>

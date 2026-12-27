@@ -319,10 +319,6 @@
     "tinted": 2.59,
     "untinted": 2.62
   },
-  "label: --fill-foreground on --base-200 + --success-fill/95": {
-    "tinted": 2.07,
-    "untinted": 2.08
-  },
   "label: --fill-foreground on --base-200 + --warning-fill/45": {
     "tinted": 4.44
   },
@@ -377,10 +373,6 @@
   "label: --fill-foreground on --card + --success-fill/80": {
     "tinted": 2.7,
     "untinted": 2.73
-  },
-  "label: --fill-foreground on --card + --success-fill/95": {
-    "tinted": 2.09,
-    "untinted": 2.1
   },
   "label: --fill-foreground on --card + --warning-fill/60": {
     "tinted": 3.69,

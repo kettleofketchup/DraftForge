@@ -62,34 +62,24 @@ const inDialog = (button: ReactElement) => (
 /** The buttons drawn with the opaque main gradient, over bg-primary. */
 const MAIN: [string, ReactElement][] = [
   ['PrimaryButton', <PrimaryButton key="b">x</PrimaryButton>],
-  ['PrimaryButton flat', <PrimaryButton key="b" depth={false} />],
   ['NavButton', <NavButton key="b" direction="next" />],
-  ['NavButton flat', <NavButton key="b" direction="next" depth={false} />],
   ['ChevronNavButton', <ChevronNavButton key="b" direction="left" />],
   ['PlusIconButton', <PlusIconButton key="b" />],
   ['ViewIconButton', <ViewIconButton key="b" />],
   ['SubmitButton', <SubmitButton key="b">x</SubmitButton>],
   ['ConfirmButton', <ConfirmButton key="b">x</ConfirmButton>],
-  ['ConfirmButton flat', <ConfirmButton key="b" depth={false} />],
   ['ConfirmButton success', <ConfirmButton key="b" variant="success" />],
-  [
-    'ConfirmButton success flat',
-    <ConfirmButton key="b" variant="success" depth={false} />,
-  ],
   ['CancelButton success', <CancelButton key="b" variant="success" />],
   ['AlertDialogAction', inDialog(<AlertDialogAction>x</AlertDialogAction>)],
   ['primary dropdown', dropdown('primary')],
 ];
 
 const OTHER: [string, ReactElement][] = [
-  ...(['green', 'blue', 'yellow'] as const).map(
-    (color): [string, ReactElement] => [
-      `PrimaryButton ${color}`,
-      <PrimaryButton key="b" color={color} />,
-    ],
-  ),
+  ...(['green', 'blue'] as const).map((color): [string, ReactElement] => [
+    `PrimaryButton ${color}`,
+    <PrimaryButton key="b" color={color} />,
+  ]),
   ['SecondaryButton', <SecondaryButton key="b" />],
-  ['SecondaryButton depth', <SecondaryButton key="b" depth />],
   ...(
     [
       'green',
@@ -105,34 +95,17 @@ const OTHER: [string, ReactElement][] = [
     `SecondaryButton ${color}`,
     <SecondaryButton key="b" color={color} />,
   ]),
-  ['SubmitButton flat', <SubmitButton key="b" depth={false} />],
   ...(['destructive', 'warning'] as const).flatMap(
     (variant): [string, ReactElement][] => [
       [`ConfirmButton ${variant}`, <ConfirmButton key="b" variant={variant} />],
-      [
-        `ConfirmButton ${variant} flat`,
-        <ConfirmButton key="b" variant={variant} depth={false} />,
-      ],
     ],
   ),
   ['CancelButton', <CancelButton key="b" />],
-  ['CancelButton flat', <CancelButton key="b" depth={false} />],
-  [
-    'CancelButton success flat',
-    <CancelButton key="b" variant="success" depth={false} />,
-  ],
   ['CancelButton destructive', <CancelButton key="b" variant="destructive" />],
-  [
-    'CancelButton destructive flat',
-    <CancelButton key="b" variant="destructive" depth={false} />,
-  ],
   ['EditButton', <EditButton key="b">x</EditButton>],
-  ['EditButton flat', <EditButton key="b" depth={false} />],
   ['EditIconButton', <EditIconButton key="b" />],
   ['DestructiveButton', <DestructiveButton key="b" />],
-  ['DestructiveButton flat', <DestructiveButton key="b" depth={false} />],
   ['WarningButton', <WarningButton key="b" />],
-  ['WarningButton flat', <WarningButton key="b" depth={false} />],
   ['HighlightButton', <HighlightButton key="b">x</HighlightButton>],
   ['TrashIconButton', <TrashIconButton key="b" />],
   [

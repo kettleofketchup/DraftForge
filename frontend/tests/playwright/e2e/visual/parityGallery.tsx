@@ -469,14 +469,12 @@ function Buttons() {
   return (
     <Row>
       <PrimaryButton>Primary</PrimaryButton>
-      <PrimaryButton depth={false}>Primary flat</PrimaryButton>
-      {(['green', 'blue', 'yellow'] as const).map((c) => (
+      {(['green', 'blue'] as const).map((c) => (
         <PrimaryButton key={c} color={c}>
           <Plus /> {c}
         </PrimaryButton>
       ))}
       <SecondaryButton>Secondary</SecondaryButton>
-      <SecondaryButton depth>Secondary depth</SecondaryButton>
       {(
         [
           'green',
@@ -494,17 +492,13 @@ function Buttons() {
         </SecondaryButton>
       ))}
       <NavButton direction="prev" />
-      <NavButton direction="next" depth={false} />
+      <NavButton direction="next" />
       <NavButton direction="latest" />
       <SubmitButton>Submit</SubmitButton>
-      <SubmitButton depth={false}>Submit flat</SubmitButton>
       {(['default', 'destructive', 'warning', 'success'] as const).flatMap(
         (v) => [
           <ConfirmButton key={v} variant={v}>
             <Plus /> Confirm {v}
-          </ConfirmButton>,
-          <ConfirmButton key={`${v}-flat`} variant={v} depth={false}>
-            Confirm {v} flat
           </ConfirmButton>,
         ],
       )}
@@ -512,22 +506,16 @@ function Buttons() {
         <CancelButton key={v} variant={v}>
           Cancel {v}
         </CancelButton>,
-        <CancelButton key={`${v}-flat`} variant={v} depth={false}>
-          Cancel {v} flat
-        </CancelButton>,
       ])}
       <EditButton>
         <Plus /> Edit
       </EditButton>
-      <EditButton depth={false}>Edit flat</EditButton>
       <WarningButton>
         <Plus /> Warning
       </WarningButton>
-      <WarningButton depth={false}>Warning flat</WarningButton>
       <DestructiveButton>
         <Plus /> Destructive
       </DestructiveButton>
-      <DestructiveButton depth={false}>Destructive flat</DestructiveButton>
       <HighlightButton avatarUrl="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E">
         Highlight
       </HighlightButton>

@@ -437,7 +437,6 @@ export function EventSignupsTab({
                         data-testid={`waitlist-signup-${signup.id}`}
                         onClick={handleWaitlist}
                         loading={signupActions.demote.isPending}
-                        depth={false}
                       >
                         <ArrowDownToLine className="h-3.5 w-3.5" />
                         <span className="hidden lg:inline ml-1">Waitlist</span>
@@ -481,7 +480,6 @@ export function EventSignupsTab({
                         data-testid={`waitlist-signup-${signup.id}`}
                         onClick={handleWaitlist}
                         loading={signupActions.demote.isPending}
-                        depth={false}
                       >
                         <ArrowDownToLine className="h-3.5 w-3.5" />
                         <span className="hidden lg:inline ml-1">Waitlist</span>
@@ -647,7 +645,6 @@ export function EventSignupsTab({
                   <TooltipTrigger asChild>
                     <DestructiveButton
                       size="sm"
-                      depth={false}
                       onClick={() => {
                         const name = DisplayName(user ?? signup);
                         setRemoveSignup({ signup, name });
