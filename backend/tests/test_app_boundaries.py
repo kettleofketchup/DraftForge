@@ -1,4 +1,5 @@
 import ast
+import dataclasses
 import importlib.util
 import re
 import tempfile
@@ -36,6 +37,8 @@ class RetiredPaths:
     name: str
     retired_modules: frozenset[str]
     homes: dict[str, tuple[str, ...]]
+    # Exact string constants allowed to name a retired module, e.g. a kept Celery task name.
+    preserved_strings: frozenset[str] = dataclasses.field(default_factory=frozenset)
 
 
 @dataclass(frozen=True)
@@ -190,6 +193,7 @@ DISCORDBOT_PACKAGES = RetiredPaths(
             "discordbot.membership_limits",
             "discordbot.membership_schemas",
             "discordbot.membership_worker",
+            "discordbot.membership_tasks",
             "discordbot.member_hint",
             "discordbot.member_transport",
             "discordbot.signup_delivery",
@@ -225,6 +229,7 @@ DISCORDBOT_PACKAGES = RetiredPaths(
         "discordbot.membership_limits": ("discordbot.membership.limits",),
         "discordbot.membership_schemas": ("discordbot.membership.schemas",),
         "discordbot.membership_worker": ("discordbot.membership.worker",),
+        "discordbot.membership_tasks": ("discordbot.membership.tasks",),
         "discordbot.member_hint": ("discordbot.membership.hint",),
         "discordbot.member_transport": ("discordbot.membership.transport",),
         "discordbot.signup_delivery": ("discordbot.signups.delivery",),
@@ -236,6 +241,9 @@ DISCORDBOT_PACKAGES = RetiredPaths(
         "discordbot.interaction_router": ("discordbot.bot.router",),
         "discordbot.leadership_gateway": ("discordbot.bot.leadership",),
     },
+    preserved_strings=frozenset(
+        {"discordbot.membership_tasks.dispatch_membership_sync"}
+    ),
 )
 
 DISCORDBOT_PACKAGES_LAYOUT = PackageLayout(
@@ -2183,6 +2191,8 @@ def find_retired_path_violations(
         for node in ast.walk(tree):
             if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
                 continue
+            if node.value in r.preserved_strings:
+                continue
             hit = next(
                 (m for m in sorted(r.retired_modules) if _within(node.value, m)), None
             )
@@ -2703,6 +2713,19 @@ class GuardSelfTests(SimpleTestCase):
             self.retired_path_violations('log("fixture_old_event")\n', "x.py"), []
         )
 
+    def test_retired_paths_preserved_string_is_exact(self) -> None:
+        record = replace(
+            FIXTURE_RETIRED, preserved_strings=frozenset({"fixture_old.task"})
+        )
+        source = (
+            'name = "fixture_old.task"\n'
+            'patch("fixture_old.settings")\n'
+            "from fixture_old import task\n"
+        )
+        found = find_retired_path_violations(source, "x.py", (record,))
+        self.assertEqual(len(found), 2, found)
+        self.assertFalse(any("'fixture_old.task'" in f for f in found), found)
+
     def test_retired_paths_flags_present_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -2725,7 +2748,7 @@ class GuardSelfTests(SimpleTestCase):
             self.assertEqual(find_missing_retired_homes((FIXTURE_RETIRED,), base), [])
 
     def test_discordbot_packages_record_is_complete(self) -> None:
-        self.assertEqual(len(DISCORDBOT_PACKAGES.retired_modules), 32)
+        self.assertEqual(len(DISCORDBOT_PACKAGES.retired_modules), 33)
         self.assertEqual(
             set(DISCORDBOT_PACKAGES.homes), DISCORDBOT_PACKAGES.retired_modules
         )

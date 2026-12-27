@@ -25,5 +25,3 @@
   name, `system` or `subsystem` need no change.
 
   The Celery task name `discordbot.membership_tasks.dispatch_membership_sync` is unchanged.
-
-  `discordbot.signup_responses`, deprecated since #512, was removed.
