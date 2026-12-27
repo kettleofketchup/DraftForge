@@ -151,6 +151,24 @@ INTERNAL_API_SERVER = RetiredPaths(
     },
 )
 
+DISCORDBOT_PACKAGES = RetiredPaths(
+    name="discordbot-packages",
+    retired_modules=frozenset(
+        {
+            "discordbot.live_messages",
+            "discordbot.live_renderers",
+            "discordbot.live_signals",
+            "discordbot.live_worker",
+        }
+    ),
+    homes={
+        "discordbot.live_messages": ("discordbot.live.messages",),
+        "discordbot.live_renderers": ("discordbot.live.renderers",),
+        "discordbot.live_signals": ("discordbot.live.signals",),
+        "discordbot.live_worker": ("discordbot.live.worker",),
+    },
+)
+
 
 @dataclass(frozen=True)
 class BackEdge:
@@ -2019,6 +2037,7 @@ RETIRED_PATHS: tuple[RetiredPaths, ...] = (
     EVENTS_SIGNUPS,
     INTERNAL_CLIENT_DOMAINS,
     INTERNAL_API_SERVER,
+    DISCORDBOT_PACKAGES,
 )
 
 FIXTURE_RETIRED = RetiredPaths(

@@ -113,7 +113,7 @@ R7_SENDERS: frozenset[str] = frozenset(
 )
 # Files that may name a member kind without sending it.
 R7_KIND_READERS: frozenset[str] = KIND_DEFINITION_FILES | {
-    "discordbot/live_messages.py",
+    "discordbot/live/messages.py",
     "notifications/delivery_map.py",
 }
 R7_SEND_CALLS: frozenset[str] = frozenset(
@@ -561,7 +561,7 @@ class RuleSelfTests(SimpleTestCase):
             with self.subTest(source=source):
                 self.assertIn("R7", _flags(source, "events/tasks/__init__.py"))
         sends_member = "def f():\n    return DMRequest(DMKind.LOBBY_INFO, 'k', '1')\n"
-        for path in ("discordbot/live_messages.py", GATEWAY_DM_MODULE):
+        for path in ("discordbot/live/messages.py", GATEWAY_DM_MODULE):
             with self.subTest(path=path):
                 self.assertIn("R7", _flags(sends_member, path))
         member = "req = DMRequest(kind=DMKind.LOBBY_INFO, idempotency_key='k', discord_user_id='1')\n"

@@ -22,7 +22,7 @@ from rest_framework.exceptions import ValidationError
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
-from discordbot.live_renderers import render_live_message
+from discordbot.live.renderers import render_live_message
 from discordbot.models import (
     DiscordEvent,
     DiscordEventLog,

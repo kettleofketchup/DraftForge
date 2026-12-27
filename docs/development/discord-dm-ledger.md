@@ -143,7 +143,7 @@ Member messages (signup and profile reminders, draft and hero-draft links, lobby
 info) go one level higher, through `notifications.dispatch.send_member_message`, which
 plans them against member preferences before it calls `send_dm`. Guard rule R7 fails
 when any module other than `notifications/dispatch.py` and `notifications/interaction.py`
-names one of those kinds (`notifications/delivery_map.py`, `live_messages.py` and the
+names one of those kinds (`notifications/delivery_map.py`, `discordbot/live/messages.py` and the
 kind definition files may read them), or passes a non-literal `kind` to `DMRequest`,
 `send_user_dm` or `send_interaction_dm`. See
 [Notification message types](notifications.md#sending-member-messages).

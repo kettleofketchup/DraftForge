@@ -23,7 +23,7 @@ from discordbot.dm_types import (
 from discordbot.dm_types import (
     ErrorClass as ErrorClass,
 )
-from discordbot.live_messages import track_delivered_dm
+from discordbot.live.messages import track_delivered_dm
 from discordbot.models import DiscordDM, DMKind, DMStatus, DMSubject
 from surveys.delivery.dm import mark_survey_sending, validate_survey_claim
 from surveys.internal_schemas import SurveyClaimBinding

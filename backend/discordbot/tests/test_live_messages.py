@@ -10,7 +10,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from discordbot import dm_ledger
-from discordbot.live_messages import (
+from discordbot.live.messages import (
     EDIT_LEASE,
     _expirable,
     claim_live_edit,
@@ -21,7 +21,7 @@ from discordbot.live_messages import (
     reschedule_live_subject,
     track_message,
 )
-from discordbot.live_renderers import (
+from discordbot.live.renderers import (
     RENDERERS,
     RETENTION,
     event_reminder_expiry,
@@ -45,12 +45,12 @@ class LiveMessageTests(TestCase):
     def setUp(self):
         self.enterContext(
             patch.dict(
-                "discordbot.live_renderers.RETENTION",
+                "discordbot.live.renderers.RETENTION",
                 {"event_signup_reminder": lambda _id, now: now + timedelta(days=30)},
             )
         )
         self.render = self.enterContext(
-            patch("discordbot.live_renderers.render_live_message")
+            patch("discordbot.live.renderers.render_live_message")
         )
         self.render.return_value = {
             "components": [{"type": 10, "content": "1 signed up"}]
@@ -104,7 +104,7 @@ class LiveMessageTests(TestCase):
 
     def test_bulk_invalidation_scopes_renderer_and_subject_and_rolls_back(self):
         self.enterContext(
-            patch.dict("discordbot.live_renderers.RENDERERS", {"other": self.render})
+            patch.dict("discordbot.live.renderers.RENDERERS", {"other": self.render})
         )
         a, b, c = (
             self.track(),
@@ -361,7 +361,7 @@ class LiveMessageTests(TestCase):
         # Iteration 1 and the no-op _finish_success see t1; iteration 2 sees t2.
         clock = iter([t1, t1])
         with patch(
-            "discordbot.live_messages.timezone.now",
+            "discordbot.live.messages.timezone.now",
             side_effect=lambda: next(clock, t2),
         ):
             self.assertIsNone(claim_live_edit())
@@ -403,7 +403,7 @@ class DeliveredDMEnrollmentTests(TestCase):
         super().setUp()
         self.enterContext(
             patch.dict(
-                "discordbot.live_renderers.RETENTION",
+                "discordbot.live.renderers.RETENTION",
                 {"event_signup_reminder": lambda _id, now: now + timedelta(days=30)},
             )
         )
@@ -467,7 +467,7 @@ class DeliveredDMEnrollmentTests(TestCase):
             channel_id="202",
         )
         with patch(
-            "discordbot.live_renderers.render_live_message",
+            "discordbot.live.renderers.render_live_message",
             return_value={"components": []},
         ):
             with override_settings(DISCORD_BOT_TOKEN=""):
@@ -582,12 +582,12 @@ class LiveExpiryFixture(TestCase):
         super().setUp()
         self.enterContext(
             patch.dict(
-                "discordbot.live_renderers.RETENTION",
+                "discordbot.live.renderers.RETENTION",
                 {"event_signup_reminder": lambda _id, now: now + timedelta(days=30)},
             )
         )
         self.render = self.enterContext(
-            patch("discordbot.live_renderers.render_live_message")
+            patch("discordbot.live.renderers.render_live_message")
         )
         self.render.return_value = {
             "components": [{"type": 10, "content": "1 signed up"}]
@@ -698,7 +698,7 @@ class LiveMessageSweepTests(LiveExpiryFixture):
     def test_sweep_caps_batches_per_call(self) -> None:
         for index in range(5):
             self.make(str(101 + index), expires_at=self.past)
-        with patch("discordbot.live_messages.EXPIRE_MAX_BATCHES", 2):
+        with patch("discordbot.live.messages.EXPIRE_MAX_BATCHES", 2):
             self.assertEqual(expire_live_messages(now=self.now, batch=2), 4)
         self.assertEqual(
             LiveDiscordMessage.objects.filter(state=LiveMessageState.ACTIVE).count(), 1
@@ -718,7 +718,7 @@ class LiveMessageSweepTests(LiveExpiryFixture):
         self.assertIn("discord_live_expiry_idx", plan)
 
     def test_sweep_logs_only_when_rows_expired(self) -> None:
-        log = self.enterContext(patch("discordbot.live_messages.log"))
+        log = self.enterContext(patch("discordbot.live.messages.log"))
         self.assertEqual(expire_live_messages(now=self.now), 0)
         log.info.assert_not_called()
         self.make("101", expires_at=self.past)
@@ -746,7 +746,7 @@ class LiveMessageSweepTests(LiveExpiryFixture):
                 )
             return _expirable(now)
 
-        with patch("discordbot.live_messages._expirable", racing_expirable):
+        with patch("discordbot.live.messages._expirable", racing_expirable):
             self.assertEqual(expire_live_messages(now=self.now), 0)
         self.assertGreaterEqual(calls, 2)
         row.refresh_from_db()

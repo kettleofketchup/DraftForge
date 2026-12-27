@@ -12,7 +12,7 @@ import common.internal_client
 import org.internal_client
 from backend import test_runner
 from common.internal_client import transport
-from discordbot import activity_launch_gateway, live_worker
+from discordbot import activity_launch_gateway
 from discordbot.internal_client import (
     bot_actions,
     discord_state,
@@ -25,6 +25,7 @@ from discordbot.internal_client import (
     team_channels,
     voice_actions,
 )
+from discordbot.live import worker as live_worker
 from events import internal_client as events_internal_client
 from events import signup_post_send
 from events import tasks as event_tasks
