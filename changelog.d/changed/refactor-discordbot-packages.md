@@ -14,6 +14,10 @@
   | `discordbot.activity_fake` | `discordbot.activity.fake` |
   | `discordbot.activity_intent` | `discordbot.activity.intent` |
   | `discordbot.activity_launch` | `discordbot.activity.launch` |
+  | `discordbot.membership_feed` | `discordbot.membership.feed` |
+  | `discordbot.membership_worker` | `discordbot.membership.worker` |
 
   Update any log query that filters on `logger` with one of the old names; queries on the event
   name, `system` or `subsystem` need no change.
+
+  The Celery task name `discordbot.membership_tasks.dispatch_membership_sync` is unchanged.

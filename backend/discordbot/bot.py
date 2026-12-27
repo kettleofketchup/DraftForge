@@ -22,8 +22,8 @@ from discordbot.internal_client.bot_actions import (
     set_legacy_rsvp,
 )
 from discordbot.internal_client.membership_sync import MembershipSyncClient
-from discordbot.member_hint import member_hint
-from discordbot.membership_feed import MembershipFeed
+from discordbot.membership.feed import MembershipFeed
+from discordbot.membership.hint import member_hint
 from discordbot.reaction_friend_id import dm_reaction_friend_id_result
 from discordbot.schemas import ReactionResponse
 from discordbot.voice_feed import VoiceFeed

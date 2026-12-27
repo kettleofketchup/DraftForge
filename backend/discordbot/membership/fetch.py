@@ -12,14 +12,14 @@ from typing import Any
 
 import requests
 
-from discordbot import membership_limits as limits
-from discordbot.member_transport import (
+from discordbot.membership import limits
+from discordbot.membership.schemas import DiscordMemberPayload
+from discordbot.membership.transport import (
     DISCORD_MAX_RETRY_AFTER_S,
     _retry_after_s,
     get_response,
     member_page_params,
 )
-from discordbot.membership_schemas import DiscordMemberPayload
 
 DISCORD_API_BASE_URL = "https://discord.com/api/v10"
 

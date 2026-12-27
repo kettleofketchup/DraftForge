@@ -13,7 +13,7 @@ from pydantic import (
     model_validator,
 )
 
-from discordbot import membership_limits as limits
+from discordbot.membership import limits
 
 Snowflake = Annotated[str, Field(pattern=r"^[0-9]{17,20}$")]
 

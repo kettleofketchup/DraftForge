@@ -5,13 +5,13 @@ from collections.abc import Callable
 from typing import Any, TypeVar
 from uuid import uuid4
 
-from discordbot import membership_limits as limits
-from discordbot import membership_schemas as s
 from discordbot.internal_client.membership_sync import (
     MembershipSyncClient,
     MembershipTransportError,
 )
-from discordbot.membership_worker import process_checks
+from discordbot.membership import limits
+from discordbot.membership import schemas as s
+from discordbot.membership.worker import process_checks
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)

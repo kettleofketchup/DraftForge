@@ -48,7 +48,7 @@ from discordbot.internal_client.signup_actions import (
     signup_modal_submit,
 )
 from discordbot.log_context import discord_log_context
-from discordbot.member_hint import member_hint
+from discordbot.membership.hint import member_hint
 from events.schemas import DotaModalConfig, dota_require_screenshot
 from notifications.interaction import reply_signed_up
 from notifications.signup_replies import refusal_reply, signed_up_reply

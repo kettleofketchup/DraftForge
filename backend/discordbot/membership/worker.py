@@ -8,13 +8,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from threading import Event
 
-from discordbot import membership_limits as limits
-from discordbot import membership_schemas as s
 from discordbot.internal_client.membership_sync import (
     MembershipSyncClient,
     MembershipTransportError,
 )
-from discordbot.membership_fetch import (
+from discordbot.membership import limits
+from discordbot.membership import schemas as s
+from discordbot.membership.fetch import (
     Absent,
     MembershipFetchError,
     Present,

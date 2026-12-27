@@ -175,6 +175,13 @@ DISCORDBOT_PACKAGES = RetiredPaths(
             "discordbot.activity_menu",
             "discordbot.activity_roles",
             "discordbot.activity_targets",
+            "discordbot.membership_feed",
+            "discordbot.membership_fetch",
+            "discordbot.membership_limits",
+            "discordbot.membership_schemas",
+            "discordbot.membership_worker",
+            "discordbot.member_hint",
+            "discordbot.member_transport",
         }
     ),
     homes={
@@ -198,6 +205,13 @@ DISCORDBOT_PACKAGES = RetiredPaths(
         "discordbot.activity_menu": ("discordbot.activity.menu",),
         "discordbot.activity_roles": ("discordbot.activity.roles",),
         "discordbot.activity_targets": ("discordbot.activity.targets",),
+        "discordbot.membership_feed": ("discordbot.membership.feed",),
+        "discordbot.membership_fetch": ("discordbot.membership.fetch",),
+        "discordbot.membership_limits": ("discordbot.membership.limits",),
+        "discordbot.membership_schemas": ("discordbot.membership.schemas",),
+        "discordbot.membership_worker": ("discordbot.membership.worker",),
+        "discordbot.member_hint": ("discordbot.membership.hint",),
+        "discordbot.member_transport": ("discordbot.membership.transport",),
     },
 )
 

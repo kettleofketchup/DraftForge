@@ -13,15 +13,15 @@ from asgiref.sync import sync_to_async
 from django.test import TransactionTestCase, override_settings
 
 from app.models import CustomUser
-from discordbot import membership_limits as limits
-from discordbot import membership_schemas as s
 from discordbot.bot import KettleBot
 from discordbot.internal_client.membership_sync import (
     MembershipSyncClient,
     MembershipTransportError,
 )
-from discordbot.membership_feed import MembershipFeed
-from discordbot.membership_fetch import Absent, AccessProof, MembershipFetchError
+from discordbot.membership import limits
+from discordbot.membership import schemas as s
+from discordbot.membership.feed import MembershipFeed
+from discordbot.membership.fetch import Absent, AccessProof, MembershipFetchError
 from discordbot.tests.test_membership_worker import (
     BOT,
     GUILD,
@@ -71,19 +71,19 @@ class MembershipHintIntegrationTest(TransactionTestCase):
     async def test_hint_absent_applied_with_fresh_proof(self) -> None:
         with (
             patch(
-                "discordbot.membership_worker.verify_guild_access",
+                "discordbot.membership.worker.verify_guild_access",
                 side_effect=lambda *a, **kw: AccessProof(BOT, GUILD, datetime.now(UTC)),
             ),
-            patch("discordbot.membership_worker.fetch_member", return_value=Absent()),
+            patch("discordbot.membership.worker.fetch_member", return_value=Absent()),
         ):
             self.assertFalse(await self.apply_hint())
 
     async def test_hint_absent_without_proof_not_applied(self) -> None:
         with (
             patch(
-                "discordbot.membership_worker.verify_guild_access", return_value=None
+                "discordbot.membership.worker.verify_guild_access", return_value=None
             ),
-            patch("discordbot.membership_worker.fetch_member", return_value=Absent()),
+            patch("discordbot.membership.worker.fetch_member", return_value=Absent()),
         ):
             self.assertTrue(await self.apply_hint())
 
@@ -171,7 +171,7 @@ class MembershipFeedTest(IsolatedAsyncioTestCase):
         self.assertTrue(self.feed.queue.empty())
 
     async def test_queue_overflow_drops_and_logs(self) -> None:
-        with patch("discordbot.membership_feed.log") as log:
+        with patch("discordbot.membership.feed.log") as log:
             self.feed.on_member_join(
                 SimpleNamespace(guild=self.guild, id=int(USER), bot=False)
             )
@@ -237,7 +237,7 @@ class MembershipFeedTest(IsolatedAsyncioTestCase):
             SimpleNamespace(guild=self.guild, id=int(USER), bot=False)
         )
         with patch(
-            "discordbot.membership_feed.asyncio.sleep", new_callable=AsyncMock
+            "discordbot.membership.feed.asyncio.sleep", new_callable=AsyncMock
         ) as sleep:
             await self.feed.drain_once()
         self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2])
@@ -265,10 +265,10 @@ class MembershipFeedTest(IsolatedAsyncioTestCase):
         )
         with (
             patch(
-                "discordbot.membership_worker.verify_guild_access",
+                "discordbot.membership.worker.verify_guild_access",
                 side_effect=lambda *a, **kw: (order.append("proof") or proof),
             ),
-            patch("discordbot.membership_worker.fetch_member", return_value=Absent()),
+            patch("discordbot.membership.worker.fetch_member", return_value=Absent()),
         ):
             await self.feed.drain_once()
         self.assertEqual(order, ["claim", "proof"])
@@ -282,10 +282,10 @@ class MembershipFeedTest(IsolatedAsyncioTestCase):
         self.feed.on_member_ban(self.guild, SimpleNamespace(id=int(USER), bot=False))
         with (
             patch(
-                "discordbot.membership_worker.verify_guild_access",
+                "discordbot.membership.worker.verify_guild_access",
                 side_effect=MembershipFetchError("missing_access"),
             ),
-            patch("discordbot.membership_worker.fetch_member") as fetch,
+            patch("discordbot.membership.worker.fetch_member") as fetch,
         ):
             await self.feed.drain_once()
         fetch.assert_not_called()
@@ -319,7 +319,7 @@ class MembershipFeedTest(IsolatedAsyncioTestCase):
             s.AcceptedResponse(accepted=True),
         ]
         with patch(
-            "discordbot.membership_feed.asyncio.sleep", new_callable=AsyncMock
+            "discordbot.membership.feed.asyncio.sleep", new_callable=AsyncMock
         ) as sleep:
             await self.feed.heartbeat_once()
         self.assertEqual(self.feed.sources[GUILD].epoch, epoch)
@@ -339,7 +339,7 @@ class MembershipFeedTest(IsolatedAsyncioTestCase):
             self.feed.connected = False
 
         with patch(
-            "discordbot.membership_feed.asyncio.sleep",
+            "discordbot.membership.feed.asyncio.sleep",
             side_effect=disconnect_during_backoff,
         ):
             await self.feed.heartbeat_once()
@@ -356,12 +356,12 @@ class MembershipFeedTest(IsolatedAsyncioTestCase):
         self.feed.on_member_ban(self.guild, SimpleNamespace(id=int(USER), bot=False))
         with (
             patch(
-                "discordbot.membership_worker.verify_guild_access",
+                "discordbot.membership.worker.verify_guild_access",
                 side_effect=lambda *a, **kw: AccessProof(BOT, GUILD, datetime.now(UTC)),
             ),
-            patch("discordbot.membership_worker.fetch_member", return_value=Absent()),
+            patch("discordbot.membership.worker.fetch_member", return_value=Absent()),
             patch(
-                "discordbot.membership_feed.asyncio.sleep", new_callable=AsyncMock
+                "discordbot.membership.feed.asyncio.sleep", new_callable=AsyncMock
             ) as sleep,
         ):
             await self.feed.drain_once()
@@ -373,7 +373,7 @@ class MembershipFeedTest(IsolatedAsyncioTestCase):
             [
                 sys.executable,
                 "-c",
-                "import sys; import discordbot.membership_feed, discordbot.membership_worker; from django.apps import apps; assert not apps.ready; assert not any(n in ('app.models', 'org.models', 'user.models', 'discordbot.models', 'events.models') for n in sys.modules)",
+                "import sys; import discordbot.membership.feed, discordbot.membership.worker; from django.apps import apps; assert not apps.ready; assert not any(n in ('app.models', 'org.models', 'user.models', 'discordbot.models', 'events.models') for n in sys.modules)",
             ],
             cwd=Path(__file__).resolve().parents[2],
             env={**os.environ},
