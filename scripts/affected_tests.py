@@ -53,6 +53,15 @@ FRONTEND_FULL = (
     ),
 )
 FRONTEND_SOURCE = re.compile(r"^frontend/(app|tests/unit)/.+\.(ts|tsx|js|jsx)$")
+FRONTEND_CSS = re.compile(r"^frontend/app/.+\.css$")
+FRONTEND_COMPONENT = re.compile(r"^frontend/app/.+\.tsx?$")
+# These read the app through the file system, which `vitest related` cannot see.
+THEME_SOURCE_SCANS = (
+    "tests/unit/theme-contract.test.ts",
+    "tests/unit/theme-contrast.test.ts",
+    "tests/unit/theme-css.test.ts",
+)
+THEME_TESTS = (*THEME_SOURCE_SCANS, "tests/unit/theme-parity.test.ts")
 
 
 @dataclass
@@ -239,11 +248,20 @@ def plan_vitest(changed: list[str], root: Path, reasons: list[str]) -> list[str]
     if full:
         reasons.append(f"vitest: full suite, config changed ({', '.join(full)})")
         return ALL
-    return sorted(
+    selected = {
         f[len(FRONTEND) + 1 :]
         for f in changed
         if FRONTEND_SOURCE.match(f) and (root / f).is_file()
-    )
+    }
+    theme: set[str] = set()
+    if any(FRONTEND_CSS.match(f) for f in changed):
+        theme.update(THEME_TESTS)
+    if any(FRONTEND_COMPONENT.match(f) for f in changed):
+        theme.update(THEME_SOURCE_SCANS)
+    theme = {t for t in theme if (root / FRONTEND / t).is_file()}
+    if theme - selected:
+        reasons.append("vitest: theme tests, app styles or components changed")
+    return sorted(selected | theme)
 
 
 def plan(changed: list[str], root: Path = ROOT) -> Plan:

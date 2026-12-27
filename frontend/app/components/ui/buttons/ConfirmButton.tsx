@@ -68,7 +68,7 @@ const ConfirmButton = React.forwardRef<HTMLButtonElement, ConfirmButtonProps>(
       default: depth ? brandButtonVariants.success : brandGradient,
       destructive: depth
         ? brandButtonVariants.destructive
-        : 'bg-destructive text-white hover:bg-destructive/90',
+        : 'bg-destructive-fill text-fill-foreground hover:bg-destructive-fill/90',
       warning: depth
         ? brandButtonVariants.warning
         : 'bg-warning text-warning-foreground hover:bg-warning/90',

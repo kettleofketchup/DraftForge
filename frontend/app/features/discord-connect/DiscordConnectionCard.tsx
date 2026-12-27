@@ -118,7 +118,7 @@ export function DiscordConnectionCard({
       data-testid="org-discord-connection"
     >
       <div className="flex items-center gap-2 font-medium">
-        <DiscordIcon className="h-5 w-5 text-discord" />
+        <DiscordIcon className="h-5 w-5 text-discord-ink" />
         Discord server
       </div>
       <div className="text-sm">{summary}</div>

@@ -8,6 +8,7 @@ import {
   brandLabelOnGradient,
   buttonDisabled,
   buttonLift,
+  darkShadow,
 } from './styles';
 
 export type PrimaryButtonColor = 'green' | 'blue' | 'yellow';
@@ -23,14 +24,13 @@ export interface PrimaryButtonProps extends Omit<
 }
 
 const colorClasses: Record<PrimaryButtonColor, string> = {
-  green: 'bg-success/60 hover:bg-success/80 text-white shadow-success/20',
-  blue: 'bg-accent hover:brightness-110 text-white shadow-accent/30',
-  yellow: 'bg-warning/80 hover:bg-warning/95 text-black shadow-warning/20',
+  green:
+    'bg-success-fill/60 hover:bg-success-fill/80 text-fill-foreground shadow-success/20',
+  blue: 'bg-accent-fill hover:bg-accent-fill-hover hover:[filter:var(--primary-fill-hover-filter)] text-fill-foreground shadow-accent/30',
+  yellow: 'bg-warning/80 hover:bg-warning/95 text-on-bright shadow-warning/20',
 };
 
-// Colored variants use a hard 1px stroke and soft 3px halo for contrast.
-const primaryTextStroke =
-  '[text-shadow:_0_1px_0_rgba(0,0,0,0.85),_0_2px_3px_rgba(0,0,0,0.5)]';
+const primaryTextStroke = '[text-shadow:var(--label-shadow-tint)]';
 
 const brandExtras = `${brandGlowLift} ${brandLabelOnGradient} ${brandGradientDisabled}`;
 
@@ -47,7 +47,7 @@ const PrimaryButton = React.forwardRef<HTMLButtonElement, PrimaryButtonProps>(
         className={cn(
           depth && buttonLift,
           depth && buttonDisabled,
-          !depth && 'shadow-lg shadow-black/30',
+          !depth && darkShadow,
           isBrand
             ? [brandGradient, brandExtras]
             : [colorClasses[color], primaryTextStroke],

@@ -49,7 +49,7 @@ export function TechnologyStack() {
           <motion.div whileHover={{ scale: 1.05 }} key={tech.name}>
             <div
               key={tech.name}
-              className="bg-base-200/50 backdrop-blur border border-primary/10 h-full p-8"
+              className="bg-base-200/50 backdrop-blur border border-primary/10 h-full p-8 rounded-section card-edge"
             >
               <div className="items-center text-center flex flex-col gap-2 p-6">
                 <h4 className={`font-semibold ${tech.colorClass}`}>

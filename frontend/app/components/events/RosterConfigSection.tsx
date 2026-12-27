@@ -195,10 +195,10 @@ export function RosterConfigSection<
 
         {custom && syncNote && (
           <Alert
-            className="border-warning/50"
+            className="border-warning/50 [&>svg]:text-warning"
             data-testid="roster-sync-warning"
           >
-            <AlertTriangle className="h-4 w-4 text-warning" />
+            <AlertTriangle className="h-4 w-4" />
             <AlertDescription>{SYNC_NOTES[syncNote]}</AlertDescription>
           </Alert>
         )}

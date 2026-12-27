@@ -14,7 +14,7 @@ import {
 } from '~/components/ui/select';
 import { cn } from '~/lib/utils';
 
-/** Brand-styled wrapper over shadcn Select — violet/blue gradient on trigger + popover. */
+/** Brand-styled wrapper over shadcn Select — brand surface on trigger + popover. */
 
 export const BrandSelect = Select;
 export {
@@ -44,11 +44,11 @@ export const BrandSelectTrigger = React.forwardRef<
     className={cn(
       'inline-flex w-fit items-center justify-between gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-[box-shadow,background-color,border-color] outline-none',
       'data-[size=default]:h-9 data-[size=sm]:h-8',
-      'bg-gradient-to-r from-selection/20 to-accent/15 inset-ring inset-ring-primary/60',
+      'bg-brand-control inset-ring inset-ring-select-edge',
       'text-foreground',
-      'hover:from-selection/30 hover:to-accent/25 hover:inset-ring-primary/80',
+      'hover:bg-brand-control-hover hover:inset-ring-select-edge-hover',
       'focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-base-200',
-      'data-[state=open]:ring-2 data-[state=open]:ring-primary data-[state=open]:from-selection/35 data-[state=open]:to-accent/35',
+      'data-[state=open]:ring-2 data-[state=open]:ring-select-edge-open data-[state=open]:bg-brand-control-open',
       'data-[placeholder]:text-muted-foreground',
       'disabled:cursor-not-allowed disabled:opacity-50',
       '[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4 [&_svg:not([class*="text-"])]:text-primary',
@@ -80,7 +80,7 @@ export const BrandSelectContent = React.forwardRef<
         // brandBg is background-image only; bg-popover supplies the solid base or page bleeds through.
         'bg-popover',
         brandBg,
-        'text-popover-foreground border border-primary/30 shadow-[0_8px_30px_-8px_var(--glow-violet)]',
+        'text-popover-foreground border border-primary/30 shadow-[0_8px_30px_-8px_var(--glow-primary)]',
         'data-[state=open]:animate-in data-[state=closed]:animate-out',
         'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
         'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
@@ -116,8 +116,8 @@ export const BrandSelectItem = React.forwardRef<
     className={cn(
       'relative flex w-full cursor-pointer items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm text-foreground select-none outline-hidden',
       'focus:outline-none',
-      'focus:bg-gradient-to-r focus:from-selection/30 focus:to-accent/25 focus:text-foreground',
-      'data-[state=checked]:bg-gradient-to-r data-[state=checked]:from-selection/40 data-[state=checked]:to-accent/40 data-[state=checked]:text-white',
+      'focus:bg-brand-control-hover focus:text-foreground',
+      'data-[state=checked]:bg-brand-control-checked data-[state=checked]:text-foreground-strong',
       'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       '[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
       '*:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2',

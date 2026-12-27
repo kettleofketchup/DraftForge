@@ -50,7 +50,7 @@ const SubmitButton = React.forwardRef<HTMLButtonElement, SubmitButtonProps>(
         className={cn(
           depth
             ? brandButtonVariants.success
-            : 'bg-success/80 text-white hover:bg-success/95',
+            : 'bg-success-fill/80 text-fill-foreground hover:bg-success-fill/95',
           className,
         )}
         {...props}

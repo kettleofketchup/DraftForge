@@ -28,7 +28,7 @@ interface MobileActionsDropdownProps {
 const variantStyles = {
   default: 'text-foreground',
   primary: 'text-primary font-medium',
-  destructive: 'text-error font-medium',
+  destructive: 'text-error focus:text-error font-medium',
 } as const;
 
 /**

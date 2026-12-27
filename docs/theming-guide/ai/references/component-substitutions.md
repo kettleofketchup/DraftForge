@@ -8,15 +8,15 @@ Per [`THEMING-GUIDE.md` §"Button Policy"](../../../THEMING-GUIDE.md#button-poli
 
 | Anti-pattern | Replace with | Notes |
 |---|---|---|
-| `<button onClick={...}>...` | `<PrimaryButton onClick={...}>` | Brand violet→blue gradient, flat soft-shadow lift. The headline CTA on a view. |
+| `<button onClick={...}>...` | `<PrimaryButton onClick={...}>` | The theme's brand gradient, flat soft-shadow lift. The headline CTA on a view. |
 | `<button className="bg-primary ...">` | `<PrimaryButton>` | `bg-primary` flat is reserved for non-button contexts. Buttons use the gradient. |
 | `<Button onClick={submit}>Save</Button>` (form submission) | `<SubmitButton loading={isSubmitting}>Save</SubmitButton>` | Wires `type="submit"` + loading spinner. |
 | `<Button>Confirm</Button>` inside a dialog | `<ConfirmButton variant="success">Approve</ConfirmButton>` | Pairs with `variant="destructive"` / `variant="warning"` for the matching dialog tone. |
-| Supporting / contextual action | `<SecondaryButton>` | Violet gradient + ring outline. "Cancel", "Edit Settings", etc. |
-| Cancel / dismiss inside a dialog | `<CancelButton>` or `<SecondaryButton>` | Translucent violet on opaque backgrounds. |
-| Edit affordance | `<EditButton>` / `<EditIconButton>` | Toxic violet→emerald cyberpunk blend per `brandToxic`. |
-| Destructive page-level action | `<DestructiveButton>` | Red, flat. NOT for dialog confirmation — use `<ConfirmButton variant="destructive">` there. |
-| Navigation action (link styled as button) | `<NavButton>` | Sky blue, flat. |
+| Supporting / contextual action | `<SecondaryButton>` | Secondary background + outline. "Cancel", "Edit Settings", etc. |
+| Cancel / dismiss inside a dialog | `<CancelButton>` or `<SecondaryButton>` | Neutral, so it never competes with the action. |
+| Edit affordance | `<EditButton>` / `<EditIconButton>` | The edit background (`brandToxic`). |
+| Destructive page-level action | `<DestructiveButton>` | Error-action background, flat. NOT for dialog confirmation — use `<ConfirmButton variant="destructive">` there. |
+| Navigation action (link styled as button) | `<NavButton>` | Brand gradient, flat. |
 | Icon-only variant of a generic button | The matching `*IconButton` in `buttons/icons/` (e.g. `<EditIconButton>`, `<ViewIconButton>`) | Don't roll a new icon-only button — extend the icons folder. |
 
 ### Structural `<Button>` exceptions (NOT a violation)
@@ -93,8 +93,8 @@ const actions: BrandDropdownAction[] = [
 
 | Anti-pattern | Replace with | Notes |
 |---|---|---|
-| `<DropdownMenu><DropdownMenuTrigger asChild><Button>Admin</Button></DropdownMenuTrigger><DropdownMenuContent>…items…</DropdownMenuContent></DropdownMenu>` hand-built | `<BrandDropdownMenu>` | Ships the brand `bg-base-300` trigger + brand glow content surface + violet-tinted hairline separators between every item. Items keyed off `actions` array. |
-| Edit action rendered as `variant="success"` | `variant="edit"` | The `edit` variant uses the brand-toxic violet→emerald gradient text matching `<EditButton>`; `success` is a flat emerald token used for true confirmation rows. |
+| `<DropdownMenu><DropdownMenuTrigger asChild><Button>Admin</Button></DropdownMenuTrigger><DropdownMenuContent>…items…</DropdownMenuContent></DropdownMenu>` hand-built | `<BrandDropdownMenu>` | Ships the brand trigger + `brandBg` content surface + hairline separators between every item. Items keyed off `actions` array. |
+| Edit action rendered as `variant="success"` | `variant="edit"` | Same color as `success` today, but the name keeps edit rows apart from true confirmation rows. |
 | Destructive action rendered as `variant="primary"` or `variant="default"` | `variant="destructive"` | Maps to `text-error` so the row reads as a danger affordance. |
 | Stacked items without separators | Pass items normally — `<BrandDropdownMenu>` auto-inserts a hairline `<DropdownMenuSeparator>` between every entry | A `gap` between items reads as "no relation"; the hairline reads as "ordered list of options", which is what action menus communicate. |
 | Trigger styled with custom `bg-violet-…` | `variant="primary"` / `"secondary"` / `"admin"` | The component owns the trigger surface; pass `variant` to pick a brand-aligned skin. |
@@ -102,18 +102,18 @@ const actions: BrandDropdownAction[] = [
 Variants on `BrandDropdownAction`:
 
 - `default` → foreground text. Neutral.
-- `primary` → violet text + violet icon. Main CTA inside the menu.
-- `edit` → toxic gradient text (violet→emerald) + emerald icon. Brand edit affordance.
-- `success` → emerald text + emerald icon. Confirm / approve.
-- `destructive` → red text + red icon. Delete / cancel.
+- `primary` → `text-primary` text and icon. Main CTA inside the menu.
+- `edit` → `text-success` text and icon. Edit affordance.
+- `success` → `text-success` text and icon. Confirm / approve.
+- `destructive` → `text-error` text and icon. Delete / cancel.
 
 ## Selects (Dropdowns)
 
 | Anti-pattern | Replace with | Notes |
 |---|---|---|
-| Bare shadcn `<Select>` / `<SelectTrigger>` / `<SelectContent>` / `<SelectItem>` in a user-facing picker (role, draft order, MMR bracket, etc.) | `<BrandSelect>` + `<BrandSelectTrigger>` + `<BrandSelectContent>` + `<BrandSelectItem>` from `~/components/ui/brand-select` | Renders the neon-cyber surface: `bg-base-300` trigger with violet hairline + brand-violet ring on focus/open, popover content with brand glow shadow + violet border, items highlight with the `brandSecondary` gradient on focus and persist `data-[state=checked]`. Default `size="default"` (h-9); pass `size="sm"` (h-8) for tight action columns (e.g. UserStrip actionSlot). |
-| `<SelectTrigger className="bg-white text-black ...">` color overrides | Drop the override — use `<BrandSelectTrigger>` | The brand trigger already maps to the dark `bg-base-300` family. Hand-rolled light triggers fight the theme on hover. |
-| Hand-styled chevron icon inside the trigger | Don't render one — `<BrandSelectTrigger>` injects the `ChevronDownIcon` for you | Same as shadcn `SelectTrigger`, but the brand version themes the chevron color (`text-violet-300`) so it matches the ring. |
+| Bare shadcn `<Select>` / `<SelectTrigger>` / `<SelectContent>` / `<SelectItem>` in a user-facing picker (role, draft order, MMR bracket, etc.) | `<BrandSelect>` + `<BrandSelectTrigger>` + `<BrandSelectContent>` + `<BrandSelectItem>` from `~/components/ui/brand-select` | Renders the brand surface: `bg-brand-control` trigger with a `--select-edge` outline + ring on focus/open, popover content on `brandBg` with the theme's glow, items highlighted on focus and when checked. Default `size="default"` (h-9); pass `size="sm"` (h-8) for tight action columns (e.g. UserStrip actionSlot). |
+| `<SelectTrigger className="bg-white text-black ...">` color overrides | Drop the override — use `<BrandSelectTrigger>` | The brand trigger already reads the control tokens. Hand-rolled light triggers fight the theme on hover. |
+| Hand-styled chevron icon inside the trigger | Don't render one — `<BrandSelectTrigger>` injects the `ChevronDownIcon` for you | Same as shadcn `SelectTrigger`, but the brand version colors the chevron `text-primary`. |
 | Bare shadcn `Select` for non-form widgets that pick a discrete value (per-row order, sort key, etc.) | `<BrandSelect>` | Reserve the bare shadcn primitive for cases that genuinely need neutral styling (e.g. inside dialogs with their own surface treatment that the brand select would clash with — rare). Document the exception inline. |
 
 `SelectValue`, `SelectGroup`, `SelectLabel`, `SelectScrollUpButton`, `SelectScrollDownButton`, and `SelectSeparator` are re-exported from `brand-select.tsx` unchanged — they don't need a brand layer.
@@ -144,5 +144,5 @@ How to write one: the `table` skill (`.claude/skills/table/SKILL.md`). Why: [`TH
 | Anti-pattern | Replace with | Notes |
 |---|---|---|
 | `<span className="text-green-500">WIN</span>` | `<span className="text-success">WIN</span>` | Use the semantic token. |
-| `<span style={{ color: '#ef4444' }}>LOSS</span>` | `<span className="text-error">LOSS</span>` | rose-500 token. |
+| `<span style={{ color: '#ef4444' }}>LOSS</span>` | `<span className="text-error">LOSS</span>` | Use the semantic token. |
 | Custom ranking badge | `<Badge className="bg-warning text-warning-foreground">1st</Badge>` | shadcn `Badge` + status tokens. |

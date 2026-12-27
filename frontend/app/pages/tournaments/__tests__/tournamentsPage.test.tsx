@@ -438,8 +438,7 @@ describe('upcoming states', () => {
     const stub = stubUpcoming({ isError: true, data: undefined });
     renderPage();
     const box = screen.getByTestId('tournaments-error-upcoming');
-    expect(box.classList.contains('from-error/20')).toBe(true);
-    expect(box.classList.contains('to-selection/20')).toBe(true);
+    expect(box.classList.contains('bg-brand-error')).toBe(true);
     expect(box.querySelector('.text-error')).not.toBeNull();
     fireEvent.click(within(box).getByRole('button', { name: /retry/i }));
     expect(stub.refetch).toHaveBeenCalled();

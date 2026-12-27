@@ -16,7 +16,8 @@ Examples:
 - `<DialogContent className="bg-gradient-to-r ...">` — silently strips `bg-background`.
 - `<Dialog>` / `<AlertDialog>` without a Title — fails screen-reader.
 - Hardcoded hex / oklch in `className` (`bg-[#7c3aed]`).
-- Hand-rolled brand gradient (`from-violet-500 to-blue-500`) — must import `brandGradient` or use `<PrimaryButton>`.
+- Hand-rolled gradient, from palette or theme colors (`from-violet-500 to-blue-500`, `from-primary to-accent`) — must use `<PrimaryButton>`, a `bg-brand-*` utility or a `--brand-*-bg` token.
+- Fixed ink (`text-white`, `text-black`) or a surface color used as text (`text-accent`) — see [themes.md](themes.md).
 - New shadcn primitive added outside `frontend/app/components/ui/`.
 - Color-only status indicator (no text content alongside the colored class).
 - Hand-rolled `<AlertDialog>` for a confirm flow (yes/no, positive or negative) outside `components/ui/dialogs/`.
@@ -34,7 +35,8 @@ Examples:
 - Raw `text-green-500` / `text-red-500` for status instead of `text-success` / `text-error`.
 - `space-x-*` / `space-y-*` instead of `flex gap-*`.
 - Template-literal conditional `className` instead of `cn()`.
-- Hand-rolled `shadow-[0_0_...]` instead of `brandGlow` / `shadow-brand-glow`.
+- Hand-rolled `shadow-[0_0_...]` that reads no `--glow-*` token.
+- Literal radius or font family (`rounded-[1.25rem]`) instead of `rounded-card`, `rounded-section`, `font-heading`.
 - New button file added outside the `buttons/` folder convention (root for generic, `icons/` for icon-only, `<domain>/` for domain-specific).
 - `<DestructiveButton>` used inside a dialog (should be `<ConfirmButton variant="destructive">`).
 
@@ -71,7 +73,7 @@ brand: block · frontend/app/features/teams/TeamRoster.tsx:42 — raw <img> for 
   fix: <UserAvatar user={captain} size="md" border="captain" />
 
 brand: warn · frontend/app/features/draft/DraftPanel.tsx:128 — bg-slate-900 on container
-  why: THEMING-GUIDE.md §"Background Scale (Slate)" — surfaces use bg-base-* for semantic elevation
+  why: THEMING-GUIDE.md §"Background Scale" — surfaces use bg-base-* for semantic elevation
   fix: replace bg-slate-900 with bg-base-900
 
 brand: nit · frontend/app/components/MatchHeader.tsx:18 — w-6 h-6 on icon

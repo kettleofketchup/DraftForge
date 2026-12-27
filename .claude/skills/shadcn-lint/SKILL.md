@@ -29,7 +29,10 @@ just frontend::lint-shadcn-prune   # after fixing baselined violations
 | `draftforge/use-user-search` | Hand-rolled name matching: `.toLowerCase()` of a person-name field (`username`, `nickname`, `nick`, `discordNickname`, `discordUsername`, `guildNickname`, `global_name`) or of `DisplayName(…)` fed to `.includes`/`.startsWith`/`.endsWith`/`.indexOf`/`.match`/`.search` or `===`/`!==`, and a case-sensitive `user.username.includes(q)`. Use `filterUsers`, `useFilteredUsers`, `userMatchesQuery` or `findUserByName` (`~/lib/userSearch`). Exact `a.username === b.username` and `localeCompare` sorts are not flagged. |
 | `draftforge/no-raw-color-strings` | Raw palette classes in **any** string, for the ones `no-raw-colors` cannot trace to a `className`: lookup maps (`{ str: 'bg-red-900/40' }`), arrays, function returns, unused constants, `ui/buttons/styles.ts`. The `dedupe-raw-colors` processor drops its report when `no-raw-colors` already reported the same class on the same lines, so each class counts once. Off in tests. |
 | `draftforge/no-button-size-override` | Height, min/max-height, `size-*` or vertical padding on brand buttons or base `Button`, in classes, maps, `cn()` and inline styles. Use the base `size` prop; brand wrappers own `touch`. Native DOM buttons and descendant/pseudo-element sizing are not checked. |
-| `draftforge/no-arbitrary-color-literals` | A colour literal (`#hex`, `rgb()`/`rgba()`, `hsl()`, `oklch()`, ...) inside a Tailwind arbitrary value or property, in any string: `shadow-[inset_0_0_120px_rgba(239,68,68,0.45)]`, `text-[#5865F2]`, a `var(--x, rgba(...))` fallback. Neither palette rule reads arbitrary values. Use `var(--color-<token>)`, or `color-mix(in_oklab,var(--color-<token>)_N%,transparent)` for alpha. Pure black and white (`rgba(0,0,0,a)`, `#fff`) stay allowed for neutral shadows, like `text-white`. Off in tests. |
+| `draftforge/no-arbitrary-color-literals` | A colour literal (`#hex`, `rgb()`/`rgba()`, `hsl()`, `oklch()`, ...) inside a Tailwind arbitrary value or property, in any string: `shadow-[inset_0_0_120px_rgba(239,68,68,0.45)]`, `text-[#5865F2]`, a `var(--x, rgba(...))` fallback. Neither palette rule reads arbitrary values. Use `var(--color-<token>)`, or `color-mix(in_oklab,var(--color-<token>)_N%,transparent)` for alpha. Pure black and white (`rgba(0,0,0,a)`, `#fff`) stay allowed for neutral box shadows. Off in tests. |
+| `draftforge/no-fixed-ink` | White or black text and icons (`text-white`, `fill-black`, also `stroke-`, `caret-`, `decoration-`, `placeholder-`), which suit one theme only. By what is under it: `foreground-strong` (page, card), `fill-foreground` (a `*-fill`), `primary-fill-foreground` (main gradient), `text-on-media` (photo, scrim, domain color), `text-on-bright` (bright data color). Also `[text-shadow:…]` or `text-shadow-[…]` holding any color literal, black and `var()` fallbacks included, and the named `text-shadow-sm` family: use `[text-shadow:var(--label-shadow)]`, `--label-shadow-soft` or `--label-shadow-tint`. Black and white scrims, borders and box shadows are not flagged. Off in tests. |
+| `draftforge/no-inline-theme-gradient` | `from-`, `via-` or `to-` with a theme color (`from-primary/10`, `to-accent`), which a flat theme cannot switch off. Use `bg-brand-*`, or `[background-image:var(--brand-*-bg)]` on a surface. Black, white, transparent, `base-*` and domain colors are not flagged. Off in tests. |
+| `draftforge/no-surface-as-ink` | `text-accent` and `text-secondary` (use `text-accent-ink`, `text-secondary-ink`), and `bg-destructive` above 25% in the same class string as a label color (use `bg-destructive-fill text-fill-foreground`). Off in tests. |
 
 How to render and search for people, and the fix for each person `draftforge/*` error, is in
 the `users` skill's [`references/frontend.md`](../users/references/frontend.md);
@@ -44,8 +47,8 @@ line with a reason: `// eslint-disable-next-line draftforge/use-display-name -- 
 To fix a `no-raw-colors` hit, choose the token by meaning from THEMING-GUIDE.md "Domain
 Colors" (`text-radiant`, `bg-ban-surface/60`, `fill-pos-carry`, `bg-role-admin`, ...) or
 its generic table (`success`, `error`, `base-*`). The rule's "nearest theme tokens" hint
-matches shade only and can name the wrong meaning. A new meaning gets a token in the
-"Domain colors" block of `app/app.css`, not a raw class.
+matches shade only and can name the wrong meaning. A new meaning gets a token in
+`app/styles/domain.css`, not a raw class.
 
 Runtime hook classes that are not Tailwind utilities go in the rule's `allow` list
 (`nodrag`/`nopan` for React Flow, `toaster` for sonner, `spinner` for an inline `<style>`).
@@ -55,6 +58,11 @@ Off: `no-restyle` (className on primitives is the documented brand pattern),
 `no-inline-styles` (the brand guide allows dynamic computed styles),
 `no-arbitrary-values`, `require-static-classes` (fires on `cn("base", cond && "x")`).
 Enabling one is a design decision; regenerate the baseline in the same PR.
+
+Theme rules that need more than one class string are Vitest tests, not lint:
+`frontend/tests/unit/theme-{contract,css,contrast,utilities}.test.ts`. They cover missing tokens,
+colors in CSS, unlayered overrides, the link cue and contrast pairs; see THEMING-GUIDE.md
+"What Must Not Be Hard-Coded".
 
 ## The baseline
 

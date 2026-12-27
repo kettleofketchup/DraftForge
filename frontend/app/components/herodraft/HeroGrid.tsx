@@ -265,7 +265,7 @@ export function HeroGrid({
             data-testid={`herodraft-attr-section-${group.id}`}
           >
             <h3
-              className="text-[10px] font-semibold mb-1 text-white/70"
+              className="text-[10px] font-semibold mb-1 text-foreground-strong/70"
               data-testid={`herodraft-attr-label-${group.id}`}
             >
               {group.label}

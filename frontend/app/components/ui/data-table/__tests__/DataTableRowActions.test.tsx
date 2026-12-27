@@ -157,7 +157,7 @@ describe('DataTableRowActions inline from a breakpoint', () => {
     renderActions(actions(), { inlineFrom: 'md' });
     const drop = screen.getByTestId('drop-1');
     expect(drop).toBeDisabled();
-    expect(drop).toHaveClass('bg-destructive/60');
+    expect(drop).toHaveClass('bg-destructive-fill/60');
     expect(drop.parentElement).toHaveAccessibleDescription('Needs one member');
   });
 

@@ -37,10 +37,10 @@ interface BadgeProps {
 import { getLogger } from '~/lib/logger';
 
 const numberClasses =
-  'absolute -top-1 -left-1 h-4 w-4 rounded-full p-0 border-white border-1 text-white';
+  'absolute -top-1 -left-1 h-4 w-4 rounded-full p-0 border-white border-1 text-on-media';
 
 const compactNumberClasses =
-  'absolute -top-1 -left-1 h-3.5 w-3.5 text-[10px] rounded-full p-0 border-white border-1 text-white flex items-center justify-center';
+  'absolute -top-1 -left-1 h-3.5 w-3.5 text-[10px] rounded-full p-0 border-white border-1 text-on-media flex items-center justify-center';
 
 // hover:brightness-125 sets a filter, which makes the badge the bubble's
 // containing block; Badge's default overflow-hidden would then clip the bubble.
@@ -105,7 +105,7 @@ export const CarryBadge: React.FC<BadgeProps> = memo(
       >
         <Badge
           className={cn(
-            '!bg-pos-carry-surface !text-white hover:brightness-125 transition-colors',
+            '!bg-pos-carry-surface !text-on-media hover:brightness-125 transition-colors',
             rankAnchorClasses,
             forceCompact && '!px-1 !py-0.5',
             isResponsive && '!px-1 !py-0.5 sm:!px-2.5 sm:!py-0.5',
@@ -146,7 +146,7 @@ export const CarryBadge: React.FC<BadgeProps> = memo(
     return (
       <Tooltip>
         <TooltipTrigger asChild>{badgeContent}</TooltipTrigger>
-        <TooltipContent className="bg-pos-carry-surface text-white">
+        <TooltipContent className="bg-pos-carry-surface text-on-media">
           <p className="font-semibold">
             {unranked ? 'Carry' : 'Position 1: Carry'}
           </p>
@@ -183,7 +183,7 @@ export const MidBadge: React.FC<BadgeProps> = memo(
       >
         <Badge
           className={cn(
-            '!bg-pos-mid-surface !text-white hover:brightness-125 transition-colors',
+            '!bg-pos-mid-surface !text-on-media hover:brightness-125 transition-colors',
             rankAnchorClasses,
             forceCompact && '!px-1 !py-0.5',
             isResponsive && '!px-1 !py-0.5 sm:!px-2.5 sm:!py-0.5',
@@ -224,7 +224,7 @@ export const MidBadge: React.FC<BadgeProps> = memo(
     return (
       <Tooltip>
         <TooltipTrigger asChild>{badgeContent}</TooltipTrigger>
-        <TooltipContent className="bg-pos-mid-surface text-white">
+        <TooltipContent className="bg-pos-mid-surface text-on-media">
           <p className="font-semibold">
             {unranked ? 'Mid' : 'Position 2: Mid'}
           </p>
@@ -259,7 +259,7 @@ export const OfflaneBadge: React.FC<BadgeProps> = memo(
       >
         <Badge
           className={cn(
-            '!bg-pos-offlane-surface !text-white hover:brightness-125 transition-colors',
+            '!bg-pos-offlane-surface !text-on-media hover:brightness-125 transition-colors',
             rankAnchorClasses,
             forceCompact && '!px-1 !py-0.5',
             isResponsive && '!px-1 !py-0.5 sm:!px-2.5 sm:!py-0.5',
@@ -300,7 +300,7 @@ export const OfflaneBadge: React.FC<BadgeProps> = memo(
     return (
       <Tooltip>
         <TooltipTrigger asChild>{badgeContent}</TooltipTrigger>
-        <TooltipContent className="bg-pos-offlane-surface text-white">
+        <TooltipContent className="bg-pos-offlane-surface text-on-media">
           <p className="font-semibold">
             {unranked ? 'Offlane' : 'Position 3: Offlane'}
           </p>
@@ -337,7 +337,7 @@ export const SoftSupportBadge: React.FC<BadgeProps> = memo(
       >
         <Badge
           className={cn(
-            '!bg-pos-soft-support-surface !text-white hover:brightness-125 transition-colors',
+            '!bg-pos-soft-support-surface !text-on-media hover:brightness-125 transition-colors',
             rankAnchorClasses,
             forceCompact && '!px-1 !py-0.5',
             isResponsive && '!px-1 !py-0.5 sm:!px-2.5 sm:!py-0.5',
@@ -379,7 +379,7 @@ export const SoftSupportBadge: React.FC<BadgeProps> = memo(
     return (
       <Tooltip>
         <TooltipTrigger asChild>{badgeContent}</TooltipTrigger>
-        <TooltipContent className="bg-pos-soft-support-surface text-white">
+        <TooltipContent className="bg-pos-soft-support-surface text-on-media">
           <p className="font-semibold">
             {unranked ? 'Soft Support' : 'Position 4: Soft Support'}
           </p>
@@ -416,7 +416,7 @@ export const HardSupportBadge: React.FC<BadgeProps> = memo(
       >
         <Badge
           className={cn(
-            '!bg-pos-hard-support-surface !text-white hover:brightness-125 transition-colors',
+            '!bg-pos-hard-support-surface !text-on-media hover:brightness-125 transition-colors',
             rankAnchorClasses,
             forceCompact && '!px-1 !py-0.5',
             isResponsive && '!px-1 !py-0.5 sm:!px-2.5 sm:!py-0.5',
@@ -458,7 +458,7 @@ export const HardSupportBadge: React.FC<BadgeProps> = memo(
     return (
       <Tooltip>
         <TooltipTrigger asChild>{badgeContent}</TooltipTrigger>
-        <TooltipContent className="bg-pos-hard-support-surface text-white">
+        <TooltipContent className="bg-pos-hard-support-surface text-on-media">
           <p className="font-semibold">
             {unranked ? 'Hard Support' : 'Position 5: Hard Support'}
           </p>

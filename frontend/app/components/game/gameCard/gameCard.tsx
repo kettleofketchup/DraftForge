@@ -210,7 +210,7 @@ export const GameCard: React.FC<Props> = ({
       whileHover={{ scale: 1.02 }}
     >
       <div
-        className="w-full h-full bg-base-300 shadow-elevated p-8
+        className="w-full h-full bg-base-300 shadow-elevated card-edge rounded-section p-8
             max-w-sm hover:bg-base-200 shadow-hover focus:outline-2
             focus:outline-offset-2 focus:outline-primary
             active:bg-base-200

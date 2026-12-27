@@ -60,7 +60,7 @@ export const HeroDraftPage: React.FC = () => {
         className="min-h-screen bg-background flex items-center justify-center"
         data-testid="herodraft-loading"
       >
-        <div className="text-white text-lg">Loading draft...</div>
+        <div className="text-foreground-strong text-lg">Loading draft...</div>
       </div>
     );
   }

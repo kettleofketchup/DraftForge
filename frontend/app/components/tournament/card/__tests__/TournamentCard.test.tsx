@@ -235,7 +235,7 @@ describe('TournamentCard (staff)', () => {
     } as never);
     renderCard(tournament());
     const edit = screen.getByTestId('tournament-edit-button');
-    expect(edit.className).toContain('from-selection/80');
-    expect(edit.className).not.toContain('to-accent/25');
+    expect(edit.className).toContain('bg-brand-edit');
+    expect(edit.className).not.toContain('bg-brand-secondary');
   });
 });

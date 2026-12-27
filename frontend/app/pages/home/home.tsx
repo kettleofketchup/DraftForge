@@ -102,9 +102,9 @@ export default function HomePage() {
       {/* Hero Section */}
       <section className="relative overflow-hidden py-20 px-4">
         {/* Background Effects */}
-        <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-accent/5" />
-        <div className="absolute top-20 left-10 w-72 h-72 bg-primary/10 rounded-full blur-3xl" />
-        <div className="absolute bottom-20 right-10 w-96 h-96 bg-accent/10 rounded-full blur-3xl" />
+        <div className="absolute inset-0 [background-image:var(--brand-hero-bg)]" />
+        <div className="absolute top-20 left-10 w-72 h-72 bg-(--hero-blob-1) rounded-full blur-3xl" />
+        <div className="absolute bottom-20 right-10 w-96 h-96 bg-(--hero-blob-2) rounded-full blur-3xl" />
 
         <div className="relative max-w-6xl mx-auto text-center">
           <motion.div
@@ -129,9 +129,7 @@ export default function HomePage() {
             transition={{ duration: 0.6, delay: 0.1 }}
             className="text-5xl md:text-7xl font-bold mb-6"
           >
-            <span className="bg-gradient-to-r from-primary via-accent to-primary bg-clip-text text-transparent">
-              DraftForge
-            </span>
+            <span className="brand-title">DraftForge</span>
           </motion.h1>
 
           <motion.p
@@ -424,7 +422,7 @@ export default function HomePage() {
           transition={{ duration: 0.5 }}
           className="max-w-4xl mx-auto"
         >
-          <div className="bg-gradient-to-r from-primary/10 via-accent/5 to-primary/10 border border-primary/20 p-8">
+          <div className="[background-image:var(--brand-cta-bg)] border border-primary/20 p-8 rounded-section card-edge">
             <div className="text-center flex flex-col gap-2 p-6">
               <h2 className="text-3xl font-bold mb-4">
                 Ready to Forge Your Tournament?

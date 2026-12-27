@@ -6,6 +6,7 @@ import {
   brandBg,
   brandButtonVariants,
   brandSecondary,
+  darkShadow,
 } from '~/components/ui/buttons/styles';
 import { cn } from '~/lib/utils';
 
@@ -146,12 +147,7 @@ function AlertDialogCancel({
 }: React.ComponentProps<typeof AlertDialogPrimitive.Cancel>) {
   return (
     <AlertDialogPrimitive.Cancel
-      className={cn(
-        buttonVariants(),
-        brandSecondary,
-        'shadow-lg shadow-black/30',
-        className,
-      )}
+      className={cn(buttonVariants(), brandSecondary, darkShadow, className)}
       {...props}
     />
   );
