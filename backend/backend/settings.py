@@ -191,7 +191,7 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "discordbot.activity_auth.ActivityAuthentication",
         "rest_framework.authentication.SessionAuthentication",
-        "app.auth.InternalServiceAuth",
+        "common.internal_api.auth.InternalServiceAuth",
     ],
     "EXCEPTION_HANDLER": "app.exception_handler.exception_handler",
     "DEFAULT_THROTTLE_RATES": {"discord_permission_refresh": "5/min"},

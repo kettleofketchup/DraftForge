@@ -5,7 +5,7 @@ from typing import Any
 
 from django.db.models import Q, QuerySet
 
-from app.auth import InternalServiceUser
+from common.internal_api.auth import InternalServiceUser
 from discordbot.models import (
     DiscordEvent,
     DiscordEventDM,

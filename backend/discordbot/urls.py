@@ -2,7 +2,6 @@ from django.urls import include, path
 
 from .activity import activity_session
 from .activity_config import activity_config
-from .activity_views import activity_drafts, activity_views
 from .services.channels import get_discord_channels
 from .services.install import (
     check_discord_bot_status,
@@ -18,7 +17,8 @@ from .services.users import (
     refresh_discord_members,
     search_discord_members,
 )
-from .views import discord_interactions
+from .views.activity import activity_drafts, activity_views
+from .views.interactions import discord_interactions
 
 urlpatterns = [
     path("", include("discordbot.server_management.urls_channels")),

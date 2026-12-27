@@ -167,6 +167,18 @@ TOURNAMENT_HTTP_ROUTES: tuple[tuple[str, str, str | None, str], ...] = (
         None,
         "get_match_participants",
     ),
+    (
+        "/api/internal/discord/tournament-log/",
+        "tournament.views.internal",
+        None,
+        "create_tournament_log",
+    ),
+    (
+        "/api/internal/discord/tournament-log/1/",
+        "tournament.views.internal",
+        None,
+        "update_tournament_log",
+    ),
 )
 
 WS_ROUTES: tuple[tuple[str, str, str, str | None], ...] = (

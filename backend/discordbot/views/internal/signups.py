@@ -33,7 +33,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from structlog.contextvars import bind_contextvars
 
-from app.auth import InternalServiceAuth, IsInternalService
+from common.internal_api.auth import InternalServiceAuth, IsInternalService
 from discordbot.bot_handlers import (
     check_site_admin,
     create_legacy_event,

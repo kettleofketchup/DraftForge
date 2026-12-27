@@ -414,7 +414,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
 
     @patch("discordbot.tasks.complete_activity_launch.apply_async")
     def test_signed_http_component_defers_before_network_preparation(self, enqueue):
-        from discordbot.views import handle_message_component
+        from discordbot.views.interactions import handle_message_component
 
         response = handle_message_component(
             {
@@ -435,7 +435,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         self.assertLess(enqueue.call_args.kwargs["expires"], 15 * 60)
 
     def test_generic_channel_launcher_requires_binding(self):
-        from discordbot.views import handle_message_component
+        from discordbot.views.interactions import handle_message_component
 
         payload = {
             "guild_id": "1",
@@ -467,7 +467,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         side_effect=OSError("broker unavailable"),
     )
     def test_signed_http_returns_actionable_error_when_queue_unavailable(self, enqueue):
-        from discordbot.views import handle_message_component
+        from discordbot.views.interactions import handle_message_component
 
         response = handle_message_component(
             {

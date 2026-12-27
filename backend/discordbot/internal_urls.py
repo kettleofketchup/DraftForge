@@ -12,13 +12,13 @@ and live message operations.
 
 from django.urls import URLPattern, URLResolver, include, path
 
-from . import internal_dm_views as _dm_views
-from . import internal_leadership_views as _leadership_views
-from . import internal_live_views as _live_views
-from . import internal_membership_views as _membership_views
-from . import internal_signup_views as _signup_views
-from . import internal_voice_views as _voice_views
 from .activity_launch import activity_launch, activity_notification_invite
+from .views.internal import dm as _dm_views
+from .views.internal import leadership as _leadership_views
+from .views.internal import live as _live_views
+from .views.internal import membership as _membership_views
+from .views.internal import signups as _signup_views
+from .views.internal import voice as _voice_views
 
 urlpatterns: list[URLPattern | URLResolver] = [
     path(

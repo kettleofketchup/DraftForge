@@ -6,8 +6,8 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 
-from app.auth import InternalServiceUser
 from app.models import CustomUser
+from common.internal_api.auth import InternalServiceUser
 from org.models import Organization
 from tests.cache import flush_run_cache
 from tests.populate.utils import ensure_org_user

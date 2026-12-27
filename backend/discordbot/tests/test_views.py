@@ -1,4 +1,4 @@
-"""HTTP-interactions mode handler: discordbot.views.handle_message_component."""
+"""HTTP-interactions mode handler: discordbot.views.interactions.handle_message_component."""
 
 import json
 from typing import Any
@@ -14,7 +14,7 @@ from discordbot.internal_client.leadership_actions import SAVE_FAILED
 from discordbot.models import DiscordDM, DMKind, DMStatus
 from discordbot.schemas import ClickResult
 from discordbot.tasks import complete_review_click
-from discordbot.views import handle_message_component
+from discordbot.views.interactions import handle_message_component
 
 ENQUEUE = "discordbot.tasks.complete_review_click.apply_async"
 

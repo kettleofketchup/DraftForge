@@ -15,7 +15,7 @@ from rest_framework.decorators import (
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.auth import InternalServiceAuth, IsInternalService
+from common.internal_api.auth import InternalServiceAuth, IsInternalService
 from discordbot.delivery_types import valid_discord_id
 from discordbot.schemas import (
     SignupDeliveryBeginReply,

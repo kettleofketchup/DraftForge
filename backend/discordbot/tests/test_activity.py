@@ -1133,7 +1133,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertNotIn("activity", scope)
 
     def test_http_launch_responds_with_type_twelve(self):
-        from discordbot.views import handle_message_component
+        from discordbot.views.interactions import handle_message_component
 
         response = handle_message_component(
             {

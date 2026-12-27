@@ -313,8 +313,8 @@ class LiveEditApiTests(SimpleTestCase):
         self.api = APIClient()
         self.api.credentials(HTTP_X_INTERNAL_TOKEN="test-token")
 
-    @patch("discordbot.internal_live_views.live_messages.claim_live_edit")
-    @patch("discordbot.internal_live_views.live_messages.finish_live_edit")
+    @patch("discordbot.views.internal.live.live_messages.claim_live_edit")
+    @patch("discordbot.views.internal.live.live_messages.finish_live_edit")
     def test_routes_require_internal_auth(
         self, finish: MagicMock, claim: MagicMock
     ) -> None:
@@ -333,8 +333,8 @@ class LiveEditApiTests(SimpleTestCase):
         finish.assert_not_called()
         claim.assert_not_called()
 
-    @patch("discordbot.internal_live_views.live_messages.claim_live_edit")
-    @patch("discordbot.internal_live_views.live_messages.finish_live_edit")
+    @patch("discordbot.views.internal.live.live_messages.claim_live_edit")
+    @patch("discordbot.views.internal.live.live_messages.finish_live_edit")
     def test_queue_client_and_auth_views_agree_on_claim_finish_and_empty(
         self, finish: MagicMock, claim: MagicMock
     ) -> None:
@@ -353,7 +353,7 @@ class LiveEditApiTests(SimpleTestCase):
             self.assertIsNone(claim_edit())
         finish.assert_called_with(1, TOKEN, "edited", error_code=None, retry_after=None)
 
-    @patch("discordbot.internal_live_views.live_messages.expire_live_messages")
+    @patch("discordbot.views.internal.live.live_messages.expire_live_messages")
     def test_expire_route_requires_internal_auth(self, expire: MagicMock) -> None:
         url = reverse("internal_live_edit_expire")
         for token in ("", "wrong"):
@@ -365,7 +365,7 @@ class LiveEditApiTests(SimpleTestCase):
             )
         expire.assert_not_called()
 
-    @patch("discordbot.internal_live_views.live_messages.expire_live_messages")
+    @patch("discordbot.views.internal.live.live_messages.expire_live_messages")
     def test_expire_client_and_view_agree(self, expire: MagicMock) -> None:
         def post(path: str, body: dict) -> requests.Response:
             return self.api.post(f"/api/internal{path}", body, format="json")
@@ -394,7 +394,7 @@ class LiveEditApiTests(SimpleTestCase):
                 with self.assertRaises(InternalAPIUnavailable):
                     expire_edits()
 
-    @patch("discordbot.internal_live_views.live_messages.claim_live_edit")
+    @patch("discordbot.views.internal.live.live_messages.claim_live_edit")
     def test_requested_recipient_is_validated_and_forwarded(
         self, claim: MagicMock
     ) -> None:
@@ -410,7 +410,7 @@ class LiveEditApiTests(SimpleTestCase):
         )
         claim.assert_called_once_with(discord_user_id="1001")
 
-    @patch("discordbot.internal_live_views.live_messages.finish_live_edit")
+    @patch("discordbot.views.internal.live.live_messages.finish_live_edit")
     def test_invalid_finish_rejected_before_service(self, finish: MagicMock) -> None:
         for body in (
             {"outcome": "edited"},
