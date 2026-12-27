@@ -351,7 +351,7 @@ class StaffFriendIdIn(BaseModel):
 # ---------------------------------------------------------------------------
 # Bot-API response schemas — contract of events.discord.handlers.handle_*.
 # Validated client-side in discordbot/internal_client/signup_actions.py and
-# returned by the views in discordbot/internal_signup_views.py.
+# returned by the views in discordbot/views/internal/signups.py.
 # ---------------------------------------------------------------------------
 
 

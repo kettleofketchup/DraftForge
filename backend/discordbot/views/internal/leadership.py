@@ -15,8 +15,8 @@ from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
 from common.internal_api.auth import InternalServiceAuth, IsInternalService
-from discordbot.internal_signup_views import _bind_interaction
 from discordbot.schemas import ReviewClickBody
+from discordbot.views.internal.signups import _bind_interaction
 from org.leadership.review_dm import apply_click
 
 

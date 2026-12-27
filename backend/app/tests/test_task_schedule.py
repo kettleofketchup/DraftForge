@@ -10,7 +10,6 @@ from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from app.models import CustomUser
 from common.internal_api.auth import InternalServiceUser
-from discordbot.internal_message_log_views import sweep_stale_discord_leases
 from discordbot.models import (
     DiscordEvent,
     DiscordEventDM,
@@ -23,6 +22,7 @@ from discordbot.models import (
 )
 from discordbot.signup_delivery import BeginOutcome, begin_signup_attempt
 from discordbot.utils import DISCORD_API_BASE
+from discordbot.views.internal.message_log import sweep_stale_discord_leases
 from draft.models import HeroDraft
 from events.models import Event, EventRepeater
 from events.signup_post_send import SignupRunOutcome, run_signup_post

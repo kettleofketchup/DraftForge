@@ -468,7 +468,7 @@ class SignupCompletionTest(TestCase):
         with (
             self.settings(INTERNAL_SERVICE_TOKEN="synthetic-token"),
             patch(
-                "discordbot.internal_message_log_views.tz.now",
+                "discordbot.views.internal.message_log.tz.now",
                 return_value=now + timedelta(hours=2),
             ),
         ):

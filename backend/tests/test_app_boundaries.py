@@ -134,8 +134,8 @@ INTERNAL_API_SERVER = RetiredPaths(
     ),
     homes={
         "app.views.internal": (
-            "discordbot.internal_event_views",
-            "discordbot.internal_message_log_views",
+            "discordbot.views.internal.events",
+            "discordbot.views.internal.message_log",
             "events.views.internal",
             "tournament.views.internal",
         ),

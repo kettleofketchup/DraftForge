@@ -17,7 +17,6 @@ from rest_framework.response import Response
 
 from common.internal_api.auth import InternalServiceAuth, IsInternalService
 from discordbot import dm_ledger
-from discordbot.internal_signup_views import _bind_interaction
 from discordbot.models import DMKind, DMStatus, DMSubject
 from discordbot.schemas import (
     DMClaimBody,
@@ -25,6 +24,7 @@ from discordbot.schemas import (
     DMFinalizeBody,
     DMSendingBody,
 )
+from discordbot.views.internal.signups import _bind_interaction
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)

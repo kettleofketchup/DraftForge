@@ -306,7 +306,7 @@ class CelerySettingsBootTest(SimpleTestCase):
             " 'events.internal_client',"
             " 'discordbot.internal_client.discord_state',"
             " 'common.internal_api.auth', 'events.views.internal',"
-            " 'discordbot.internal_event_views']\n"
+            " 'discordbot.views.internal.events']\n"
             "print(json.dumps({n: n in sys.modules for n in names}))"
         )
         result = subprocess.run(
@@ -341,7 +341,7 @@ class CelerySettingsBootTest(SimpleTestCase):
                 "discordbot.internal_client.discord_state": True,
                 "common.internal_api.auth": False,
                 "events.views.internal": False,
-                "discordbot.internal_event_views": False,
+                "discordbot.views.internal.events": False,
             },
         )
 

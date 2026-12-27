@@ -37,8 +37,6 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from common.internal_api.auth import InternalServiceUser
 from common.internal_client import transport
-from discordbot import internal_event_views
-from discordbot import internal_signup_delivery_views as delivery_views
 from discordbot.delivery_types import ClaimResult
 from discordbot.internal_client import discord_state
 from discordbot.internal_client.discord_state import (
@@ -58,6 +56,8 @@ from discordbot.models import (
     DiscordMessageLog,
 )
 from discordbot.schemas import DiscordEventStateSchema, MessageLogSchema
+from discordbot.views.internal import events as internal_event_views
+from discordbot.views.internal import signup_delivery as delivery_views
 from events import internal_client as events_internal_client
 from events.models import Event, EventSignup, RepeaterSubscription
 from events.ready_check import (

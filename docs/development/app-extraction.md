@@ -570,8 +570,8 @@ PR 3 moved the server half of the internal API out of `app`, with URL paths, rou
 |---|---|
 | `app/auth.py` | `common/internal_api/auth.py` |
 | `app/internal_validation.py` | `common/internal_api/validation.py` |
-| `app/views/internal.py`: Discord event state, sync state, Discord events and event log, signup message (and clear), announcement, event DMs | `discordbot/internal_event_views.py` |
-| `app/views/internal.py`: `sweep_stale_discord_leases` | `discordbot/internal_message_log_views.py` (next to the claim and finalize endpoints) |
+| `app/views/internal.py`: Discord event state, sync state, Discord events and event log, signup message (and clear), announcement, event DMs | `discordbot/views/internal/events.py` |
+| `app/views/internal.py`: `sweep_stale_discord_leases` | `discordbot/views/internal/message_log.py` (next to the claim and finalize endpoints) |
 | `app/views/internal.py`: repeaters, scheduled events, event state transitions, auto-close, event-for-task | `events/views/internal.py` |
 | `app/views/internal.py`: tournament logs | `tournament/views/internal.py` |
 
@@ -582,7 +582,7 @@ What it settled:
 - **Two guard records.** The auth pieces use `INTERNAL_API_AUTH`, a package-only `MovedSlice` targeting `common`. The views use `INTERNAL_API_SERVER`, a `RetiredPaths` record, because they fan out to three domain apps and a `MovedSlice` has one `new_app`. A domain `new_app` with `back_edge_modules=None` would flag `app`'s existing imports of `discordbot`, `events` or `tournament` as new back edges.
 - **Regrowth.** `INTERNAL_API_AUTH` sets `back_edge_modules={"common.internal_api"}`, and `ALLOWED_BACK_EDGES` has no `"common"` key, so any `app/` production module that imports `InternalServiceAuth`, `IsInternalService` or `validate_required` fails the guard. An internal endpoint cannot be written without that auth, so internal views cannot grow back in `app` unnoticed. `test_internal_api_auth_import_from_app_is_a_back_edge` pins this.
 - **Obsolete back edge.** `ALLOWED_BACK_EDGES["org"]["app/views/internal.py"]` went with the `OrgUser` import in `get_repeater_subscribers`. The `"org"` key stays for the other `app` modules.
-- **Logger names.** Module loggers follow `__name__`, so the structlog `logger` field changed for `internal_auth_rejected` and `internal_auth_failed` (now `common.internal_api.auth`), `events_signup_deleted_message_cleared` and `events_signup_dedup_cleared` (`discordbot.internal_event_views`), `events_repeater_generate_failed` (`events.views.internal`) and `discord_leases_swept` (`discordbot.internal_message_log_views`). Event names, `system` and `subsystem` are unchanged.
+- **Logger names.** Module loggers follow `__name__`, so the structlog `logger` field changed for `internal_auth_rejected` and `internal_auth_failed` (now `common.internal_api.auth`), `events_signup_deleted_message_cleared` and `events_signup_dedup_cleared` (`discordbot.views.internal.events`), `events_repeater_generate_failed` (`events.views.internal`) and `discord_leases_swept` (`discordbot.views.internal.message_log`). Event names, `system` and `subsystem` are unchanged.
 
 Lessons for later slices:
 

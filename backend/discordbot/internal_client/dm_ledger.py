@@ -1,4 +1,4 @@
-"""HTTP clients for the DM ledger endpoints (``discordbot/internal_dm_views.py``).
+"""HTTP clients for the DM ledger endpoints (``discordbot/views/internal/dm.py``).
 
 ``transport`` swallows every ``requests.RequestException`` and returns None, so
 a None response or a 5xx is retried with the same body (same ``claim_token``).
