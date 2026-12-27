@@ -25,7 +25,7 @@ from discordbot.models import (
     DiscordEventMsgSignup,
     DiscordMessageLog,
 )
-from discordbot.signup_delivery import (
+from discordbot.signups.delivery import (
     blocked_signup_event_ids,
     clear_signup_state_for_deleted_message,
 )

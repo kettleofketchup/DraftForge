@@ -16,8 +16,11 @@
   | `discordbot.activity_launch` | `discordbot.activity.launch` |
   | `discordbot.membership_feed` | `discordbot.membership.feed` |
   | `discordbot.membership_worker` | `discordbot.membership.worker` |
+  | `discordbot.reaction_friend_id` | `discordbot.signups.friend_id` |
 
   Update any log query that filters on `logger` with one of the old names; queries on the event
   name, `system` or `subsystem` need no change.
 
   The Celery task name `discordbot.membership_tasks.dispatch_membership_sync` is unchanged.
+
+  `discordbot.signup_responses`, deprecated since #512, was removed.

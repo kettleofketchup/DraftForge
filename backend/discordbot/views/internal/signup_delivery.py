@@ -1,6 +1,6 @@
 """Internal API endpoints fencing signup post delivery attempts.
 
-Thin wrappers around ``discordbot.signup_delivery``: auth, pydantic validation,
+Thin wrappers around ``discordbot.signups.delivery``: auth, pydantic validation,
 delegation. Attempt tokens are never logged.
 """
 
@@ -26,7 +26,7 @@ from discordbot.schemas import (
     SignupDeliverySendingReply,
     SignupDeliverySendingRequest,
 )
-from discordbot.signup_delivery import (
+from discordbot.signups.delivery import (
     BeginDecision,
     CompletionKind,
     CompletionReply,

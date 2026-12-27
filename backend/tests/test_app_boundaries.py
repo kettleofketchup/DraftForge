@@ -182,6 +182,9 @@ DISCORDBOT_PACKAGES = RetiredPaths(
             "discordbot.membership_worker",
             "discordbot.member_hint",
             "discordbot.member_transport",
+            "discordbot.signup_delivery",
+            "discordbot.reaction_friend_id",
+            "discordbot.signup_responses",
         }
     ),
     homes={
@@ -212,6 +215,12 @@ DISCORDBOT_PACKAGES = RetiredPaths(
         "discordbot.membership_worker": ("discordbot.membership.worker",),
         "discordbot.member_hint": ("discordbot.membership.hint",),
         "discordbot.member_transport": ("discordbot.membership.transport",),
+        "discordbot.signup_delivery": ("discordbot.signups.delivery",),
+        "discordbot.reaction_friend_id": ("discordbot.signups.friend_id",),
+        "discordbot.signup_responses": (
+            "notifications.interaction",
+            "notifications.signup_replies",
+        ),
     },
 )
 

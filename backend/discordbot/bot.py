@@ -24,8 +24,8 @@ from discordbot.internal_client.bot_actions import (
 from discordbot.internal_client.membership_sync import MembershipSyncClient
 from discordbot.membership.feed import MembershipFeed
 from discordbot.membership.hint import member_hint
-from discordbot.reaction_friend_id import dm_reaction_friend_id_result
 from discordbot.schemas import ReactionResponse
+from discordbot.signups.friend_id import dm_reaction_friend_id_result
 from discordbot.voice_feed import VoiceFeed
 from notifications.interaction import ReactionRecipient, reply_to_reaction
 from notifications.signup_replies import (

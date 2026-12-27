@@ -310,7 +310,8 @@ Error replies sent before there is a signup result (bad input, backend unreachab
 plain ephemeral messages outside the choke point.
 
 These records feed `undeliverable_members(event_id)`, which #542 turns into operations
-notices. `discordbot/signup_responses.py` re-exports the old names for one release.
+notices. The reply helpers live in `notifications/interaction.py` and
+`notifications/signup_replies.py`.
 
 ### Internal API
 
