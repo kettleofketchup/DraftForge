@@ -5,8 +5,8 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from app.auth import InternalServiceUser
 from app.models import CustomUser
+from common.internal_api.auth import InternalServiceUser
 from events.models import Event
 from events.permissions import has_event_operator_access, has_event_staff_access
 from events.views import _attach_user_can_manage

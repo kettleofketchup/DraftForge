@@ -1,15 +1,6 @@
-"""Internal API endpoints for celery workers and Discord bot.
-
-All endpoints require InternalServiceAuth (X-Internal-Token header).
-All cached model writes use invalidate_after_commit() for safety — this fires
-immediately when called outside a transaction (Django autocommit mode), and
-defers until commit when called inside @transaction.atomic.
-
-Field whitelists on update endpoints prevent unintended field modifications.
-"""
+"""Internal Discord event-state, signup-message, announcement and event-DM endpoints."""
 
 from datetime import timedelta
-from typing import Any
 
 from django.utils import timezone as tz
 from rest_framework import status
@@ -21,9 +12,9 @@ from rest_framework.decorators import (
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.auth import InternalServiceAuth, IsInternalService
 from app.cache_utils import invalidate_after_commit
-from app.internal_validation import validate_required
+from common.internal_api.auth import InternalServiceAuth, IsInternalService
+from common.internal_api.validation import validate_required
 from discordbot.delivery_types import valid_discord_id
 from discordbot.models import (
     ChannelType,
@@ -33,25 +24,15 @@ from discordbot.models import (
     DiscordEventMsgAnnouncement,
     DiscordEventMsgSignup,
     DiscordMessageLog,
-    DiscordTournamentLog,
-    ScheduledEvent,
 )
 from discordbot.signup_delivery import (
     blocked_signup_event_ids,
     clear_signup_state_for_deleted_message,
 )
-from events.completion import close_event
 from events.constants import DISCORD_SYNC_HORIZON, EventState
 from events.discord.state import load_discord_event_state
-from events.models import Event, EventRepeater, RepeaterSubscription
-from events.ready_check import READY_CHECK_HELD_MESSAGE, transition_with_ready_check
-from events.repeater import generate_events_for_repeater
-from events.rosters.read import rosters_prefetch
-from events.serializers import EventSerializer
-from events.signups.capacity import with_signup_counts
+from events.models import Event
 from events.signups.input import clear_signup_dedup_state
-from events.signups.ledger import SignupActor
-from org.models import OrgUser
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -151,93 +132,6 @@ def get_sync_discord_state(request: Request) -> Response:
     )
 
 
-@api_view(["GET"])
-@authentication_classes(_auth)
-@permission_classes(_perm)
-def get_repeater_subscribers(request: Request, repeater_id: int) -> Response:
-    """Get subscribers for a repeater with Discord IDs and org membership."""
-
-    subs = RepeaterSubscription.objects.filter(
-        event_repeater_id=repeater_id
-    ).select_related("user")
-
-    data = []
-    for sub in subs:
-        if not sub.user.discordId:
-            continue
-        org_user = OrgUser.objects.filter(
-            user=sub.user,
-            organization=sub.event_repeater.organization,
-        ).first()
-        data.append(
-            {
-                "user_pk": sub.user.pk,
-                "discord_id": sub.user.discordId,
-                "org_user_pk": org_user.pk if org_user else None,
-            }
-        )
-    return Response(data)
-
-
-@api_view(["GET"])
-@authentication_classes(_auth)
-@permission_classes(_perm)
-def get_due_scheduled_events(request: Request) -> Response:
-    """Get ScheduledEvents that are due for posting."""
-
-    now = tz.now()
-    due = ScheduledEvent.objects.filter(
-        is_active=True,
-        next_post_at__lte=now,
-        discord_message_id__isnull=True,
-    ).select_related("template")
-
-    data = [
-        {
-            "pk": se.pk,
-            "is_recurring": se.is_recurring,
-            "next_post_at": se.next_post_at.isoformat() if se.next_post_at else None,
-            "template": {
-                "name": se.template.name,
-                "template_type": se.template.template_type,
-                "title": se.template.title,
-                "description": se.template.description,
-                "color": se.template.color,
-                "channel_id": se.template.channel_id,
-                "include_rsvp": se.template.include_rsvp,
-            },
-        }
-        for se in due
-    ]
-    return Response(data)
-
-
-@api_view(["GET"])
-@authentication_classes(_auth)
-@permission_classes(_perm)
-def get_event_for_task(request: Request, event_id: int) -> Response:
-    """Get full event data + org Discord config needed by celery tasks."""
-    try:
-        event = (
-            with_signup_counts(
-                Event.objects.select_related("organization", "event_repeater").filter(
-                    pk=event_id
-                )
-            )
-            .prefetch_related(rosters_prefetch())
-            .get()
-        )
-    except Event.DoesNotExist:
-        return Response({"error": "Event not found"}, status=status.HTTP_404_NOT_FOUND)
-
-    data = EventSerializer(event).data
-    data["organization_id"] = event.organization_id
-    data["organization_discord_server_id"] = event.organization.discord_server_id or ""
-    data["organization_logo"] = event.organization.logo or ""
-    data["event_repeater_id"] = event.event_repeater_id
-    return Response(data)
-
-
 # ---------------------------------------------------------------------------
 # DiscordEventLog (CACHED — create-only, ORM writes self-invalidate)
 # ---------------------------------------------------------------------------
@@ -266,52 +160,6 @@ def create_discord_event_log(request: Request) -> Response:
     discord_event = DiscordEvent.objects.get(pk=request.data["discord_event_id"])
     entry = DiscordEventLog.objects.create(discord_event=discord_event, **data)
     return Response({"id": entry.pk}, status=status.HTTP_201_CREATED)
-
-
-# ---------------------------------------------------------------------------
-# DiscordTournamentLog (NOT cached — no invalidation needed)
-# ---------------------------------------------------------------------------
-
-
-@api_view(["POST"])
-@authentication_classes(_auth)
-@permission_classes(_perm)
-def create_tournament_log(request: Request) -> Response:
-    """Create DiscordTournamentLog entry."""
-
-    ALLOWED_FIELDS = {
-        "tournament_id",
-        "category",
-        "notification_type",
-        "message",
-        "recipient_count",
-        "success",
-    }
-    err = validate_required(
-        request.data, ["tournament_id", "notification_type", "message"]
-    )
-    if err:
-        return err
-    data = {k: v for k, v in request.data.items() if k in ALLOWED_FIELDS}
-    entry = DiscordTournamentLog.objects.create(**data)
-    return Response({"id": entry.pk}, status=status.HTTP_201_CREATED)
-
-
-TOURNAMENT_LOG_UPDATE_FIELDS = {"recipient_count", "message", "success"}
-
-
-@api_view(["PATCH"])
-@authentication_classes(_auth)
-@permission_classes(_perm)
-def update_tournament_log(request: Request, pk: int) -> Response:
-    """Update DiscordTournamentLog entry (recipient_count, message, success)."""
-
-    log = DiscordTournamentLog.objects.get(pk=pk)
-    for field in TOURNAMENT_LOG_UPDATE_FIELDS:
-        if field in request.data:
-            setattr(log, field, request.data[field])
-    log.save()
-    return Response({"id": log.pk})
 
 
 # ---------------------------------------------------------------------------
@@ -562,238 +410,3 @@ def update_event_dm(request: Request, pk: int) -> Response:
             setattr(dm, attr, request.data[field])
     dm.save()
     return Response({"id": dm.pk})
-
-
-# ---------------------------------------------------------------------------
-# ScheduledEvent (NOT cached — no invalidation needed)
-# ---------------------------------------------------------------------------
-
-SCHEDULED_EVENT_UPDATE_FIELDS = {"discord_message_id", "next_post_at"}
-
-
-@api_view(["PATCH"])
-@authentication_classes(_auth)
-@permission_classes(_perm)
-def update_scheduled_event(request: Request, pk: int) -> Response:
-    """Update ScheduledEvent fields (whitelisted only)."""
-
-    se = ScheduledEvent.objects.get(pk=pk)
-    for field in SCHEDULED_EVENT_UPDATE_FIELDS:
-        if field in request.data:
-            setattr(se, field, request.data[field])
-    se.save()
-    return Response({"id": se.pk})
-
-
-# ---------------------------------------------------------------------------
-# Event state transition (CACHED — invalidate after writes)
-# ---------------------------------------------------------------------------
-
-
-@api_view(["POST"])
-@authentication_classes(_auth)
-@permission_classes(_perm)
-def transition_event_state(request: Request, pk: int) -> Response:
-    """Transition event to a new state."""
-    event = Event.objects.nocache().get(pk=pk)
-    new_state = request.data.get("state")
-    if not new_state:
-        return Response({"error": "state required"}, status=status.HTTP_400_BAD_REQUEST)
-    try:
-        started = transition_with_ready_check(
-            event, new_state, actor=SignupActor.system()
-        )
-    except ValueError as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-    if not started:
-        return Response(
-            {"code": "ready_check_held", "error": READY_CHECK_HELD_MESSAGE},
-            status=status.HTTP_409_CONFLICT,
-        )
-    return Response({"id": event.pk, "state": event.state})
-
-
-_AUTO_CLOSE_TARGETS: dict[str, EventState] = {
-    EventState.UPCOMING: EventState.CANCELLED,
-    EventState.SIGNUPS_OPEN: EventState.CANCELLED,
-    EventState.ROLL_CALL: EventState.COMPLETED,
-    EventState.IN_PROGRESS: EventState.COMPLETED,
-}
-_AUTO_CLOSE_TERMINAL: frozenset[str] = frozenset(
-    {EventState.COMPLETED, EventState.CANCELLED}
-)
-
-
-@api_view(["POST"])
-@authentication_classes(_auth)
-@permission_classes(_perm)
-def auto_close_event(request: Request, pk: int) -> Response:
-    event = Event.objects.nocache().select_related("organization").filter(pk=pk).first()
-    if event is None:
-        return Response({"error": "Event not found"}, status=status.HTTP_404_NOT_FOUND)
-    if event.state in _AUTO_CLOSE_TERMINAL:
-        return Response({"closed": False, "state": event.state})
-    target = _AUTO_CLOSE_TARGETS.get(event.state)
-    if target is None:
-        return Response(
-            {"error": f"Cannot auto-close an event in state {event.state!r}"},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-    result = close_event(
-        event,
-        new_state=target,
-        source="auto",
-        expected_from=[s for s, t in _AUTO_CLOSE_TARGETS.items() if t == target],
-    )
-    return Response({"closed": result.closed, "state": result.state})
-
-
-# ---------------------------------------------------------------------------
-# EventRepeater (for generate_upcoming_events task)
-# ---------------------------------------------------------------------------
-
-
-@api_view(["GET"])
-@authentication_classes(_auth)
-@permission_classes(_perm)
-def get_active_repeaters(request: Request) -> Response:
-    """List active repeaters for event generation task."""
-
-    repeaters = EventRepeater.objects.filter(is_active=True).select_related(
-        "organization", "tournament_league", "created_by"
-    )
-    data = []
-    for r in repeaters:
-        data.append(
-            {
-                "pk": r.pk,
-                "name": r.name,
-                "organization_id": r.organization_id,
-            }
-        )
-    return Response(data)
-
-
-@api_view(["POST"])
-@authentication_classes(_auth)
-@permission_classes(_perm)
-def generate_repeater_events(request: Request, repeater_id: int) -> Response:
-    """Generate upcoming events for a specific repeater."""
-
-    try:
-        repeater = EventRepeater.objects.select_related(
-            "organization", "tournament_league", "created_by"
-        ).get(pk=repeater_id)
-    except EventRepeater.DoesNotExist:
-        return Response({"error": "Repeater not found"}, status=404)
-
-    try:
-        events = generate_events_for_repeater(repeater)
-        return Response({"created_count": len(events)})
-    except Exception as e:
-        log.exception(
-            "events_repeater_generate_failed",
-            system="events",
-            subsystem="scheduling",
-            repeater_id=repeater_id,
-            error=str(e),
-        )
-        return Response({"error": str(e)}, status=500)
-
-
-# ---------------------------------------------------------------------------
-# Discord lease sweeper
-# ---------------------------------------------------------------------------
-
-
-def _parse_nonneg_int(
-    value: Any, field_name: str, default: int
-) -> tuple[int | None, Response | None]:
-    """Parse a non-negative integer threshold field.
-
-    Returns (parsed, error_response). Refuses negatives explicitly —
-    a negative threshold would push the cutoff into the future and the
-    sweep would match every row in the table.
-    """
-    if value is None:
-        return default, None
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError):
-        return None, Response(
-            {"error": f"{field_name} must be an integer"},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-    if parsed < 0:
-        return None, Response(
-            {"error": f"{field_name} must be >= 0"},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-    return parsed, None
-
-
-@api_view(["POST"])
-@authentication_classes(_auth)
-@permission_classes(_perm)
-def sweep_stale_discord_leases(request: Request) -> Response:
-    """Reap stuck DiscordMessageLog rows.
-
-    Body (all optional, must be non-negative):
-        pending_threshold_minutes: default 5 — NULL-success rows older
-            than this are considered crashed workers, deleted so the
-            next poll can re-claim.
-        failed_threshold_hours: default 1 — success=False rows older
-            than this are considered transiently failed, deleted so the
-            next poll can retry. Admins should investigate via the
-            original log row before it ages out.
-
-    Returns {pending_swept, failed_swept, total}.
-    """
-
-    pending_minutes, err = _parse_nonneg_int(
-        request.data.get("pending_threshold_minutes"),
-        "pending_threshold_minutes",
-        default=5,
-    )
-    if err is not None:
-        return err
-    failed_hours, err = _parse_nonneg_int(
-        request.data.get("failed_threshold_hours"),
-        "failed_threshold_hours",
-        default=1,
-    )
-    if err is not None:
-        return err
-
-    now = tz.now()
-    pending_threshold = now - timedelta(minutes=pending_minutes)
-    failed_threshold = now - timedelta(hours=failed_hours)
-
-    pending_swept, _ = DiscordMessageLog.objects.filter(
-        success__isnull=True,
-        claimed_at__lt=pending_threshold,
-    ).delete()
-    failed_swept, _ = DiscordMessageLog.objects.filter(
-        success=False,
-        claimed_at__lt=failed_threshold,
-    ).delete()
-
-    total = pending_swept + failed_swept
-    if total:
-        log.info(
-            "discord_leases_swept",
-            system="discord",
-            subsystem="lease",
-            pending_swept=pending_swept,
-            failed_swept=failed_swept,
-            total=total,
-            pending_threshold_minutes=pending_minutes,
-            failed_threshold_hours=failed_hours,
-        )
-    return Response(
-        {
-            "pending_swept": pending_swept,
-            "failed_swept": failed_swept,
-            "total": total,
-        }
-    )

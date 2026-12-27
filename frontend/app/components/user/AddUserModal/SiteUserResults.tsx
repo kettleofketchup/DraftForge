@@ -149,7 +149,6 @@ export const SiteUserResults: React.FC<SiteUserResultsProps> = ({
                     <ConfirmButton
                       variant="success"
                       size="sm"
-                      depth={false}
                       onClick={() => handleAdd(result)}
                       loading={addingPk === result.pk}
                       data-testid={`add-user-btn-${result.username}`}

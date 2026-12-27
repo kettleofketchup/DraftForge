@@ -51,16 +51,16 @@ R4_EXEMPT: frozenset[str] = frozenset(
         GATEWAY_DM_MODULE,
         "discordbot/utils.py",
         "discordbot/tasks.py",
-        "discordbot/views.py",
-        "discordbot/activity_views.py",
+        "discordbot/views/interactions.py",
+        "discordbot/views/activity.py",
         "discordbot/admin.py",
         "discordbot/models.py",
         "discordbot/urls.py",
         "discordbot/internal_urls.py",
-        "discordbot/internal_dm_views.py",
-        "discordbot/internal_signup_views.py",
-        "discordbot/internal_voice_views.py",
-        "discordbot/internal_leadership_views.py",
+        "discordbot/views/internal/dm.py",
+        "discordbot/views/internal/signups.py",
+        "discordbot/views/internal/voice.py",
+        "discordbot/views/internal/leadership.py",
     }
 )
 R4_SAFE_RECEIVERS: frozenset[str] = frozenset({"followup", "response"})
@@ -72,13 +72,13 @@ R5_DM_MODULES: frozenset[str] = frozenset(
         DM_MODULE,
         GATEWAY_DM_MODULE,
         "discordbot/admin.py",
-        "discordbot/internal_dm_views.py",
+        "discordbot/views/internal/dm.py",
         "discordbot/schemas.py",
         "discordbot/models.py",
         "org/leadership/review_dm.py",
         "discordbot/internal_client/dm_ledger.py",
         "discordbot/internal_client/leadership_actions.py",
-        "discordbot/internal_leadership_views.py",
+        "discordbot/views/internal/leadership.py",
         "discordbot/leadership_gateway.py",
     }
 )
@@ -86,8 +86,8 @@ R5_DM_MODULES: frozenset[str] = frozenset(
 # entry only for non-DM ids, with the reason; fix every other R5 hit in code.
 R5_NON_DM_FILES: dict[str, str] = {
     "events/tasks/__init__.py": "DiscordMessageLog ids of event announcement posts and scheduled events, not DMs",
-    "discordbot/internal_signup_views.py": "reaction payload ids of guild signup posts, not DMs",
-    "discordbot/internal_message_log_views.py": "DiscordMessageLog listing of channel posts, not DMs",
+    "discordbot/views/internal/signups.py": "reaction payload ids of guild signup posts, not DMs",
+    "discordbot/views/internal/message_log.py": "DiscordMessageLog listing of channel posts, not DMs",
     "scripts/cleanup_discord_spam.py": "DiscordMessageLog channel posts being deleted, not DMs",
     "discordbot/test_utils.py": "DiscordMessageLog channel posts on the test stack, not DMs",
     "scripts/test_forum_thread.py": "DiscordMessageLog forum-thread post, not a DM",

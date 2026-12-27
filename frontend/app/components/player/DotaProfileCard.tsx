@@ -172,7 +172,6 @@ export function DotaProfileCard({
             {isStaff && userPk && (
               <DestructiveButton
                 size="sm"
-                depth={false}
                 {...deleteOpener()}
                 onClick={() => setShowDelete(true)}
               >

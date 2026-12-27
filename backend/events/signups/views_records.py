@@ -24,7 +24,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
-from app.auth import InternalServiceAuth, IsInternalService
+from common.internal_api.auth import InternalServiceAuth, IsInternalService
 from events.models import SignupLedgerEntry
 from events.signups.history import (
     CURSOR_MESSAGE,

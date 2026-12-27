@@ -29,6 +29,7 @@ User:
       - any-glob-to-any-file:
           - frontend/app/components/user/**
           - backend/app/**/auth*
+          - backend/common/internal_api/auth*
           - backend/app/**/social*
           - backend/user/**
 
