@@ -26,7 +26,7 @@ tester.run('no-raw-color-strings', noRawColorStrings as Rule.RuleModule, {
   valid: [
     "const m = { a: 'bg-radiant-surface/60 text-dire' };",
     "const a = ['bg-base-800 text-muted-foreground border-border'];",
-    "const s = 'text-white bg-black/40 ring-white/10';",
+    "const s = 'text-on-media bg-black/40 ring-white/10';",
     "const s = 'red-500 is a shade';",
     "const s = 'bg-red-ish text-green';",
     'const n = 500;',
@@ -103,10 +103,10 @@ tester.run(
         ],
       },
       {
-        code: "const s = 'shadow-[0_8px_30px_-8px_var(--glow-violet,rgba(124,58,237,0.45))]';",
+        code: "const s = 'shadow-[0_8px_30px_-8px_var(--glow-primary,rgba(124,58,237,0.45))]';",
         errors: [
           lit(
-            'shadow-[0_8px_30px_-8px_var(--glow-violet,rgba(124,58,237,0.45))]',
+            'shadow-[0_8px_30px_-8px_var(--glow-primary,rgba(124,58,237,0.45))]',
             'rgba(124,58,237,0.45)',
           ),
         ],

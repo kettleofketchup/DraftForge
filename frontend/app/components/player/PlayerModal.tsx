@@ -277,10 +277,10 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
             <h2 className="text-xl font-semibold">{playerName}</h2>
             <div className="flex gap-2 mt-1">
               {displayPlayer.is_staff && (
-                <Badge className="bg-role-staff text-white">Staff</Badge>
+                <Badge className="bg-role-staff text-on-media">Staff</Badge>
               )}
               {displayPlayer.is_superuser && (
-                <Badge className="bg-role-admin text-white">Admin</Badge>
+                <Badge className="bg-role-admin text-on-media">Admin</Badge>
               )}
             </div>
           </div>

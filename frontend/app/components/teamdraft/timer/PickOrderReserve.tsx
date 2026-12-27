@@ -46,7 +46,7 @@ export function PickOrderReserve({
       className={cn(
         'rounded px-1.5 py-0.5 font-mono text-[10px] md:text-xs tabular-nums',
         draining
-          ? 'bg-error/30 text-error ring-1 ring-error'
+          ? 'bg-error-strong-bg text-error ring-1 ring-error'
           : ms <= 0
             ? 'bg-black/20 text-muted-foreground'
             : 'bg-black/30 text-success',

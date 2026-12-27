@@ -202,7 +202,7 @@ export function TieRollPopup({
       data-winner-id={tie.winner_id}
       role="status"
       aria-live="polite"
-      className="pointer-events-auto fixed inset-x-3 bottom-20 z-[60] animate-in fade-in slide-in-from-right-8 duration-300 rounded-xl border border-white/15 bg-base-950/95 p-4 text-white shadow-2xl backdrop-blur md:inset-x-auto md:bottom-auto md:top-14 md:right-4 md:w-[24rem]"
+      className="pointer-events-auto fixed inset-x-3 bottom-20 z-[60] animate-in fade-in slide-in-from-right-8 duration-300 rounded-xl border border-white/15 bg-base-950/95 p-4 text-foreground-strong shadow-2xl backdrop-blur md:inset-x-auto md:bottom-auto md:top-14 md:right-4 md:w-[24rem]"
     >
       <span className="sr-only">
         Tie{tie.pick_number ? ` for pick ${tie.pick_number}` : ''}:{' '}
@@ -223,7 +223,7 @@ export function TieRollPopup({
           data-testid="tie-roll-close"
           aria-label="Hide dice roll"
           onClick={onDone}
-          className="rounded p-1 text-muted-foreground hover:bg-white/10 hover:text-white"
+          className="rounded p-1 text-muted-foreground hover:bg-white/10 hover:text-foreground-strong"
         >
           <X className="h-4 w-4" />
         </button>
@@ -287,7 +287,7 @@ export function TieRollPopup({
                   className={cn(
                     'h-9 w-9',
                     tumbling && 'animate-spin [animation-duration:400ms]',
-                    isWinner ? 'text-success' : 'text-white',
+                    isWinner ? 'text-success' : 'text-foreground-strong',
                   )}
                 />
               )}

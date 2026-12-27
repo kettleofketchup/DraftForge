@@ -10,7 +10,7 @@ import {
   buttonLift,
 } from './styles';
 
-export type PrimaryButtonColor = 'green' | 'blue' | 'yellow';
+export type PrimaryButtonColor = 'green' | 'blue';
 
 export interface PrimaryButtonProps extends Omit<
   React.ComponentProps<typeof Button>,
@@ -18,36 +18,28 @@ export interface PrimaryButtonProps extends Omit<
 > {
   /** Color theme for the button (omit for brand gradient) */
   color?: PrimaryButtonColor;
-  /** Whether to apply the soft-shadow lift (default: true) */
-  depth?: boolean;
 }
 
 const colorClasses: Record<PrimaryButtonColor, string> = {
-  green: 'bg-success/60 hover:bg-success/80 text-white shadow-success/20',
-  blue: 'bg-accent hover:brightness-110 text-white shadow-accent/30',
-  yellow: 'bg-warning/80 hover:bg-warning/95 text-black shadow-warning/20',
+  green:
+    'bg-success-fill/60 hover:bg-success-fill/80 text-fill-foreground shadow-success/20',
+  blue: 'bg-accent-fill hover:bg-accent-fill-hover hover:[filter:var(--primary-fill-hover-filter)] text-fill-foreground shadow-accent/30',
 };
 
-// Colored variants use a hard 1px stroke and soft 3px halo for contrast.
-const primaryTextStroke =
-  '[text-shadow:_0_1px_0_rgba(0,0,0,0.85),_0_2px_3px_rgba(0,0,0,0.5)]';
+const primaryTextStroke = '[text-shadow:var(--label-shadow-tint)]';
 
 const brandExtras = `${brandGlowLift} ${brandLabelOnGradient} ${brandGradientDisabled}`;
 
 const PrimaryButton = React.forwardRef<HTMLButtonElement, PrimaryButtonProps>(
-  (
-    { color, className, children, depth = true, touch = true, ...props },
-    ref,
-  ) => {
+  ({ color, className, children, touch = true, ...props }, ref) => {
     const isBrand = !color;
     return (
       <Button
         ref={ref}
         touch={touch}
         className={cn(
-          depth && buttonLift,
-          depth && buttonDisabled,
-          !depth && 'shadow-lg shadow-black/30',
+          buttonLift,
+          buttonDisabled,
           isBrand
             ? [brandGradient, brandExtras]
             : [colorClasses[color], primaryTextStroke],

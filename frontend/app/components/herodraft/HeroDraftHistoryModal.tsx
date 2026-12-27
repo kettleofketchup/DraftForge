@@ -86,7 +86,7 @@ export function HeroDraftHistoryModal({
                 <span
                   className={`text-xs px-2 py-0.5 rounded ${
                     round.action_type === 'ban'
-                      ? 'bg-ban/20 text-ban'
+                      ? 'bg-ban/20 text-ban-ink'
                       : 'bg-pick/20 text-pick'
                   }`}
                 >

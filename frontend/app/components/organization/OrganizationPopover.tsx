@@ -79,7 +79,7 @@ export function OrganizationPopover({
 
           <Link
             to={`/organizations/${organization.pk}`}
-            className="flex items-center justify-between text-sm text-primary hover:underline"
+            className="flex items-center justify-between text-sm text-primary [text-decoration-line:var(--link-cue)] hover:underline"
           >
             View Organization
             <ChevronRight className="w-4 h-4" />

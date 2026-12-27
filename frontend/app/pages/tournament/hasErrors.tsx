@@ -199,10 +199,10 @@ export const hasErrors = () => {
               )}
               key={user.pk}
             >
-              <div className="text-white text-center underline underline-offset-2 font-bold mb-2 break-words">
+              <div className="text-foreground-strong text-center underline underline-offset-2 font-bold mb-2 break-words">
                 {DisplayName(user)}
               </div>
-              <div className="flex flex-col gap-1 text-center text-sm text-error-foreground">
+              <div className="flex flex-col gap-1 text-center text-sm text-foreground">
                 {issues.map((issue) => (
                   <span key={issue}>{issue}</span>
                 ))}

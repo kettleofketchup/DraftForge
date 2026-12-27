@@ -66,7 +66,9 @@ export function HeroActionToast({
       <UserAvatar user={captain || undefined} size="sm" className="shrink-0" />
       <span className="font-medium">{captainName}</span>
       <span
-        className={isBan ? 'text-ban font-semibold' : 'text-pick font-semibold'}
+        className={
+          isBan ? 'text-ban-ink font-semibold' : 'text-pick font-semibold'
+        }
       >
         {action}
       </span>

@@ -33,7 +33,7 @@ const BUTTON_STYLE: Record<1 | 2 | 3 | 4 | 5, string> = {
   1: 'bg-discord text-foreground',
   2: 'bg-base-200 text-foreground',
   3: 'bg-success text-success-foreground',
-  4: 'bg-destructive text-foreground',
+  4: 'bg-destructive-fill text-foreground',
   5: 'bg-base-200 text-foreground',
 };
 

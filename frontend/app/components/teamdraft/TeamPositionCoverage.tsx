@@ -474,7 +474,7 @@ const PlayerCard = memo(
           className={cn(
             'text-[9px] font-medium px-1.5 py-0.5 rounded truncate max-w-full text-center',
             isBest
-              ? 'text-white bg-base-50/80'
+              ? 'text-foreground-strong bg-base-50/80'
               : 'text-text-secondary bg-base-100/60',
           )}
         >

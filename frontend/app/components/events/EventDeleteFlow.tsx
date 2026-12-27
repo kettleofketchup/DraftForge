@@ -180,7 +180,6 @@ export function EventDeleteFlow({
     <WarningButton
       type="button"
       size="sm"
-      depth={false}
       onClick={() => void cancelInstead()}
       onKeyDown={keepEnterLocal}
       disabled={busy}

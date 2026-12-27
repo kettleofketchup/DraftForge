@@ -295,7 +295,7 @@ export const UserCard: React.FC<Props> = memo(
           // a deliberate ease, not an instant snap. Replaces the previous
           // motion.div which paid the full Framer animation-pipeline tax
           // for every visible card on every scroll-triggered remount.
-          className="flex flex-col gap-2 bg-base-300 card-3d px-4 py-2 rounded-[1.25rem]
+          className="flex flex-col gap-2 bg-base-300 card-3d px-4 py-2 rounded-card
             w-full min-w-0 overflow-hidden transform-gpu
             transition-transform duration-300 hover:scale-[1.02]
             hover:bg-base-200 focus:outline-2
@@ -313,12 +313,12 @@ export const UserCard: React.FC<Props> = memo(
             {!compact && (user.is_staff || user.is_superuser) && (
               <CardDescription className="flex gap-1">
                 {user.is_staff && (
-                  <Badge className="bg-role-staff text-white text-[10px] px-1.5 py-0">
+                  <Badge className="bg-role-staff text-on-media text-[10px] px-1.5 py-0">
                     Staff
                   </Badge>
                 )}
                 {user.is_superuser && (
-                  <Badge className="bg-role-admin text-white text-[10px] px-1.5 py-0">
+                  <Badge className="bg-role-admin text-on-media text-[10px] px-1.5 py-0">
                     Admin
                   </Badge>
                 )}

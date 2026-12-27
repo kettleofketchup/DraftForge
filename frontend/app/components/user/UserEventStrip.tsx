@@ -141,7 +141,7 @@ export const UserEventStrip = memo(
           <Badge
             key="mmr"
             variant="secondary"
-            className="px-1.5 py-0 text-xs font-mono text-white"
+            className="px-1.5 py-0 text-xs font-mono text-foreground-strong"
           >
             {dotaProfile.mmr.toLocaleString()}
           </Badge>,
@@ -193,7 +193,7 @@ export const UserEventStrip = memo(
         <div className="min-w-0 flex flex-col justify-center">
           <PlayerPopover player={user}>
             <span
-              className="text-sm font-medium cursor-pointer hover:text-primary transition-colors leading-tight"
+              className="text-sm font-medium cursor-pointer hover:text-primary hover:[text-decoration-line:var(--link-cue)] transition-colors leading-tight"
               title={fullName.length > 20 ? fullName : undefined}
             >
               {displayedName}

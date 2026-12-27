@@ -130,7 +130,8 @@ export const RandomizeTeamsModal: React.FC<Props> = ({
               Regenerate Teams
             </SecondaryButton>
           </div>
-          <div className="overflow-y-auto max-h-[70vh] pr-2">
+          {/* The 1px paddings keep the cards' outer ring inside the scroll clip. */}
+          <div className="overflow-y-auto max-h-[calc(70vh+2px)] -my-px -ml-px py-px pl-px pr-2">
             <TeamsView teams={teams} key={`teams-${tournament.pk}`} />
           </div>
         </ScrollArea>

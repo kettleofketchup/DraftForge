@@ -37,10 +37,10 @@ export const BracketEdge = memo(
           ...style,
           strokeWidth: data?.isWinnerPath ? 3 : 2,
           stroke: data?.isWinnerPath
-            ? 'rgb(34 197 94)' // green-500
+            ? 'var(--bracket-edge-win)'
             : data?.isLoserPath
-              ? 'rgb(239 68 68)' // red-500
-              : 'rgb(148 163 184)', // slate-400
+              ? 'var(--bracket-edge-lose)'
+              : 'var(--bracket-edge-idle)',
         }}
       />
     );

@@ -117,6 +117,32 @@ def test_vitest_related_files_and_full_on_config(repo: Path) -> None:
     assert plan(["frontend/vitest.setup.ts"], repo).vitest == ALL
 
 
+THEME_TESTS = ["theme-contract", "theme-contrast", "theme-css", "theme-parity"]
+
+
+def _add_theme_tests(repo: Path, names: list[str]) -> list[str]:
+    paths = [f"tests/unit/{name}.test.ts" for name in names]
+    _write(repo, {f"frontend/{path}": "" for path in paths})
+    return paths
+
+
+def test_theme_css_change_selects_theme_tests(repo: Path) -> None:
+    css = ["frontend/app/styles/themes/neon.css"]
+    assert plan(css, repo).vitest == []
+    paths = _add_theme_tests(repo, THEME_TESTS)
+    assert plan(css, repo).vitest == paths
+    assert plan(["frontend/app/app.css"], repo).vitest == paths
+    assert plan(["frontend/tests/x.css"], repo).vitest == []
+
+
+def test_component_change_selects_theme_source_scans(repo: Path) -> None:
+    scans = _add_theme_tests(repo, THEME_TESTS)[:3]
+    assert plan(["frontend/app/lib/a.ts"], repo).vitest == ["app/lib/a.ts", *scans]
+    # A deleted source can take the last declaration of a custom property with it.
+    assert plan(["frontend/app/gone.tsx"], repo).vitest == scans
+    assert plan(["frontend/tests/unit/other.test.ts"], repo).vitest == []
+
+
 def test_scripts_flag(repo: Path) -> None:
     assert plan(["just/test/mod.just"], repo).scripts
     assert not plan(["frontend/app/lib/a.ts"], repo).scripts

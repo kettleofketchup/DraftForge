@@ -1,5 +1,7 @@
-import { Code2 } from 'lucide-react';
+import { Code2, Palette } from 'lucide-react';
+import { Link } from 'react-router';
 import { Badge } from '~/components/ui/badge';
+import { SecondaryButton } from '~/components/ui/buttons';
 import { getLogger } from '~/lib/logger';
 
 const log = getLogger('AboutHero');
@@ -9,9 +11,9 @@ export function AboutHero() {
   return (
     <section className="relative overflow-hidden py-20 px-4">
       {/* Background Effects - matching home page */}
-      <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-accent/5" />
-      <div className="absolute top-10 left-10 w-72 h-72 bg-primary/10 rounded-full blur-3xl" />
-      <div className="absolute bottom-10 right-10 w-96 h-96 bg-accent/10 rounded-full blur-3xl" />
+      <div className="absolute inset-0 [background-image:var(--brand-hero-bg)]" />
+      <div className="absolute top-10 left-10 w-72 h-72 bg-(--hero-blob-1) rounded-full blur-3xl" />
+      <div className="absolute bottom-10 right-10 w-96 h-96 bg-(--hero-blob-2) rounded-full blur-3xl" />
 
       <div className="relative max-w-4xl mx-auto text-center">
         <Badge className="mb-6 bg-success/10 text-success border-success/20 px-4 py-1">
@@ -19,13 +21,17 @@ export function AboutHero() {
           100% Open Source
         </Badge>
         <h1 className="text-5xl md:text-6xl font-bold mb-6">
-          <span className="bg-gradient-to-r from-primary via-accent to-primary bg-clip-text text-transparent">
-            About DraftForge
-          </span>
+          <span className="brand-title">About DraftForge</span>
         </h1>
         <p className="text-xl text-base-content/70">
           Tournament & Guild Management for Dota 2 Communities
         </p>
+        <SecondaryButton asChild className="mt-6">
+          <Link to="/themes">
+            <Palette />
+            Browse themes
+          </Link>
+        </SecondaryButton>
       </div>
     </section>
   );

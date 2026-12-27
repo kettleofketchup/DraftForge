@@ -22,6 +22,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "events/signups/transfer.py": "A",  # Recipient must be a current member; override never reactivates.
     "league/views_admin_team.py": "G",
     "league/views.py": "H",  # Count belongs to retained LeagueUser memberships.
+    "lobby/services.py": "A",  # Lobby chat admins leave out departed staff, as org.permissions.
     "org/accounts.py": "H",  # Account deletion locks all historical memberships.
     "org/api_connections/identity.py": "H",  # Identity reconciliation must retain checkpoints.
     "org/api_connections/mmr_delivery.py": "A",

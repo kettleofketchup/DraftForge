@@ -47,7 +47,7 @@ function runLabel(run: DraftRun): string {
 }
 
 const selectClass =
-  'h-8 max-w-full rounded-md border border-input bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  'h-8 max-w-full rounded-md border border-field-quiet bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /** Run/checkpoint navigation for the team draft; live socket updates never change its selection. */
 export function DraftHistoryNavigation() {
