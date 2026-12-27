@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import discord
 from django.test import SimpleTestCase
 
-from discordbot import bot as bot_module
+from discordbot.bot import client as bot_module
 from discordbot.components.base import FriendIdReentryButton, FriendIdReentryView
 from discordbot.dm import gateway as gateway_dm
 from discordbot.dm.ledger import ClaimResult

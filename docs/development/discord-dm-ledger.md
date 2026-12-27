@@ -161,7 +161,7 @@ Successful subscriber reminders carrying the `live_v2` marker also register thei
 
 DM button clicks increment `click_count` and set the click timestamps:
 
-- Gateway: `interaction_router.route_component_interaction` records clicks on DMs
+- Gateway: `discordbot.bot.router.route_component_interaction` records clicks on DMs
   (no `guild_id`) in the background, so the ACK is never delayed.
 - HTTP-interactions mode: `discordbot/views.handle_message_component` records them
   directly.

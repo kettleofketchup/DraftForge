@@ -1076,7 +1076,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
     def test_gateway_launch_uses_activity_callback(self):
         import discord
 
-        from discordbot.interaction_router import route_component_interaction
+        from discordbot.bot.router import route_component_interaction
 
         interaction = SimpleNamespace(
             guild=SimpleNamespace(id=1),

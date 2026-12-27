@@ -41,7 +41,7 @@ Every log MUST include `system` and `subsystem` kwargs. These are the primary Gr
 | `celery` | `task` | — | `telemetry/celery.py` | Generic Celery task lifecycle bookends (started/completed/failed) |
 | `events` | `discord` | — | `events/tasks.py` (cron sync, non-interaction tasks like `sync_discord_events`) | Cron-driven event sync to Discord that isn't triggered by an interaction |
 | `events` | `voice_presence` | — | `events/voice_presence.py` | State/snapshot applied, channel missing, heartbeat unavailable, manual set, confirm skipped |
-| `discord` | `voice` | — | `discordbot/voice_feed.py`, `discordbot/bot.py` | Watched refresh, state reports, snapshots posted/skipped, queue full, worker failures |
+| `discord` | `voice` | — | `discordbot/voice_feed.py`, `discordbot/bot/client.py` | Watched refresh, state reports, snapshots posted/skipped, queue full, worker failures |
 | `events` | `scheduling` | — | `events/tasks.py`, `events/management/` | Event generation, signup opening, repeaters |
 | `events` | `eligibility` | — | `events/eligibility/evaluate.py` | `eligibility_evaluated`: reason `codes` and `admissible` for every signup evaluation |
 | `tournament` | `discord` | — | `discordbot/tasks.py` | Tournament DMs, bracket notifications |

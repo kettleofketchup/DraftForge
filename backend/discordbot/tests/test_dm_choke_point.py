@@ -79,7 +79,7 @@ R5_DM_MODULES: frozenset[str] = frozenset(
         "discordbot/internal_client/dm_ledger.py",
         "discordbot/internal_client/leadership_actions.py",
         "discordbot/views/internal/leadership.py",
-        "discordbot/leadership_gateway.py",
+        "discordbot/bot/leadership.py",
     }
 )
 # Files that read DiscordMessageLog / signup-post ids, never DM ids. Add an

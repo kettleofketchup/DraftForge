@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from common.internal_client import transport
-from discordbot.bot import KettleBot
+from discordbot.bot.client import KettleBot
 from discordbot.dm.context import validate_context
 from discordbot.dm.send import DMOutcome
 from discordbot.internal_client.bot_actions import reaction_signup
@@ -358,9 +358,11 @@ class GatewayReactionTests(EventTestCase):
 
     def _react(self, response: ReactionResponse, **sender: Any) -> tuple[Any, Any]:
         with (
-            patch("discordbot.bot.reaction_signup", return_value=response) as call,
             patch(
-                "discordbot.bot.reply_to_reaction",
+                "discordbot.bot.client.reaction_signup", return_value=response
+            ) as call,
+            patch(
+                "discordbot.bot.client.reply_to_reaction",
                 new_callable=AsyncMock,
                 **sender,
             ) as send,

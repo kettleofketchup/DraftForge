@@ -17,6 +17,9 @@
   | `discordbot.membership_feed` | `discordbot.membership.feed` |
   | `discordbot.membership_worker` | `discordbot.membership.worker` |
   | `discordbot.reaction_friend_id` | `discordbot.signups.friend_id` |
+  | `discordbot.bot` | `discordbot.bot.client` |
+  | `discordbot.interaction_router` | `discordbot.bot.router` |
+  | `discordbot.leadership_gateway` | `discordbot.bot.leadership` |
 
   Update any log query that filters on `logger` with one of the old names; queries on the event
   name, `system` or `subsystem` need no change.

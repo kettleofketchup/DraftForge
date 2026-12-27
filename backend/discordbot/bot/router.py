@@ -10,6 +10,7 @@ from django.conf import settings
 
 from discordbot.activity.ids import decode_draft_launch
 from discordbot.activity.launch_gateway import handle_draft_launch
+from discordbot.bot.leadership import handle_review_click
 from discordbot.components import (
     DeclineButton,
     FriendIdReentryButton,
@@ -29,7 +30,6 @@ from discordbot.custom_ids import (
     TentativeId,
 )
 from discordbot.internal_client.dm_ledger import record_dm_click
-from discordbot.leadership_gateway import handle_review_click
 from discordbot.log_context import discord_log_context
 from telemetry.logging import get_logger
 

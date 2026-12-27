@@ -12,7 +12,7 @@ from discord import app_commands
 from discord.ext import tasks
 from django.conf import settings
 
-from discordbot.interaction_router import route_component_interaction
+from discordbot.bot.router import route_component_interaction
 from discordbot.internal_client.bot_actions import (
     check_site_admin,
     create_legacy_event,

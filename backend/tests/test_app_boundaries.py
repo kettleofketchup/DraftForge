@@ -185,6 +185,8 @@ DISCORDBOT_PACKAGES = RetiredPaths(
             "discordbot.signup_delivery",
             "discordbot.reaction_friend_id",
             "discordbot.signup_responses",
+            "discordbot.interaction_router",
+            "discordbot.leadership_gateway",
         }
     ),
     homes={
@@ -221,6 +223,8 @@ DISCORDBOT_PACKAGES = RetiredPaths(
             "notifications.interaction",
             "notifications.signup_replies",
         ),
+        "discordbot.interaction_router": ("discordbot.bot.router",),
+        "discordbot.leadership_gateway": ("discordbot.bot.leadership",),
     },
 )
 
@@ -2587,6 +2591,12 @@ class GuardSelfTests(SimpleTestCase):
             package.mkdir()
             (package / "__init__.py").write_text("")
             self.assertEqual(find_missing_retired_homes((FIXTURE_RETIRED,), base), [])
+
+    def test_discordbot_packages_record_is_complete(self) -> None:
+        self.assertEqual(len(DISCORDBOT_PACKAGES.retired_modules), 32)
+        self.assertEqual(
+            set(DISCORDBOT_PACKAGES.homes), DISCORDBOT_PACKAGES.retired_modules
+        )
 
     def registration(
         self,

@@ -13,7 +13,7 @@ from asgiref.sync import sync_to_async
 from django.test import TransactionTestCase, override_settings
 
 from app.models import CustomUser
-from discordbot.bot import KettleBot
+from discordbot.bot.client import KettleBot
 from discordbot.internal_client.membership_sync import (
     MembershipSyncClient,
     MembershipTransportError,

@@ -358,7 +358,7 @@ class FriendIdReentryView(ui.View):
 class FriendIdReentryButton(ui.Button):
     """Reopens the signup modal with an empty Friend ID field.
 
-    No ``callback``: ``interaction_router`` calls ``press`` from the custom
+    No ``callback``: ``discordbot.bot.router`` calls ``press`` from the custom
     id, so the button keeps working after the view expires or the bot restarts.
     """
 

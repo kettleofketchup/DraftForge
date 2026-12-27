@@ -24,7 +24,8 @@ import discord
 from discord import ui
 from django.conf import settings
 
-from discordbot import components, interaction_router
+from discordbot import components
+from discordbot.bot import router as interaction_router
 from discordbot.custom_ids import (
     DeclineId,
     NotifyId,
