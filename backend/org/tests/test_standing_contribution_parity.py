@@ -107,16 +107,19 @@ STAFF_PUT_OPEN_QUERIES = 32
 # user delete and promotion release.
 # Roster seats add one granted_by SET_NULL to each merge, user delete and promotion
 # release.
-MERGE_DISCORD_QUERIES = 294
-MERGE_CLAIM_QUERIES = 272
-DELETE_API_QUERIES = 162
-DELETE_ADMIN_QUERIES = 222
-DELETE_ADMIN_CONFIRM_QUERIES = 62
+# Seasons user relations (captain, roster, attribution) add 24 queries to
+# the Discord merge, 12 to the claim merge, user deletes and promotion release, 14
+# to admin deletion and two to the admin confirmation.
+MERGE_DISCORD_QUERIES = 318
+MERGE_CLAIM_QUERIES = 284
+DELETE_API_QUERIES = 174
+DELETE_ADMIN_QUERIES = 236
+DELETE_ADMIN_CONFIRM_QUERIES = 64
 # A send to an org member settles pool membership with one OrgUser EXISTS
 # instead of the recent-tournament lookups.
 PROMO_SEND_QUERIES = 29
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 179
+PROMO_RELEASE_QUERIES = 191
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8
