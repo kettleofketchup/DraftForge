@@ -9,6 +9,7 @@ from rest_framework.exceptions import ValidationError
 from app.models import CustomUser
 from league.mmr_sync import league_mmr_seeds
 from league.models import League, LeagueUser
+from league.permissions import can_view_league_members
 from org.mmr import LEAGUE_GAME, org_mmr_map
 from org.models import OrgUser
 from seasons import errors
@@ -20,6 +21,7 @@ from seasons.permissions import (
     AnyUser,
     can_manage,
     can_see_org_members,
+    can_staff,
     is_active_org_member,
     registration_error,
 )
@@ -47,10 +49,6 @@ DECIDABLE_STATUSES: frozenset[str] = frozenset(
 ROSTER_CHANGED = "roster changed"
 TEAM_RENAMED = "team renamed"
 NAME_CONSTRAINT = "seasons_team_active_name_uniq"
-CAP_DETAIL: dict[str, str] = {
-    "team_total": "This change would put the team over the team MMR total cap.",
-    "player_max": "This change would put a member above the maximum player MMR.",
-}
 
 
 def _actor_id(actor: Actor) -> int | None:
@@ -222,6 +220,18 @@ def _violation_details(violations: list[CapViolation]) -> list[dict[str, object]
     ]
 
 
+def _reveal_actual(
+    actor: Actor, league: League, violation: CapViolation, league_member_ids: set[int]
+) -> bool:
+    if actor is None:
+        return False
+    if can_staff(actor, league):
+        return True
+    return can_view_league_members(actor, league) and (
+        violation.input_user_ids <= league_member_ids
+    )
+
+
 def _check_caps(
     team: SeasonTeam,
     actor: Actor,
@@ -233,13 +243,17 @@ def _check_caps(
     if caps.team_total is None and caps.player_max is None:
         return
     entries = _roster_entries(team)
-    mmrs, _ = member_mmrs(team.season.league, {e.user_id for e in entries}, seeded=True)
+    league = team.season.league
+    mmrs, league_member_ids = member_mmrs(
+        league, {e.user_id for e in entries}, seeded=True
+    )
     violations = find_violations(caps, entries, mmrs)
     if not violations:
         return
     if not override:
-        raise errors.season_error(
-            errors.MMR_CAP_EXCEEDED, CAP_DETAIL[violations[0].kind]
+        raise errors.mmr_cap_error(
+            violations[0],
+            reveal=_reveal_actual(actor, league, violations[0], league_member_ids),
         )
     details = _violation_details(violations)
     log_season(

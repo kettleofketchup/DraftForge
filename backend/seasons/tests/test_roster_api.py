@@ -17,7 +17,8 @@ from seasons.models import (
     SeasonTeam,
     SeasonTeamMember,
 )
-from seasons.services.mmr_caps import EffectiveCaps, effective_caps
+from seasons.services.mmr_caps import CapViolation, EffectiveCaps, effective_caps
+from seasons.services.registration import _reveal_actual
 from seasons.tests.fixtures import (
     make_match,
     make_org_league,
@@ -89,7 +90,8 @@ class RosterBase(TestCase):
 
     def assert_code(self, response: Any, status: int, code: str) -> None:
         self.assertEqual(response.status_code, status, response.content)
-        self.assertEqual(set(response.json()), {"detail", "code"})
+        extra = {"mmr_cap"} if code == "mmr_cap_exceeded" else set()
+        self.assertEqual(set(response.json()), {"detail", "code"} | extra)
         self.assertEqual(response.json()["code"], code)
 
     def row(self, team: SeasonTeam, user: CustomUser) -> SeasonTeamMember:
@@ -679,6 +681,88 @@ class RosterApiTest(RosterBase):
         )
         team.refresh_from_db()
         self.assertEqual(team.status, "pending")
+
+
+class MmrCapErrorBodyTest(RosterBase):
+    def violation(self, *users: CustomUser) -> CapViolation:
+        return CapViolation(
+            kind="team_total",
+            limit=6000,
+            actual=6500,
+            member_user_id=None,
+            input_user_ids=frozenset(u.pk for u in users),
+        )
+
+    def test_error_body_ints_survive_exception_handler(self) -> None:
+        team = self.team()
+        Season.objects.filter(pk=self.season.pk).update(player_mmr_cap=6500)
+        star = self.member(mmr=6900)
+        response = client_for(self.admin).post(
+            members_url(team), {"user_id": star.pk}, format="json"
+        )
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        body = response.json()
+        self.assertEqual(
+            body["mmr_cap"],
+            {
+                "cap_kind": "player_max",
+                "limit": 6500,
+                "actual": 6900,
+                "member_user_id": star.pk,
+            },
+        )
+        for key in ("limit", "actual", "member_user_id"):
+            self.assertIs(type(body["mmr_cap"][key]), int)
+        self.assertNotRegex(body["detail"], r"\d")
+
+    def test_team_total_error_body_has_no_member(self) -> None:
+        team = self.team([self.member(mmr=2000)])
+        Season.objects.filter(pk=self.season.pk).update(team_mmr_total_cap=6000)
+        response = client_for(self.admin).post(
+            members_url(team), {"user_id": self.member(mmr=1500).pk}, format="json"
+        )
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        cap = response.json()["mmr_cap"]
+        self.assertEqual(cap["cap_kind"], "team_total")
+        self.assertEqual(cap["limit"], 6000)
+        self.assertEqual(cap["actual"], 6500)
+        self.assertIsNone(cap["member_user_id"])
+        self.assertNotRegex(response.json()["detail"], r"\d")
+
+    def test_reveal_true_for_staff(self) -> None:
+        outsider = self.member(mmr=4000)
+        violation = self.violation(self.captain, outsider)
+        for user in (self.admin, self.staff):
+            with self.subTest(user=user.pk):
+                self.assertTrue(
+                    _reveal_actual(user, self.league, violation, {self.captain.pk})
+                )
+
+    def test_reveal_false_without_league_member_view(self) -> None:
+        stranger = CustomUser.objects.create_user(username="cap_stranger", password="x")
+        violation = self.violation(self.captain)
+        self.assertFalse(
+            _reveal_actual(stranger, self.league, violation, {self.captain.pk})
+        )
+        self.assertFalse(
+            _reveal_actual(None, self.league, violation, {self.captain.pk})
+        )
+
+    def test_reveal_false_when_one_input_not_league_member(self) -> None:
+        outsider = self.member(mmr=4000)
+        violation = self.violation(self.captain, outsider)
+        self.assertFalse(
+            _reveal_actual(self.captain, self.league, violation, {self.captain.pk})
+        )
+
+    def test_reveal_true_when_all_inputs_are_league_members(self) -> None:
+        mate = self.member(mmr=2500, league_member=True)
+        violation = self.violation(self.captain, mate)
+        self.assertTrue(
+            _reveal_actual(
+                self.captain, self.league, violation, {self.captain.pk, mate.pk}
+            )
+        )
 
 
 class PrivateRosterRedactionTest(RosterBase):
