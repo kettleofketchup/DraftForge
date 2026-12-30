@@ -23,6 +23,32 @@ describe('MatchCard', () => {
     expect(screen.queryByTestId('season-match-time-1')).toBeNull();
   });
 
+  it.each([
+    ['scheduled', 'text-info'],
+    ['reported', 'text-warning'],
+    ['completed', 'text-success'],
+    ['forfeit', 'text-error'],
+    ['cancelled', 'text-muted-foreground'],
+  ] as const)(
+    'renders the %s status pill with the brand tone',
+    (status, tone) => {
+      render(<MatchCard match={seasonMatch(7, { status })} timezone={TZ} />);
+      expect(screen.getByTestId('season-match-status-7')).toHaveClass(tone);
+    },
+  );
+
+  it('renders the bye pill muted', () => {
+    render(
+      <MatchCard
+        match={seasonMatch(8, { team_b: null, status: 'completed' })}
+        timezone={TZ}
+      />,
+    );
+    const pill = screen.getByTestId('season-match-status-8');
+    expect(pill).toHaveTextContent('Bye');
+    expect(pill).toHaveClass('text-muted-foreground');
+  });
+
   it('renders a completed score', () => {
     render(
       <MatchCard

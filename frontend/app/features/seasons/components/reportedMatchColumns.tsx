@@ -1,4 +1,3 @@
-import { Badge } from '~/components/ui/badge';
 import {
   DataTableRowActions,
   type AppColumnDef,
@@ -6,7 +5,9 @@ import {
 } from '~/components/ui/data-table';
 import { formatDateTime } from '../format';
 import type { SeasonMatchOut } from '../schemas';
+import { RESPONSE_LABELS, type ResponseState } from '../statusTone';
 import type { StaffAction } from './matchActionRules';
+import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 export type ReportedMatchColumnId =
   | 'match'
@@ -29,15 +30,9 @@ export interface MakeReportedMatchColumnsOptions {
   onAction?: (action: StaffAction, match: SeasonMatchOut) => void;
 }
 
-const RESPONSE_LABELS = {
-  acknowledged: 'Acknowledged',
-  disputed: 'Disputed',
-  none: 'Not answered',
-} as const;
-
 export function responseState(
   match: Pick<SeasonMatchOut, 'report_response'>,
-): keyof typeof RESPONSE_LABELS {
+): ResponseState {
   return match.report_response === 'acknowledged' ||
     match.report_response === 'disputed'
     ? match.report_response
@@ -111,8 +106,8 @@ export function makeReportedMatchColumns({
       cell: ({ row }) =>
         `${wins(row.original, row.original.team_a?.pk)}–${wins(row.original, row.original.team_b?.pk)}`,
       meta: {
-        headClassName: 'hidden w-20 md:table-cell',
-        cellClassName: 'hidden w-20 tabular-nums md:table-cell',
+        headClassName: 'hidden w-20 text-right md:table-cell',
+        cellClassName: 'hidden w-20 text-right tabular-nums md:table-cell',
       },
     },
     reported_by: {
@@ -138,12 +133,11 @@ export function makeReportedMatchColumns({
             className="flex min-w-0 flex-col gap-0.5"
             data-testid={`${testIdPrefix}-response-${m.pk}`}
           >
-            <Badge
-              variant={state === 'disputed' ? 'destructive' : 'secondary'}
+            <SeasonStatusBadge
+              kind="response"
+              status={state}
               className="w-fit"
-            >
-              {RESPONSE_LABELS[state]}
-            </Badge>
+            />
             {state === 'disputed' && m.report_dispute_reason && (
               <span className="text-xs text-muted-foreground wrap-anywhere">
                 {m.report_dispute_reason}

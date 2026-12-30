@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setViewportWidth } from '~/components/ui/data-table/__tests__/viewport';
 import { useUserStore } from '~/store/userStore';
@@ -96,6 +96,36 @@ describe('ReportedQueue', () => {
       'Played',
       'Actions',
     ]);
+  });
+
+  it('renders opponent responses with brand tones', () => {
+    renderWithClient(
+      <ReportedQueue
+        season={staffOnly}
+        matches={[
+          ...matches,
+          reportedMatch(43, { report_response: 'acknowledged' }),
+        ]}
+      />,
+    );
+    const pill = (pk: number, label: string) =>
+      within(screen.getByTestId(`season-reported-response-${pk}`)).getByText(
+        label,
+      );
+    expect(pill(43, 'Acknowledged')).toHaveClass('text-success');
+    expect(pill(41, 'Disputed')).toHaveClass('text-error');
+    expect(pill(40, 'Not answered')).toHaveClass('text-warning');
+  });
+
+  it('right-aligns the reported score column', () => {
+    renderWithClient(<ReportedQueue season={staffOnly} matches={matches} />);
+    expect(screen.getByRole('columnheader', { name: 'Reported' })).toHaveClass(
+      'text-right',
+    );
+    const cell = within(screen.getByTestId('season-reported-row-40')).getByText(
+      '1–1',
+    );
+    expect(cell.closest('td')).toHaveClass('text-right', 'tabular-nums');
   });
 
   it('shows an empty message', () => {
