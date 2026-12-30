@@ -803,6 +803,15 @@ def test_test_populate_all_is_a_fresh_populate(run: Runner) -> None:
             ("test::demo::trim", "--no-auto"),
             ["-m", "scripts.demo", "trim", "--no-auto"],
         ),
+        (("demo::seasons",), ["-m", "scripts.demo", "seasons"]),
+        (
+            ("test::demo::season-captains",),
+            ["-m", "scripts.demo", "season-captains"],
+        ),
+        (
+            ("demo::trim", "--metadata-only"),
+            ["-m", "scripts.demo", "trim", "--metadata-only"],
+        ),
         *[
             (("test::reaper", v), ["-m", "scripts.slot_reaper", "--root", str(ROOT), v])
             for v in ("install", "uninstall", "status", "render")
