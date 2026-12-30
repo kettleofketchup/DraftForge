@@ -68,6 +68,23 @@ describe('RosterList MMR', () => {
     );
   });
 
+  it('keeps each overage badge with the cap it belongs to', () => {
+    renderList(
+      seasonTeam(2, {
+        team_mmr_total_cap: 25000,
+        player_mmr_cap: 6500,
+        total_mmr: 27300,
+        max_member_mmr: 6400,
+      }),
+    );
+    expect(screen.getByTestId('season-roster-mmr-total')).toHaveTextContent(
+      'Team MMR 27300 / 25000Over by 2300',
+    );
+    expect(
+      screen.getByTestId('season-roster-mmr-player'),
+    ).not.toHaveTextContent('Over by');
+  });
+
   it('hides aggregate lines the viewer cannot see but keeps the public caps', () => {
     renderList(
       seasonTeam(2, {
