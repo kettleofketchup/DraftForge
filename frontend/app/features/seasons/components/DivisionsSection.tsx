@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Badge } from '~/components/ui/badge';
 import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
 import { Card } from '~/components/ui/card';
 import { FormDialog } from '~/components/ui/dialogs';
@@ -19,6 +18,7 @@ import {
   useDivisionMutations,
 } from '../mutations';
 import type { DivisionOut, SeasonDetail, SeasonTeamOut } from '../schemas';
+import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 export const DIVISION_NAME_MAX = 64;
 
@@ -115,7 +115,9 @@ export function DivisionsSection({ season, teams }: Props) {
           >
             <span className="flex min-w-0 items-center gap-2">
               <span className="font-medium wrap-anywhere">{d.name}</span>
-              {d.is_default && <Badge variant="outline">Default</Badge>}
+              {d.is_default && (
+                <SeasonStatusBadge kind="role" status="default_division" />
+              )}
             </span>
             <SecondaryButton
               size="sm"

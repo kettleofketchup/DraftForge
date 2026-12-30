@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { USER_SEARCH_DEBOUNCE_MS } from '~/lib/userSearch';
@@ -73,6 +74,9 @@ describe('RegisterTeamDialog', () => {
     const captain = screen.getByTestId('season-register-captain');
     expect(captain).toHaveTextContent('Cap Me');
     expect(captain).toHaveTextContent('Captain');
+    expect(
+      within(captain).getByTestId('roster-status-captain'),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId('season-register-remove-5')).toBeNull();
     expect(
       await screen.findByText('1 of 2-3', { exact: false }),

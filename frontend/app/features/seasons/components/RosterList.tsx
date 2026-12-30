@@ -1,7 +1,8 @@
-import { Badge } from '~/components/ui/badge';
+import { RosterStatusBadge } from '~/components/team/manage/RosterStatusBadge';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import type { MemberOut } from '../schemas';
+import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 interface Props {
   members: MemberOut[] | null;
@@ -50,9 +51,9 @@ export function RosterList({
             <span className="min-w-0 truncate">
               {user ? DisplayName(user) : DELETED_USER}
             </span>
-            {isCaptain && <Badge variant="secondary">Captain</Badge>}
+            {isCaptain && <RosterStatusBadge status="captain" />}
             {member.role === 'substitute' && (
-              <Badge variant="outline">Substitute</Badge>
+              <SeasonStatusBadge kind="role" status="substitute" />
             )}
             {member.league_mmr !== null && (
               <span className="ml-auto text-xs tabular-nums text-muted-foreground">

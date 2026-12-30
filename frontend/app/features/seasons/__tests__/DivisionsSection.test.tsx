@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDivision, updateDivision } from '../api';
@@ -68,6 +69,13 @@ describe('DivisionsSection', () => {
         mmr_cap: null,
       }),
     );
+  });
+
+  it('renders the default division pill in the muted tone', () => {
+    renderSection(seasonDetail({ status: 'draft' }));
+    expect(
+      within(screen.getByTestId('season-division-11')).getByText('Default'),
+    ).toHaveClass('text-muted-foreground');
   });
 
   it('renames a division and refuses an empty name', async () => {
