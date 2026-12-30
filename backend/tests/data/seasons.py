@@ -90,18 +90,35 @@ SEASON_ALL_USERS: Final[list[TestUser]] = [
     user for users in SEASON_USERS.values() for user in users.values()
 ]
 
-DemoScenario = Literal["demo_organizer"]
+DemoScenario = Literal["demo_organizer", "demo_captains"]
 
-DEMO_SCENARIOS: Final[tuple[DemoScenario, ...]] = ("demo_organizer",)
-DEMO_ORG_PKS: Final[dict[str, int]] = {"demo_organizer": 1303}
-DEMO_LEAGUE_PKS: Final[dict[str, tuple[int, int]]] = {"demo_organizer": (1306, 1307)}
-DEMO_USER_PK_BASES: Final[dict[str, int]] = {"demo_organizer": 13150}
-DEMO_STEAM_LEAGUE_IDS: Final[dict[str, tuple[int, int]]] = {
-    "demo_organizer": (18306, 18307)
+DEMO_SCENARIOS: Final[tuple[DemoScenario, ...]] = ("demo_organizer", "demo_captains")
+DEMO_ORG_PKS: Final[dict[str, int]] = {"demo_organizer": 1303, "demo_captains": 1304}
+DEMO_LEAGUE_PKS: Final[dict[str, tuple[int, int]]] = {
+    "demo_organizer": (1306, 1307),
+    "demo_captains": (1308, 1309),
 }
-DEMO_USERNAME_PREFIXES: Final[dict[str, str]] = {"demo_organizer": "demo_org"}
-DEMO_ORG_NAMES: Final[dict[str, str]] = {"demo_organizer": "Demo Gaming League"}
-DEMO_LEAGUE_NAMES: Final[dict[str, str]] = {"demo_organizer": "Demo Weekly League"}
+DEMO_USER_PK_BASES: Final[dict[str, int]] = {
+    "demo_organizer": 13150,
+    "demo_captains": 13200,
+}
+DEMO_USER_PK_LAST: Final[int] = 13249
+DEMO_STEAM_LEAGUE_IDS: Final[dict[str, tuple[int, int]]] = {
+    "demo_organizer": (18306, 18307),
+    "demo_captains": (18308, 18309),
+}
+DEMO_USERNAME_PREFIXES: Final[dict[str, str]] = {
+    "demo_organizer": "demo_org",
+    "demo_captains": "demo_cap",
+}
+DEMO_ORG_NAMES: Final[dict[str, str]] = {
+    "demo_organizer": "Demo Gaming League",
+    "demo_captains": "Demo Captains League",
+}
+DEMO_LEAGUE_NAMES: Final[dict[str, str]] = {
+    "demo_organizer": "Demo Weekly League",
+    "demo_captains": "Demo Captains Cup",
+}
 DEMO_ROLES: Final[dict[str, tuple[tuple[str, str], ...]]] = {
     "demo_organizer": (
         ("admin", "Morgan"),
@@ -114,6 +131,20 @@ DEMO_ROLES: Final[dict[str, tuple[tuple[str, str], ...]]] = {
         ("team3_p2", "Wren"),
         ("team4_captain", "Rook"),
         ("team4_p2", "Brook"),
+    ),
+    "demo_captains": (
+        ("admin", "Harper"),
+        ("staff", "Jules"),
+        ("team1_captain", "Ember"),
+        ("team1_p2", "Ash"),
+        ("team1_p3", "Flint"),
+        ("team2_captain", "Vale"),
+        ("team2_p2", "Sable"),
+        ("team3_captain", "Kite"),
+        ("team3_p2", "Wren"),
+        ("team4_captain", "Rook"),
+        ("team4_p2", "Brook"),
+        ("free_player", "Pike"),
     ),
 }
 DEMO_TEAM_NAMES: Final[tuple[str, ...]] = (

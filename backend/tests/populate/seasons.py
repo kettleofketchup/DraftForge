@@ -2,7 +2,7 @@ from collections.abc import Callable
 from datetime import datetime, time, timedelta
 from typing import Any
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from app.cache_utils import invalidate_obj
@@ -31,6 +31,8 @@ from tests.data.seasons import (
     DEMO_SEASON_LEAGUES,
     DEMO_SEASON_ORGS,
     DEMO_SEASON_USERS,
+    DEMO_TEAM_NAMES,
+    DEMO_USER_PK_LAST,
     SCENARIOS,
     SEASON_DISABLED_LEAGUES,
     SEASON_LEAGUES,
@@ -64,7 +66,10 @@ DEMO_PUBLIC_KEYS: dict[str, tuple[str, ...]] = {
         "team3_captain",
         "team4_captain",
     ),
+    "demo_captains": ("admin", "staff", "captainA", "captainB", "free_player"),
 }
+WINTER_CUP = "Winter Cup"
+SPRING_CUP = "Spring Cup"
 
 
 def _guard(scenario: str) -> None:
@@ -221,9 +226,14 @@ def _team_season(
     scenario: str,
     name: str,
     slot: datetime,
+    *,
+    team_names: list[str] | None = None,
+    extra_members: dict[int, list[str]] | None = None,
     **config: Any,
 ) -> Season:
     admin = users["admin"]
+    extras = extra_members or {}
+    count = len(team_names) if team_names is not None else TEAM_COUNTS[scenario]
     registered_at = slot - timedelta(hours=3)
     season = create_season(
         league,
@@ -234,12 +244,12 @@ def _team_season(
         ),
     )
     season = transition(season, "registration_open", admin, now=registered_at)
-    for n in range(1, TEAM_COUNTS[scenario] + 1):
+    for n in range(1, count + 1):
         team = _register(
             season,
             users[f"team{n}_captain"],
-            f"{name} Team {n}",
-            [users[f"team{n}_p2"]],
+            team_names[n - 1] if team_names is not None else f"{name} Team {n}",
+            [users[f"team{n}_p2"]] + [users[role] for role in extras.get(n, [])],
             registered_at,
         )
         _approve(team, admin, registered_at)
@@ -367,8 +377,82 @@ def _build_demo_organizer(league: League, users: Users, now: datetime) -> None:
     return None
 
 
+def _captains_matches(
+    season: Season, captain: CustomUser
+) -> tuple[SeasonMatch | None, SeasonMatch | None]:
+    team_id = SeasonTeam.objects.get(season=season, captain=captain).pk
+    first = next(
+        (m for m in _round(season, 1) if team_id in (m.team_a_id, m.team_b_id)),
+        None,
+    )
+    if first is None:
+        return None, None
+    pair = {first.team_a_id, first.team_b_id}
+    rematch = (
+        SeasonMatch.objects.filter(season=season, stage="regular", round__gt=1)
+        .filter(team_a_id__in=pair, team_b_id__in=pair)
+        .order_by("round")
+        .first()
+    )
+    return first, rematch
+
+
+def _build_demo_captains(league: League, users: Users, now: datetime) -> Season:
+    admin = users["admin"]
+    slot = now - timedelta(days=2)
+    winter = _team_season(
+        league,
+        users,
+        "demo_captains",
+        WINTER_CUP,
+        slot,
+        team_names=list(DEMO_TEAM_NAMES),
+        extra_members={1: ["team1_p3"]},
+        format="double_round_robin",
+        match_best_of=3,
+    )
+    first, rematch = _captains_matches(winter, users["team1_captain"])
+    if (
+        first is None
+        or rematch is None
+        or first.status != "scheduled"
+        or first.scheduled_at is None
+        or first.scheduled_at > now
+        or rematch.scheduled_at is None
+        or rematch.scheduled_at <= now + timedelta(hours=1)
+    ):
+        raise ValueError("season_demo_match_missing")
+    for match in _round(winter, 1):
+        if match.pk == first.pk or match.team_b_id is None:
+            continue
+        assert match.team_a_id is not None
+        enter_result(
+            match,
+            users["staff"],
+            ResultRequest(games=_games(match.team_a_id, 2)),
+            now=slot + timedelta(hours=3),
+        )
+    spring = create_season(
+        league,
+        admin,
+        SeasonCreate(
+            name=SPRING_CUP,
+            roster_min=2,
+            roster_max=3,
+            registration_opens_at=now - timedelta(days=1),
+            registration_closes_at=now + timedelta(days=14),
+            roster_lock_at=now + timedelta(days=14),
+            season_starts_at=now + timedelta(days=21),
+            timezone="UTC",
+        ),
+    )
+    transition(spring, "registration_open", admin, now=now)
+    return winter
+
+
 DEMO_BUILDERS: dict[str, Callable[[League, Users, datetime], Season | None]] = {
     "demo_organizer": _build_demo_organizer,
+    "demo_captains": _build_demo_captains,
 }
 
 
@@ -432,6 +516,45 @@ def season_scenario_data(scenario: str) -> dict[str, Any]:
     }
 
 
+def _demo_users(scenario: str) -> Users:
+    return {
+        role: CustomUser.objects.get(pk=fixture.pk)
+        for role, fixture in _user_fixtures(scenario).items()
+    }
+
+
+def _public_users(scenario: str, users: Users) -> dict[str, dict[str, Any]]:
+    return {
+        key: {
+            "pk": users[key].pk,
+            "username": users[key].username,
+            "nickname": users[key].nickname,
+        }
+        for key in DEMO_PUBLIC_KEYS[scenario]
+    }
+
+
+def _captains_data(league: League, users: Users) -> dict[str, Any]:
+    winter = Season.objects.get(league=league, name=WINTER_CUP)
+    spring = Season.objects.get(league=league, name=SPRING_CUP)
+    captain_a = users["team1_captain"]
+    first, rematch = _captains_matches(winter, captain_a)
+    if first is None or rematch is None or rematch.default_slot_at is None:
+        raise ValueError("season_demo_match_missing")
+    team_a = SeasonTeam.objects.get(season=winter, captain=captain_a)
+    opponent_id = first.team_b_id if first.team_a_id == team_a.pk else first.team_a_id
+    team_b = SeasonTeam.objects.select_related("captain").get(pk=opponent_id)
+    roles = users | {"captainA": captain_a, "captainB": team_b.captain}
+    return {
+        "season_pk": winter.pk,
+        "registration_season_pk": spring.pk,
+        "match_pks": {"report": first.pk, "reschedule": rematch.pk},
+        "reschedule_default_slot_at": rematch.default_slot_at.isoformat(),
+        "teams": {"captainA": team_a.name, "captainB": team_b.name},
+        "users": _public_users("demo_captains", roles),
+    }
+
+
 def demo_scenario_data(scenario: str) -> dict[str, Any]:
     _guard(scenario)
     if not _is_demo(scenario):
@@ -439,20 +562,17 @@ def demo_scenario_data(scenario: str) -> dict[str, Any]:
     main_fixture, disabled_fixture = _league_fixtures(scenario)
     league = League.objects.get(pk=main_fixture.pk)
     disabled = League.objects.get(pk=disabled_fixture.pk)
-    season = Season.objects.filter(league=league).order_by("-number").first()
-    fixtures = _user_fixtures(scenario)
-    users = {
-        key: CustomUser.objects.get(pk=fixtures[key].pk)
-        for key in DEMO_PUBLIC_KEYS[scenario]
-    }
-    return {
+    users = _demo_users(scenario)
+    base: dict[str, Any] = {
         "league_pk": league.pk,
         "disabled_league_pk": disabled.pk,
+    }
+    if scenario == "demo_captains":
+        return base | _captains_data(league, users)
+    season = Season.objects.filter(league=league).order_by("-number").first()
+    return base | {
         "season_pk": season.pk if season is not None else None,
-        "users": {
-            key: {"pk": user.pk, "username": user.username, "nickname": user.nickname}
-            for key, user in users.items()
-        },
+        "users": _public_users(scenario, users),
     }
 
 
@@ -471,7 +591,18 @@ def reset_season_scenario(scenario: str, *, force: bool = True) -> dict[str, Any
     return demo_scenario_data(scenario) if demo else season_scenario_data(scenario)
 
 
+def _reserve_demo_user_range() -> None:
+    if connection.vendor != "sqlite":
+        return
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE sqlite_sequence SET seq = MAX(seq, %s) WHERE name = %s",
+            [DEMO_USER_PK_LAST, CustomUser._meta.db_table],
+        )
+
+
 def populate_seasons_data(force: bool = False) -> None:
     _guard(SCENARIOS[0])
     for scenario in SCENARIOS + DEMO_SCENARIOS:
         reset_season_scenario(scenario, force=force)
+    _reserve_demo_user_range()
