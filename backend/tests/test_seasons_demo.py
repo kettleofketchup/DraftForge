@@ -11,6 +11,7 @@ from seasons.api_schemas import (
     MemberRefWithRole,
     ReportedGame,
     SeasonCreate,
+    TeamDecision,
     TeamRegistration,
 )
 from seasons.models import (
@@ -21,8 +22,8 @@ from seasons.models import (
     SeasonTeam,
 )
 from seasons.services import reschedule
-from seasons.services.lifecycle import create_season
-from seasons.services.registration import register_team
+from seasons.services.lifecycle import create_season, transition
+from seasons.services.registration import decide, register_team
 from seasons.services.results import report
 from tests.data.seasons import (
     DEMO_LEAGUE_PKS,
@@ -31,8 +32,14 @@ from tests.data.seasons import (
     DEMO_SEASON_LEAGUES,
     DEMO_SEASON_ORGS,
     DEMO_SEASON_USERS,
+    DEMO_TEAM_NAMES,
 )
-from tests.populate.seasons import populate_seasons_data, reset_season_scenario
+from tests.populate.seasons import (
+    _slot_fields,
+    apply_demo_step,
+    populate_seasons_data,
+    reset_season_scenario,
+)
 
 ORGANIZER = "demo_organizer"
 CAPTAINS = "demo_captains"
@@ -330,3 +337,162 @@ class SeasonCaptainsDemoTests(TestCase):
         self.assertEqual(
             names, [f"Season Fixture Regular Team {n}" for n in range(1, 7)]
         )
+
+
+def _winter_season(data: dict[str, Any]) -> Season:
+    league = League.objects.get(pk=data["league_pk"])
+    LeagueSeasonSettings.objects.filter(league=league).update(enabled=True)
+    fields = _slot_fields(
+        timezone.now().replace(second=0, microsecond=0) - timedelta(days=22)
+    )
+    return create_season(
+        league,
+        _user(data, "admin"),
+        SeasonCreate.model_validate(
+            {
+                "name": "Winter Season",
+                "format": "single_round_robin",
+                "match_best_of": 3,
+                "roster_min": 2,
+                "roster_max": 3,
+                "playoff_size": 4,
+                **fields,
+            }
+        ),
+    )
+
+
+@override_settings(TEST=True, DEBUG=True, RELEASE=False, NODE_ENV="test")
+class SeasonDemoStepTests(TestCase):
+    def _post(self, scenario: str, step: str) -> Any:
+        return self.client.post(
+            "/seasons/demo-step/",
+            {"scenario": scenario, "step": step},
+            content_type="application/json",
+        )
+
+    def test_organizer_steps_in_sequence(self) -> None:
+        data = reset_season_scenario(ORGANIZER)
+        admin = _user(data, "admin")
+        season = transition(_winter_season(data), "registration_open", admin)
+        team_pks = apply_demo_step(ORGANIZER, "register_teams")["team_pks"]
+        self.assertEqual(len(team_pks), 4)
+        teams = [SeasonTeam.objects.get(pk=pk) for pk in team_pks]
+        self.assertEqual([t.status for t in teams], ["pending"] * 4)
+        self.assertEqual([t.name for t in teams], list(DEMO_TEAM_NAMES))
+        for team in teams:
+            decide(team, admin, TeamDecision(status="approved"))
+        season = transition(season, "registration_closed", admin)
+        season = transition(season, "regular_season", admin)
+
+        result = apply_demo_step(ORGANIZER, "report_round_one")
+        confirmed = SeasonMatch.objects.get(pk=result["confirm_pk"])
+        self.assertEqual(confirmed.status, "reported")
+        self.assertEqual(confirmed.report_response, "acknowledged")
+        assert confirmed.reported_games is not None
+        self.assertEqual(
+            [g["steam_match_id"] for g in confirmed.reported_games],
+            [7712345678, 7712345679, 7712345680],
+        )
+        disputed = SeasonMatch.objects.get(pk=result["dispute_pk"])
+        self.assertEqual(disputed.status, "reported")
+        self.assertEqual(disputed.report_response, "disputed")
+        self.assertEqual(
+            disputed.report_dispute_reason, "We won game 2 - Steam match 7712345681"
+        )
+        names = {t.pk: t.name for t in teams}
+        for match in (confirmed, disputed):
+            assert match.team_a_id is not None and match.team_b_id is not None
+            self.assertEqual(
+                result["matches"][str(match.pk)],
+                {"team_a": names[match.team_a_id], "team_b": names[match.team_b_id]},
+            )
+        self.assertEqual(
+            set(result["matches"]["%d" % confirmed.pk].values()),
+            {"Radiant Rush", "Dire Wolves"},
+        )
+
+        self.assertEqual(apply_demo_step(ORGANIZER, "finish_regular"), {"ok": True})
+        self.assertFalse(
+            SeasonMatch.objects.filter(
+                season=season, stage="regular", status__in=["scheduled", "reported"]
+            ).exists()
+        )
+        season = transition(season, "playoffs", admin)
+        self.assertEqual(season.status, "playoffs")
+
+    def test_confirm_report_step(self) -> None:
+        data = reset_season_scenario(CAPTAINS)
+        match = SeasonMatch.objects.get(pk=data["match_pks"]["report"])
+        assert match.team_a_id is not None and match.team_b_id is not None
+        captain_a = _user(data, "captainA")
+        winner = _team(data["season_pk"], captain_a).pk
+        loser = match.team_b_id if match.team_a_id == winner else match.team_a_id
+        report(
+            match,
+            captain_a,
+            [
+                ReportedGame(winner_team_id=winner, steam_match_id=7712345690),
+                ReportedGame(winner_team_id=loser, steam_match_id=7712345691),
+                ReportedGame(winner_team_id=winner, steam_match_id=7712345692),
+            ],
+        )
+        self.assertEqual(apply_demo_step(CAPTAINS, "confirm_report"), {"ok": True})
+        match.refresh_from_db()
+        self.assertEqual(match.status, "completed")
+        self.assertEqual(match.winner_id, winner)
+
+    @override_settings(ROOT_URLCONF="tests.urls")
+    def test_demo_step_wrong_status_fails_atomically(self) -> None:
+        data = reset_season_scenario(ORGANIZER)
+        missing = self._post(ORGANIZER, "register_teams")
+        self.assertEqual(missing.status_code, 400)
+        self.assertEqual(missing.json()["code"], "season_demo_season_missing")
+
+        admin = _user(data, "admin")
+        season = _winter_season(data)
+        draft = self._post(ORGANIZER, "report_round_one")
+        self.assertEqual(draft.status_code, 400)
+        self.assertEqual(draft.json()["code"], "season_demo_wrong_status")
+        finish = self._post(ORGANIZER, "finish_regular")
+        self.assertEqual(finish.status_code, 400)
+        self.assertEqual(finish.json()["code"], "season_demo_wrong_status")
+
+        transition(season, "registration_open", admin)
+        first = self._post(ORGANIZER, "register_teams")
+        self.assertEqual(first.status_code, 200)
+        second = self._post(ORGANIZER, "register_teams")
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(second.json()["code"], "season_demo_wrong_status")
+        self.assertEqual(SeasonTeam.objects.filter(season=season).count(), 4)
+
+        captains = reset_season_scenario(CAPTAINS)
+        scheduled = self._post(CAPTAINS, "confirm_report")
+        self.assertEqual(scheduled.status_code, 400)
+        self.assertEqual(scheduled.json()["code"], "season_demo_wrong_status")
+        self.assertEqual(
+            SeasonMatch.objects.get(pk=captains["match_pks"]["report"]).status,
+            "scheduled",
+        )
+
+    @override_settings(ROOT_URLCONF="tests.urls")
+    def test_demo_step_endpoint_validation(self) -> None:
+        for scenario, step in (
+            ("demo_nope", "register_teams"),
+            (ORGANIZER, "nope"),
+            (CAPTAINS, "register_teams"),
+            (ORGANIZER, "confirm_report"),
+        ):
+            response = self._post(scenario, step)
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.json(), {"code": "unknown_season_demo_step"})
+        empty = self.client.post(
+            "/seasons/demo-step/", {}, content_type="application/json"
+        )
+        self.assertEqual(empty.status_code, 400)
+        self.assertEqual(empty.json(), {"code": "unknown_season_demo_step"})
+
+    @override_settings(TEST=False, ROOT_URLCONF="tests.urls")
+    def test_demo_step_denied_in_production(self) -> None:
+        reset = self._post(ORGANIZER, "register_teams")
+        self.assertEqual(reset.status_code, 404)
