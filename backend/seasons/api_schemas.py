@@ -555,9 +555,17 @@ class StandingsOut(SeasonSchema):
     divisions: list[StandingsDivisionOut]
 
 
+class MmrCapViolationOut(SeasonSchema):
+    cap_kind: Literal["team_total", "player_max"]
+    limit: int
+    actual: int | None
+    member_user_id: int | None
+
+
 class SeasonErrorOut(SeasonSchema):
     detail: str
     code: str
+    mmr_cap: MmrCapViolationOut | None = None
 
 
 class SeasonApi(SeasonSchema):

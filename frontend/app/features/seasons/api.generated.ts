@@ -109,6 +109,16 @@ export const MemberRoleChangeSchema = z
   .strict();
 export type MemberRoleChange = z.infer<typeof MemberRoleChangeSchema>;
 
+export const MmrCapViolationOutSchema = z
+  .object({
+    cap_kind: z.enum(['team_total', 'player_max']),
+    limit: z.number().int(),
+    actual: z.union([z.number().int(), z.null()]),
+    member_user_id: z.union([z.number().int(), z.null()]),
+  })
+  .strict();
+export type MmrCapViolationOut = z.infer<typeof MmrCapViolationOutSchema>;
+
 export const PendingRescheduleSchema = z
   .object({
     pk: z.number().int(),
@@ -246,7 +256,11 @@ export const SeasonCreateSchema = z
 export type SeasonCreate = z.infer<typeof SeasonCreateSchema>;
 
 export const SeasonErrorOutSchema = z
-  .object({ detail: z.string(), code: z.string() })
+  .object({
+    detail: z.string(),
+    code: z.string(),
+    mmr_cap: z.union([MmrCapViolationOutSchema, z.null()]),
+  })
   .strict();
 export type SeasonErrorOut = z.infer<typeof SeasonErrorOutSchema>;
 
