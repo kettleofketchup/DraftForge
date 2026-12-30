@@ -57,6 +57,13 @@ describe('SeasonListRow', () => {
     expect(screen.getByTestId('season-row-view-7')).toBeInTheDocument();
   });
 
+  it('renders the lifecycle pill with the brand tone', () => {
+    renderRow(seasonListItem({ status: 'registration_open' }));
+    const pill = screen.getByTestId('season-row-status-7');
+    expect(pill).toHaveTextContent('Registration open');
+    expect(pill).toHaveClass('text-success');
+  });
+
   it('opens the registration dialog', async () => {
     renderRow(
       seasonListItem({

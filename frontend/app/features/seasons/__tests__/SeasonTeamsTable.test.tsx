@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setViewportWidth } from '~/components/ui/data-table/__tests__/viewport';
 import { SeasonTeamsTable } from '../components/SeasonTeamsTable';
@@ -56,6 +62,13 @@ describe('SeasonTeamsTable', () => {
     expect(screen.getByTestId('season-team-mobile-1')).toHaveTextContent(
       'user10 · 2 players · Approved',
     );
+  });
+
+  it('renders the team status pill with the brand tone', () => {
+    render(<SeasonTeamsTable teams={[seasonTeam(1, { status: 'pending' })]} />);
+    expect(
+      within(screen.getByTestId('season-team-row-1')).getByText('Pending'),
+    ).toHaveClass('text-warning');
   });
 
   it('shows the empty message', () => {

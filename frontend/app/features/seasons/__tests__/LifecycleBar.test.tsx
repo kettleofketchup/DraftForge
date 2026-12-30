@@ -70,6 +70,13 @@ describe('LifecycleBar', () => {
     expect(transitionButtons()).toEqual(['registration_closed', 'cancelled']);
   });
 
+  it('renders the lifecycle pill with the brand tone', () => {
+    renderBar(seasonDetail({ status: 'regular_season' }));
+    expect(screen.getByTestId('season-lifecycle-status')).toHaveClass(
+      'text-primary',
+    );
+  });
+
   it('shows no buttons on a terminal season', () => {
     renderBar(seasonDetail({ status: 'cancelled' }));
     expect(transitionButtons()).toEqual([]);

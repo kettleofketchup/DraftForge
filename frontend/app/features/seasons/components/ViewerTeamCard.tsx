@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { Badge } from '~/components/ui/badge';
 import { Card } from '~/components/ui/card';
-import { TEAM_STATUS_LABELS, TEAM_STATUS_VARIANT } from '../format';
 import type { SeasonTeamOut } from '../schemas';
 import { RosterList } from './RosterList';
+import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 interface Props {
   team: SeasonTeamOut;
@@ -26,9 +26,7 @@ export function ViewerTeamCard({
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-muted-foreground">Your team</span>
         <span className="font-semibold wrap-anywhere">{team.name}</span>
-        <Badge variant={TEAM_STATUS_VARIANT[team.status]}>
-          {TEAM_STATUS_LABELS[team.status]}
-        </Badge>
+        <SeasonStatusBadge kind="team" status={team.status} />
         {isCaptain && <Badge variant="secondary">You are captain</Badge>}
         {rosterLocked && !roster && (
           <Badge variant="outline">Roster locked</Badge>

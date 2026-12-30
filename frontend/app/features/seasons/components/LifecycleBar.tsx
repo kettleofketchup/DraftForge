@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Badge } from '~/components/ui/badge';
 import { DestructiveButton, PrimaryButton } from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs';
-import { SEASON_STATUS_LABELS, SEASON_STATUS_VARIANT } from '../format';
+import { SEASON_STATUS_LABELS } from '../format';
 import { toastSeasonError, useTransitionSeason } from '../mutations';
 import { allowedTransitions } from '../permissions';
 import type { SeasonDetail, SeasonStatus } from '../schemas';
+import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 interface TransitionCopy {
   label: string;
@@ -87,12 +87,11 @@ export function LifecycleBar({ season }: Props) {
     >
       <div className="flex items-center gap-2">
         <span className="text-sm text-muted-foreground">Status</span>
-        <Badge
-          variant={SEASON_STATUS_VARIANT[season.status]}
+        <SeasonStatusBadge
+          kind="season"
+          status={season.status}
           data-testid="season-lifecycle-status"
-        >
-          {SEASON_STATUS_LABELS[season.status]}
-        </Badge>
+        />
       </div>
       {next.length > 0 && (
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">

@@ -1,4 +1,3 @@
-import { Badge } from '~/components/ui/badge';
 import {
   DataTableColumnHeader,
   DataTableRowActions,
@@ -7,9 +6,10 @@ import {
 } from '~/components/ui/data-table';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
-import { TEAM_STATUS_LABELS, TEAM_STATUS_VARIANT } from '../format';
+import { TEAM_STATUS_LABELS } from '../format';
 import type { SeasonTeamOut } from '../schemas';
 import { DELETED_USER } from './RosterList';
+import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 export type SeasonTeamColumnId =
   | 'team'
@@ -192,9 +192,7 @@ export function makeSeasonTeamColumns({
       enableSorting: false,
       header: 'Status',
       cell: ({ row }) => (
-        <Badge variant={TEAM_STATUS_VARIANT[row.original.status]}>
-          {TEAM_STATUS_LABELS[row.original.status]}
-        </Badge>
+        <SeasonStatusBadge kind="team" status={row.original.status} />
       ),
       meta: {
         headClassName: 'hidden w-28 md:table-cell',
