@@ -80,6 +80,7 @@ on:
       - 'backend/seasons/engine/slots.py'
       - 'backend/seasons/engine/standings.py'
       - 'backend/seasons/engine/swiss.py'
+      - 'backend/seasons/errors.py'
       - 'backend/seasons/services/lifecycle.py'
       - 'backend/seasons/services/playoffs.py'
       - 'backend/seasons/services/registration.py'
