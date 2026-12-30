@@ -5,7 +5,9 @@ import {
   SeasonMatchListSchema,
   SeasonTeamListSchema,
   StandingsOutSchema,
+  seasonFormFromDetail,
   toDate,
+  toSeasonUpdate,
 } from '../schemas';
 import {
   member,
@@ -20,6 +22,24 @@ import {
 } from './fixtures';
 
 describe('season schemas', () => {
+  it('fills both MMR caps from a season and diffs them', () => {
+    const season = seasonDetail({
+      status: 'draft',
+      team_mmr_total_cap: 25000,
+      player_mmr_cap: null,
+    });
+    const values = seasonFormFromDetail(season);
+    expect(values.team_mmr_total_cap).toBe(25000);
+    expect(values.player_mmr_cap).toBeNull();
+    expect(toSeasonUpdate(values, season)).toEqual({});
+    expect(
+      toSeasonUpdate(
+        { ...values, team_mmr_total_cap: null, player_mmr_cap: 6500 },
+        season,
+      ),
+    ).toEqual({ team_mmr_total_cap: null, player_mmr_cap: 6500 });
+  });
+
   it('parses a season detail', () => {
     expect(SeasonDetailSchema.parse(seasonDetail()).match_time).toBe(
       '19:00:00',

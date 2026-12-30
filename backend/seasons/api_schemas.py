@@ -80,7 +80,8 @@ Timezone = Annotated[
     AfterValidator(_valid_timezone),
 ]
 RosterSize = Annotated[StrictInt, Field(ge=1, le=50)]
-MmrCap = Annotated[StrictInt, Field(ge=1, le=100000)]
+TeamMmrTotalCap = Annotated[StrictInt, Field(ge=1, le=500000)]
+PlayerMmrCap = Annotated[StrictInt, Field(ge=1, le=20000)]
 SwissRounds = Annotated[StrictInt, Field(ge=1, le=31)]
 Weekday = Annotated[StrictInt, Field(ge=0, le=6)]
 MatchTime = Annotated[time, AfterValidator(_naive_time)]
@@ -106,7 +107,8 @@ class SeasonCreate(SeasonSchema):
     season_starts_at: AwareDatetime | None = None
     roster_min: RosterSize = 5
     roster_max: RosterSize = 7
-    mmr_cap: MmrCap | None = None
+    team_mmr_total_cap: TeamMmrTotalCap | None = None
+    player_mmr_cap: PlayerMmrCap | None = None
     format: SeasonFormatLiteral = "single_round_robin"
     swiss_rounds: SwissRounds | None = None
     match_best_of: MatchBestOfLiteral = 2
@@ -126,7 +128,8 @@ SEASON_NULLABLE_FIELDS: frozenset[str] = frozenset(
         "registration_closes_at",
         "roster_lock_at",
         "season_starts_at",
-        "mmr_cap",
+        "team_mmr_total_cap",
+        "player_mmr_cap",
         "swiss_rounds",
     }
 )
@@ -141,7 +144,8 @@ class SeasonUpdate(SeasonSchema):
     season_starts_at: AwareDatetime | None = None
     roster_min: RosterSize | None = None
     roster_max: RosterSize | None = None
-    mmr_cap: MmrCap | None = None
+    team_mmr_total_cap: TeamMmrTotalCap | None = None
+    player_mmr_cap: PlayerMmrCap | None = None
     format: SeasonFormatLiteral | None = None
     swiss_rounds: SwissRounds | None = None
     match_best_of: MatchBestOfLiteral | None = None
@@ -171,13 +175,15 @@ class TransitionRequest(SeasonSchema):
 class DivisionCreate(SeasonSchema):
     name: DivisionName
     order: DivisionOrder | None = None
-    mmr_cap: MmrCap | None = None
+    team_mmr_total_cap: TeamMmrTotalCap | None = None
+    player_mmr_cap: PlayerMmrCap | None = None
 
 
 class DivisionUpdate(SeasonSchema):
     name: DivisionName | None = None
     order: DivisionOrder | None = None
-    mmr_cap: MmrCap | None = None
+    team_mmr_total_cap: TeamMmrTotalCap | None = None
+    player_mmr_cap: PlayerMmrCap | None = None
 
     @model_validator(mode="after")
     def no_null_for_required(self) -> Self:
@@ -202,7 +208,8 @@ class DivisionOut(SeasonSchema):
     name: str
     order: int
     is_default: bool
-    mmr_cap: int | None
+    team_mmr_total_cap: int | None
+    player_mmr_cap: int | None
 
 
 class ViewerBlock(SeasonSchema):
@@ -228,7 +235,8 @@ class SeasonDetail(SeasonSchema):
     season_starts_at: datetime | None
     roster_min: int
     roster_max: int
-    mmr_cap: int | None
+    team_mmr_total_cap: int | None
+    player_mmr_cap: int | None
     format: SeasonFormatLiteral
     swiss_rounds: int | None
     match_best_of: MatchBestOfLiteral

@@ -30,8 +30,22 @@ globalThis.ResizeObserver ??=
   ResizeObserverStub as unknown as typeof ResizeObserver;
 
 const TWO_DIVISIONS = [
-  { pk: 11, name: 'Main', order: 0, is_default: true, mmr_cap: null },
-  { pk: 12, name: 'Upper', order: 1, is_default: false, mmr_cap: null },
+  {
+    pk: 11,
+    name: 'Main',
+    order: 0,
+    is_default: true,
+    team_mmr_total_cap: null,
+    player_mmr_cap: null,
+  },
+  {
+    pk: 12,
+    name: 'Upper',
+    order: 1,
+    is_default: false,
+    team_mmr_total_cap: null,
+    player_mmr_cap: null,
+  },
 ];
 
 function renderSection(season: SeasonDetail) {
@@ -65,7 +79,8 @@ describe('DivisionsSection', () => {
       expect(createDivision).toHaveBeenCalledWith(7, {
         name: 'Upper',
         order: null,
-        mmr_cap: null,
+        team_mmr_total_cap: null,
+        player_mmr_cap: null,
       }),
     );
   });

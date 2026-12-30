@@ -128,8 +128,12 @@ export function SeasonOverviewTab({ season }: Props) {
             value={`${season.roster_min}-${season.roster_max} players`}
           />
           <Fact
-            label="MMR cap"
-            value={season.mmr_cap ? `Team average ${season.mmr_cap}` : 'No cap'}
+            label="Team MMR total cap"
+            value={season.team_mmr_total_cap?.toString() ?? 'No cap'}
+          />
+          <Fact
+            label="Maximum player MMR"
+            value={season.player_mmr_cap?.toString() ?? 'No cap'}
           />
           <Fact
             label="Format"

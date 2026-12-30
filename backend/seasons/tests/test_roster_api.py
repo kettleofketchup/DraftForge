@@ -17,6 +17,7 @@ from seasons.models import (
     SeasonTeam,
     SeasonTeamMember,
 )
+from seasons.services.mmr_caps import EffectiveCaps, effective_caps
 from seasons.tests.fixtures import (
     make_match,
     make_org_league,
@@ -151,7 +152,7 @@ class RosterApiTest(RosterBase):
         )
         team.refresh_from_db()
         self.assertEqual(team.status, "approved")
-        Season.objects.filter(pk=self.season.pk).update(mmr_cap=3500)
+        Season.objects.filter(pk=self.season.pk).update(player_mmr_cap=3500)
         star = self.member(mmr=9000)
         response = client_for(self.admin).post(
             members_url(team), {"user_id": star.pk}, format="json"
@@ -329,17 +330,16 @@ class RosterApiTest(RosterBase):
         )
 
     def test_mmr_cap_exceeded_and_override(self) -> None:
-        players = [self.member(mmr=3000) for _ in range(2)]
         sub = self.member(mmr=6000)
-        team = self.team([*players], status="pending")
+        team = self.team([self.member(mmr=3000)], status="pending")
         SeasonTeamMember.objects.create(team=team, user=sub, role="substitute")
-        Season.objects.filter(pk=self.season.pk).update(mmr_cap=3500)
+        Season.objects.filter(pk=self.season.pk).update(team_mmr_total_cap=5999)
         admin = client_for(self.admin)
         response = admin.post(decision_url(team), {"status": "approved"}, format="json")
         self.assert_code(response, 400, "mmr_cap_exceeded")
         self.assertIsNone(re.search(r"\d", response.json()["detail"]))
         Division.objects.filter(season=self.season, is_default=True).update(
-            mmr_cap=5000
+            team_mmr_total_cap=6000
         )
         self.assertEqual(
             admin.post(
@@ -348,9 +348,21 @@ class RosterApiTest(RosterBase):
             200,
         )
 
-        Season.objects.filter(pk=self.season.pk).update(mmr_cap=9000)
+        body: dict[str, Any] = {"user_id": self.member(mmr=500).pk}
+        response = admin.post(members_url(team), body, format="json")
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertIsNone(re.search(r"\d", response.json()["detail"]))
+        response = admin.post(
+            members_url(team), {**body, "override_mmr_cap": True}, format="json"
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        row = SeasonLog.objects.get(target_team=team, details__override_mmr_cap=True)
+        self.assertEqual(row.details["violations"][0]["cap_kind"], "team_total")
+        self.assertEqual(row.details["violations"][0]["actual"], 6500)
+
+        Season.objects.filter(pk=self.season.pk).update(team_mmr_total_cap=90000)
         strict = Division.objects.create(
-            season=self.season, name="Strict", order=2, mmr_cap=2000
+            season=self.season, name="Strict", order=2, team_mmr_total_cap=2000
         )
         other = make_team(self.season, self.member(mmr=2500), status="pending")
         body = {"status": "approved", "division_id": strict.pk}
@@ -368,6 +380,34 @@ class RosterApiTest(RosterBase):
                 target_team=other, details__override_mmr_cap=True
             ).exists()
         )
+
+    def test_effective_caps_division_overrides_each_field_independently(
+        self,
+    ) -> None:
+        Season.objects.filter(pk=self.season.pk).update(
+            team_mmr_total_cap=25000, player_mmr_cap=6500
+        )
+        upper = Division.objects.create(
+            season=self.season, name="Upper", order=1, team_mmr_total_cap=24000
+        )
+        team = make_team(self.season, self.captain, division=upper)
+        team = SeasonTeam.objects.select_related("season", "division").get(pk=team.pk)
+        self.assertEqual(effective_caps(team), EffectiveCaps(24000, 6500))
+        Division.objects.filter(pk=upper.pk).update(player_mmr_cap=5000)
+        upper.refresh_from_db()
+        self.assertEqual(effective_caps(team, upper), EffectiveCaps(24000, 5000))
+
+    def test_effective_caps_default_division_when_team_has_none(self) -> None:
+        Season.objects.filter(pk=self.season.pk).update(
+            team_mmr_total_cap=25000, player_mmr_cap=6500
+        )
+        Division.objects.filter(season=self.season, is_default=True).update(
+            player_mmr_cap=6000
+        )
+        team = make_team(self.season, self.captain, status="pending")
+        team = SeasonTeam.objects.select_related("season").get(pk=team.pk)
+        self.assertIsNone(team.division_id)
+        self.assertEqual(effective_caps(team), EffectiveCaps(25000, 6000))
 
     def test_captain_withdraw_pre_lock_only(self) -> None:
         team = self.team()
@@ -580,7 +620,7 @@ class RosterApiTest(RosterBase):
 
     def test_admin_add_over_cap_refused_then_override_logged(self) -> None:
         team = self.team()
-        Season.objects.filter(pk=self.season.pk).update(mmr_cap=3200)
+        Season.objects.filter(pk=self.season.pk).update(player_mmr_cap=3200)
         star = self.member(mmr=8000)
         body: dict[str, Any] = {"user_id": star.pk}
         self.assert_code(
@@ -679,7 +719,7 @@ class PrivateRosterRedactionTest(RosterBase):
         self.assertIsNone(payload(None)["members"])
         self.assertIsNone(payload(self.member())["members"])
 
-        Season.objects.filter(pk=self.season.pk).update(mmr_cap=4200)
+        Season.objects.filter(pk=self.season.pk).update(team_mmr_total_cap=4200)
         staff_view = payload(self.staff)
         staff_members = by_user(staff_view)
         self.assertEqual(staff_members[outsider_mate.pk]["league_mmr"], 4400)

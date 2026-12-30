@@ -1,7 +1,8 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from seasons.models import Division, Season, SeasonTeam
 from seasons.models.choices import MemberRole
 
 CapKind = Literal["team_total", "player_max"]
@@ -37,6 +38,28 @@ class RosterMmr:
     max_member_user_id: int | None
     unknown_user_ids: frozenset[int]
     player_ids: frozenset[int]
+
+
+def _resolve(season: Season, division: Division | None) -> EffectiveCaps:
+    def pick(field: str) -> int | None:
+        value = getattr(division, field) if division is not None else None
+        return value if value is not None else getattr(season, field)
+
+    return EffectiveCaps(
+        team_total=pick("team_mmr_total_cap"), player_max=pick("player_mmr_cap")
+    )
+
+
+def effective_caps(team: SeasonTeam, division: Division | None = None) -> EffectiveCaps:
+    division = division or team.division
+    if division is None:
+        division = team.season.divisions.filter(is_default=True).first()
+    return _resolve(team.season, division)
+
+
+def season_default_caps(season: Season, divisions: Iterable[Division]) -> EffectiveCaps:
+    default = next((d for d in divisions if d.is_default), None)
+    return _resolve(season, default)
 
 
 def _mmr(mmrs: Mapping[int, int], user_id: int) -> int:

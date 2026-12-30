@@ -237,7 +237,8 @@ describe('season admin mutations', () => {
       result.current.create.mutateAsync({
         name: 'B',
         order: null,
-        mmr_cap: null,
+        team_mmr_total_cap: null,
+        player_mmr_cap: null,
       }),
     );
     expect(run.invalidated()).toEqual(expected);
