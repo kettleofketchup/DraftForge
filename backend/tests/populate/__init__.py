@@ -174,7 +174,7 @@ def populate_all(force: bool = False) -> None:
         ("Proof Requirements Data", populate_proof_requirements_data),
         # Explicit pks (orgs 1200-1221, users 12000+), after every auto-pk step.
         ("Survey Data", populate_surveys_data),
-        # Explicit pks (orgs 1300-1302, leagues 1300-1305, users 13000-13149).
+        # Explicit pks (orgs 1300-1304, leagues 1300-1309, users 13000-13249).
         ("Season Data", populate_seasons_data),
         # Fixed departed-user pks 9500-9501, after every pk-sensitive step.
         ("Team History Data", populate_team_history_data),

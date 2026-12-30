@@ -24,8 +24,13 @@ from seasons.services.registration import decide, register_team
 from seasons.services.reschedule import propose, staff_set_time
 from seasons.services.results import enter_result, report
 from seasons.services.schedule import generate_next_swiss_round
-from tests.data.models import TestLeague
+from tests.data.models import TestLeague, TestOrganization, TestUser
 from tests.data.seasons import (
+    DEMO_SCENARIOS,
+    DEMO_SEASON_DISABLED_LEAGUES,
+    DEMO_SEASON_LEAGUES,
+    DEMO_SEASON_ORGS,
+    DEMO_SEASON_USERS,
     SCENARIOS,
     SEASON_DISABLED_LEAGUES,
     SEASON_LEAGUES,
@@ -50,12 +55,41 @@ PUBLIC_KEYS: tuple[str, ...] = (
 )
 
 
-def _guard(scenario: str) -> int:
+DEMO_PUBLIC_KEYS: dict[str, tuple[str, ...]] = {
+    "demo_organizer": (
+        "admin",
+        "staff",
+        "team1_captain",
+        "team2_captain",
+        "team3_captain",
+        "team4_captain",
+    ),
+}
+
+
+def _guard(scenario: str) -> None:
     if not isTestEnvironment():
         raise ValueError("test_environment_required")
-    if scenario not in SCENARIOS:
+    if scenario not in SCENARIOS + DEMO_SCENARIOS:
         raise ValueError("unknown_season_scenario")
-    return SCENARIOS.index(scenario)
+
+
+def _is_demo(scenario: str) -> bool:
+    return scenario in DEMO_SCENARIOS
+
+
+def _org_fixture(scenario: str) -> TestOrganization:
+    return DEMO_SEASON_ORGS[scenario] if _is_demo(scenario) else SEASON_ORGS[scenario]
+
+
+def _league_fixtures(scenario: str) -> tuple[TestLeague, TestLeague]:
+    if _is_demo(scenario):
+        return DEMO_SEASON_LEAGUES[scenario], DEMO_SEASON_DISABLED_LEAGUES[scenario]
+    return SEASON_LEAGUES[scenario], SEASON_DISABLED_LEAGUES[scenario]
+
+
+def _user_fixtures(scenario: str) -> dict[str, TestUser]:
+    return DEMO_SEASON_USERS[scenario] if _is_demo(scenario) else SEASON_USERS[scenario]
 
 
 def _clear(org: Organization) -> None:
@@ -65,7 +99,7 @@ def _clear(org: Organization) -> None:
 
 def _users(scenario: str) -> Users:
     users: Users = {}
-    for role, fixture in SEASON_USERS[scenario].items():
+    for role, fixture in _user_fixtures(scenario).items():
         if (
             CustomUser.objects.filter(pk=fixture.pk)
             .exclude(username=fixture.username)
@@ -84,6 +118,8 @@ def _users(scenario: str) -> Users:
         )
         user.set_unusable_password()
         user.save(update_fields=["password"])
+        if fixture.nickname is not None and user.nickname != fixture.nickname:
+            user.nickname = fixture.nickname
         users[role] = user
     return users
 
@@ -108,7 +144,7 @@ def _league(fixture: TestLeague, org: Organization, enabled: bool) -> League:
 
 
 def _org(scenario: str, users: Users) -> tuple[Organization, League, League]:
-    fixture = SEASON_ORGS[scenario]
+    fixture = _org_fixture(scenario)
     if Organization.objects.filter(pk=fixture.pk).exclude(name=fixture.name).exists():
         raise ValueError("season_fixture_org_collision")
     org, _ = Organization.objects.update_or_create(
@@ -132,8 +168,9 @@ def _org(scenario: str, users: Users) -> tuple[Organization, League, League]:
         if not member.is_active:
             member.is_active = True
             member.save(update_fields=["is_active"])
-    league = _league(SEASON_LEAGUES[scenario], org, enabled=True)
-    disabled = _league(SEASON_DISABLED_LEAGUES[scenario], org, enabled=False)
+    main_fixture, disabled_fixture = _league_fixtures(scenario)
+    league = _league(main_fixture, org, enabled=scenario != "demo_organizer")
+    disabled = _league(disabled_fixture, org, enabled=False)
     league.admins.clear()
     league.staff.set([users["staff"]])
     disabled.admins.clear()
@@ -326,6 +363,15 @@ BUILDERS: dict[str, Callable[[League, Users, datetime], Season]] = {
 }
 
 
+def _build_demo_organizer(league: League, users: Users, now: datetime) -> None:
+    return None
+
+
+DEMO_BUILDERS: dict[str, Callable[[League, Users, datetime], Season | None]] = {
+    "demo_organizer": _build_demo_organizer,
+}
+
+
 def _captain(team_id: int | None) -> CustomUser:
     return SeasonTeam.objects.select_related("captain").get(pk=team_id).captain
 
@@ -386,18 +432,46 @@ def season_scenario_data(scenario: str) -> dict[str, Any]:
     }
 
 
+def demo_scenario_data(scenario: str) -> dict[str, Any]:
+    _guard(scenario)
+    if not _is_demo(scenario):
+        raise ValueError("unknown_season_scenario")
+    main_fixture, disabled_fixture = _league_fixtures(scenario)
+    league = League.objects.get(pk=main_fixture.pk)
+    disabled = League.objects.get(pk=disabled_fixture.pk)
+    season = Season.objects.filter(league=league).order_by("-number").first()
+    fixtures = _user_fixtures(scenario)
+    users = {
+        key: CustomUser.objects.get(pk=fixtures[key].pk)
+        for key in DEMO_PUBLIC_KEYS[scenario]
+    }
+    return {
+        "league_pk": league.pk,
+        "disabled_league_pk": disabled.pk,
+        "season_pk": season.pk if season is not None else None,
+        "users": {
+            key: {"pk": user.pk, "username": user.username, "nickname": user.nickname}
+            for key, user in users.items()
+        },
+    }
+
+
 @transaction.atomic
 def reset_season_scenario(scenario: str, *, force: bool = True) -> dict[str, Any]:
     _guard(scenario)
     users = _users(scenario)
     org, league, _ = _org(scenario, users)
+    demo = _is_demo(scenario)
     if force or not Season.objects.filter(league=league).exists():
         _clear(org)
-        BUILDERS[scenario](league, users, _now())
-    return season_scenario_data(scenario)
+        if demo:
+            DEMO_BUILDERS[scenario](league, users, _now())
+        else:
+            BUILDERS[scenario](league, users, _now())
+    return demo_scenario_data(scenario) if demo else season_scenario_data(scenario)
 
 
 def populate_seasons_data(force: bool = False) -> None:
     _guard(SCENARIOS[0])
-    for scenario in SCENARIOS:
+    for scenario in SCENARIOS + DEMO_SCENARIOS:
         reset_season_scenario(scenario, force=force)

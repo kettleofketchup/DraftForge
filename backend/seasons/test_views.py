@@ -9,7 +9,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.utils import isTestEnvironment
-from tests.data.seasons import SCENARIOS
+from tests.data.seasons import DEMO_SCENARIOS, SCENARIOS
 from tests.populate.seasons import reset_season_scenario
 
 
@@ -21,6 +21,6 @@ def reset_season(request: Request) -> Response:
     if not isTestEnvironment(request):
         return Response(status=404)
     scenario = request.data.get("scenario")
-    if not isinstance(scenario, str) or scenario not in SCENARIOS:
+    if not isinstance(scenario, str) or scenario not in SCENARIOS + DEMO_SCENARIOS:
         return Response({"code": "unknown_season_scenario"}, status=400)
     return Response(reset_season_scenario(scenario))

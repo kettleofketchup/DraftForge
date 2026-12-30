@@ -89,3 +89,84 @@ SEASON_USERS: Final[dict[str, dict[str, TestUser]]] = {
 SEASON_ALL_USERS: Final[list[TestUser]] = [
     user for users in SEASON_USERS.values() for user in users.values()
 ]
+
+DemoScenario = Literal["demo_organizer"]
+
+DEMO_SCENARIOS: Final[tuple[DemoScenario, ...]] = ("demo_organizer",)
+DEMO_ORG_PKS: Final[dict[str, int]] = {"demo_organizer": 1303}
+DEMO_LEAGUE_PKS: Final[dict[str, tuple[int, int]]] = {"demo_organizer": (1306, 1307)}
+DEMO_USER_PK_BASES: Final[dict[str, int]] = {"demo_organizer": 13150}
+DEMO_STEAM_LEAGUE_IDS: Final[dict[str, tuple[int, int]]] = {
+    "demo_organizer": (18306, 18307)
+}
+DEMO_USERNAME_PREFIXES: Final[dict[str, str]] = {"demo_organizer": "demo_org"}
+DEMO_ORG_NAMES: Final[dict[str, str]] = {"demo_organizer": "Demo Gaming League"}
+DEMO_LEAGUE_NAMES: Final[dict[str, str]] = {"demo_organizer": "Demo Weekly League"}
+DEMO_ROLES: Final[dict[str, tuple[tuple[str, str], ...]]] = {
+    "demo_organizer": (
+        ("admin", "Morgan"),
+        ("staff", "Quinn"),
+        ("team1_captain", "Ember"),
+        ("team1_p2", "Ash"),
+        ("team2_captain", "Vale"),
+        ("team2_p2", "Sable"),
+        ("team3_captain", "Kite"),
+        ("team3_p2", "Wren"),
+        ("team4_captain", "Rook"),
+        ("team4_p2", "Brook"),
+    ),
+}
+DEMO_TEAM_NAMES: Final[tuple[str, ...]] = (
+    "Radiant Rush",
+    "Tidebreakers",
+    "Night Stalkers",
+    "Dire Wolves",
+)
+
+
+def _demo_username(scenario: str, role: str) -> str:
+    return f"{DEMO_USERNAME_PREFIXES[scenario]}_{role.lower()}"
+
+
+DEMO_SEASON_ORGS: Final[dict[str, TestOrganization]] = {
+    scenario: TestOrganization(
+        pk=DEMO_ORG_PKS[scenario], name=DEMO_ORG_NAMES[scenario], timezone="UTC"
+    )
+    for scenario in DEMO_SCENARIOS
+}
+
+DEMO_SEASON_LEAGUES: Final[dict[str, TestLeague]] = {
+    scenario: TestLeague(
+        pk=DEMO_LEAGUE_PKS[scenario][0],
+        name=DEMO_LEAGUE_NAMES[scenario],
+        steam_league_id=DEMO_STEAM_LEAGUE_IDS[scenario][0],
+        timezone="UTC",
+    )
+    for scenario in DEMO_SCENARIOS
+}
+
+DEMO_SEASON_DISABLED_LEAGUES: Final[dict[str, TestLeague]] = {
+    scenario: TestLeague(
+        pk=DEMO_LEAGUE_PKS[scenario][1],
+        name=f"{DEMO_LEAGUE_NAMES[scenario]} Off",
+        steam_league_id=DEMO_STEAM_LEAGUE_IDS[scenario][1],
+        timezone="UTC",
+    )
+    for scenario in DEMO_SCENARIOS
+}
+
+DEMO_SEASON_USERS: Final[dict[str, dict[str, TestUser]]] = {
+    scenario: {
+        role: TestUser(
+            pk=DEMO_USER_PK_BASES[scenario] + offset,
+            username=_demo_username(scenario, role),
+            nickname=nickname,
+        )
+        for offset, (role, nickname) in enumerate(DEMO_ROLES[scenario])
+    }
+    for scenario in DEMO_SCENARIOS
+}
+
+DEMO_SEASON_ALL_USERS: Final[list[TestUser]] = [
+    user for users in DEMO_SEASON_USERS.values() for user in users.values()
+]
