@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.db.models import Q
 from django.utils import timezone
 from pydantic import TypeAdapter, ValidationError
 
@@ -8,17 +9,19 @@ from seasons.api_schemas import (
     EligibleUsersOut,
     SeasonDetail,
     SeasonListOut,
+    SeasonMatchOut,
     SeasonSettingsOut,
     SeasonTeamOut,
 )
-from seasons.models import Division
+from seasons.models import Division, RescheduleProposal, SeasonGame, SeasonMatch
 from seasons.serializers.users import UserSlimSerializer
-from seasons.tests.fixtures import make_season
+from seasons.tests.fixtures import make_closed_season, make_season, start_season
 from seasons.tests.test_permissions_matrix import (
     MatrixCase,
     attach_role_teams,
     divisions_url,
     eligible_url,
+    match_url,
     season_url,
     seasons_url,
     settings_url,
@@ -116,3 +119,75 @@ class SeasonApiContractTest(MatrixCase):
         self.assertEqual(data["viewer"]["team_id"], self.teams["captain"].pk)
         self.assertTrue(data["viewer"]["is_captain"])
         self.assertFalse(data["viewer"]["can_register"])
+
+
+class MatchApiContractTest(MatrixCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.season, _ = make_closed_season(cls.org, cls.league, 3)
+        cls.teams = attach_role_teams(cls.roles, cls.season)
+        start_season(cls.season)
+        captain_team = cls.teams["captain"]
+        cls.match = SeasonMatch.objects.filter(
+            Q(team_a=captain_team) | Q(team_b=captain_team),
+            season=cls.season,
+            team_b__isnull=False,
+        ).first()
+        RescheduleProposal.objects.create(
+            match=cls.match,
+            proposed_by_team=captain_team,
+            proposed_at=timezone.now() + timedelta(days=2),
+        )
+        reported = (
+            SeasonMatch.objects.filter(season=cls.season, team_b__isnull=False)
+            .exclude(pk=cls.match.pk)
+            .first()
+        )
+        SeasonMatch.objects.filter(pk=reported.pk).update(
+            status="reported",
+            reported_games=[{"winner_team_id": reported.team_a_id}],
+            reported_by_team=reported.team_a,
+        )
+        done = (
+            SeasonMatch.objects.filter(
+                season=cls.season, status="scheduled", team_b__isnull=False
+            )
+            .exclude(pk=cls.match.pk)
+            .first()
+        )
+        SeasonMatch.objects.filter(pk=done.pk).update(
+            status="completed", winner=done.team_a, team_a_wins=2
+        )
+        for number in (1, 2):
+            SeasonGame.objects.create(match=done, number=number, winner=done.team_a)
+
+    def test_match_list_and_detail_match_model(self) -> None:
+        for role in CONTRACT_ROLES:
+            with self.subTest(role=role):
+                client = self.client_for(role)
+                listed = client.get(f"/api/seasons/{self.season.pk}/matches/")
+                self.assertEqual(listed.status_code, 200)
+                rows = TypeAdapter(list[SeasonMatchOut]).validate_python(listed.json())
+                self.assertTrue(any(r.games for r in rows))
+                self.assertTrue(any(r.reported_games for r in rows))
+                self.assertTrue(any(r.team_b is None for r in rows))
+                detail = client.get(match_url(self.match)).json()
+                parsed = SeasonMatchOut.model_validate(detail)
+                shown = parsed.pending_reschedule is not None
+                self.assertEqual(shown, role in {"captain", "staff", "league_admin"})
+
+    def test_detail_and_list_have_current_round(self) -> None:
+        for role in CONTRACT_ROLES:
+            with self.subTest(role=role):
+                client = self.client_for(role)
+                detail = SeasonDetail.model_validate(
+                    client.get(season_url(self.season)).json()
+                )
+                self.assertIsNotNone(detail.current_round)
+                listed = SeasonListOut.model_validate(
+                    client.get(seasons_url(self.league)).json()
+                )
+                item = next(i for i in listed.results if i.pk == self.season.pk)
+                self.assertIsNotNone(item.current_round)
+                self.assertIsNotNone(item.total_regular_rounds)

@@ -23,6 +23,7 @@ from seasons.tests.fixtures import (
     make_org_member,
     make_season,
     make_team,
+    start_season,
 )
 from seasons.tests.test_permissions_matrix import (
     decision_url,
@@ -700,3 +701,30 @@ class PrivateRosterRedactionTest(RosterBase):
         for data in (first, second):
             self.assertIsNone(data["members"])
             self.assertIsNone(data["average_mmr"])
+
+
+class RosterAfterStartTest(RosterBase):
+    def test_division_assign_refused_after_start(self) -> None:
+        team = self.team()
+        rival = make_team(self.season, self.member(), status="approved")
+        upper = Division.objects.create(season=self.season, name="Upper", order=1)
+        Season.objects.filter(pk=self.season.pk).update(
+            status="registration_closed",
+            season_starts_at=timezone.now() + timedelta(days=7),
+        )
+        self.season.refresh_from_db()
+        start_season(self.season)
+        for target in (team, rival):
+            self.assert_code(
+                client_for(self.admin).post(
+                    team_division_url(target),
+                    {"division_id": upper.pk},
+                    format="json",
+                ),
+                400,
+                "season_frozen",
+            )
+            target.refresh_from_db()
+            self.assertEqual(
+                target.division_id, self.season.divisions.get(is_default=True).pk
+            )
