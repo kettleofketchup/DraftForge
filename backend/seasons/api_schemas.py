@@ -391,14 +391,22 @@ class SeasonTeamOut(SeasonSchema):
     seed: int | None
     captain: UserSlimOut | None
     members: list[MemberOut] | None
+    team_mmr_total_cap: int | None
+    player_mmr_cap: int | None
+    total_mmr: int | None
     average_mmr: int | None
-    effective_mmr_cap: int | None
+    max_member_mmr: int | None
+    mmr_unknown_count: int | None
     registered_at: datetime
+
+
+class EligibleUserOut(UserSlimOut):
+    league_mmr: int | None
 
 
 class EligibleUsersOut(SeasonSchema):
     mode: Literal["search", "exact"]
-    results: list[UserSlimOut]
+    results: list[EligibleUserOut]
 
 
 class ScheduleGenerate(SeasonSchema):

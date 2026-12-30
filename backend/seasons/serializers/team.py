@@ -8,15 +8,19 @@ from rest_framework import serializers
 from league.permissions import can_view_league_members
 from org.permissions import can_view_org_members
 from seasons.models import Season, SeasonTeam, SeasonTeamMember
+from seasons.models.choices import MemberRole
 from seasons.permissions import AnyUser, can_staff
 from seasons.selectors import shown_roster_reason
 from seasons.serializers.users import UserSlimSerializer
 from seasons.services.mmr_caps import (
     EffectiveCaps,
-    effective_caps,
+    RosterEntry,
+    RosterMmr,
+    division_caps,
+    roster_mmr,
     season_default_caps,
 )
-from seasons.services.registration import average_of, member_mmrs
+from seasons.services.registration import member_mmrs
 from user.querysets import with_user_profiles
 
 
@@ -32,6 +36,7 @@ class TeamViewer:
     default_caps: EffectiveCaps = field(
         default_factory=lambda: EffectiveCaps(team_total=None, player_max=None)
     )
+    division_caps: dict[int, EffectiveCaps] = field(default_factory=dict)
 
 
 def with_team_rosters(teams: QuerySet[SeasonTeam]) -> QuerySet[SeasonTeam]:
@@ -75,8 +80,9 @@ def build_viewer(
         viewer.mmrs, viewer.league_member_ids = member_mmrs(
             league, user_ids, seeded=staff
         )
-    if staff:
-        viewer.default_caps = season_default_caps(season, season.divisions.all())
+    divisions = list(season.divisions.all())
+    viewer.default_caps = season_default_caps(season, divisions)
+    viewer.division_caps = division_caps(season, divisions)
     return viewer
 
 
@@ -85,8 +91,12 @@ class SeasonTeamSerializer(serializers.ModelSerializer):
     status_reason = serializers.SerializerMethodField()
     captain = UserSlimSerializer(read_only=True, allow_null=True)
     members = serializers.SerializerMethodField()
+    team_mmr_total_cap = serializers.SerializerMethodField()
+    player_mmr_cap = serializers.SerializerMethodField()
+    total_mmr = serializers.SerializerMethodField()
     average_mmr = serializers.SerializerMethodField()
-    effective_mmr_cap = serializers.SerializerMethodField()
+    max_member_mmr = serializers.SerializerMethodField()
+    mmr_unknown_count = serializers.SerializerMethodField()
 
     class Meta:
         model = SeasonTeam
@@ -99,8 +109,12 @@ class SeasonTeamSerializer(serializers.ModelSerializer):
             "seed",
             "captain",
             "members",
+            "team_mmr_total_cap",
+            "player_mmr_cap",
+            "total_mmr",
             "average_mmr",
-            "effective_mmr_cap",
+            "max_member_mmr",
+            "mmr_unknown_count",
             "registered_at",
         )
         read_only_fields = fields
@@ -147,15 +161,53 @@ class SeasonTeamSerializer(serializers.ModelSerializer):
             else None,
         }
 
-    def get_average_mmr(self, team: SeasonTeam) -> int | None:
-        if not self.viewer.staff:
-            return None
-        ids = [m.user_id for m in shown_rows(team) if m.user_id is not None]
-        return average_of(ids, self.viewer.mmrs)
+    def _caps(self, team: SeasonTeam) -> EffectiveCaps:
+        if team.division_id is None:
+            return self.viewer.default_caps
+        return self.viewer.division_caps.get(team.division_id, self.viewer.default_caps)
 
-    def get_effective_mmr_cap(self, team: SeasonTeam) -> int | None:
+    def _active_entries(self, team: SeasonTeam) -> list[RosterEntry]:
+        return [
+            RosterEntry(user_id=m.user_id, role=m.role)
+            for m in shown_rows(team)
+            if m.active and m.user_id is not None
+        ]
+
+    def _sees_mmr(self, user_id: int) -> bool:
+        viewer = self.viewer
+        return viewer.staff or (
+            viewer.sees_league and user_id in viewer.league_member_ids
+        )
+
+    def _summary(self, team: SeasonTeam, *, players_only: bool) -> RosterMmr | None:
+        entries = self._active_entries(team)
+        if not entries:
+            return None
+        inputs = [e for e in entries if not players_only or e.role == MemberRole.PLAYER]
+        if not all(self._sees_mmr(e.user_id) for e in inputs):
+            return None
+        return roster_mmr(entries, self.viewer.mmrs)
+
+    def get_team_mmr_total_cap(self, team: SeasonTeam) -> int | None:
+        return self._caps(team).team_total
+
+    def get_player_mmr_cap(self, team: SeasonTeam) -> int | None:
+        return self._caps(team).player_max
+
+    def get_total_mmr(self, team: SeasonTeam) -> int | None:
+        summary = self._summary(team, players_only=True)
+        return summary.total if summary else None
+
+    def get_average_mmr(self, team: SeasonTeam) -> int | None:
+        summary = self._summary(team, players_only=True)
+        return summary.average if summary else None
+
+    def get_max_member_mmr(self, team: SeasonTeam) -> int | None:
+        summary = self._summary(team, players_only=False)
+        return summary.max_member_mmr if summary else None
+
+    def get_mmr_unknown_count(self, team: SeasonTeam) -> int | None:
         if not self.viewer.staff:
             return None
-        if team.division is not None:
-            return effective_caps(team, team.division).team_total
-        return self.viewer.default_caps.team_total
+        summary = self._summary(team, players_only=False)
+        return len(summary.unknown_user_ids) if summary else None

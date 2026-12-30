@@ -73,6 +73,12 @@ def effective_caps(team: SeasonTeam, division: Division | None = None) -> Effect
     return _resolve(team.season, division)
 
 
+def division_caps(
+    season: Season, divisions: Iterable[Division]
+) -> dict[int, EffectiveCaps]:
+    return {d.pk: _resolve(season, d) for d in divisions}
+
+
 def season_default_caps(season: Season, divisions: Iterable[Division]) -> EffectiveCaps:
     default = next((d for d in divisions if d.is_default), None)
     return _resolve(season, default)

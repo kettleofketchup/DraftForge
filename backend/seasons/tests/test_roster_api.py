@@ -1096,6 +1096,100 @@ class MmrCapEnforcementTest(RosterBase):
         self.assert_code(admin, 400, "mmr_cap_exceeded")
 
 
+AGGREGATE_FIELDS = ("total_mmr", "average_mmr", "max_member_mmr", "mmr_unknown_count")
+
+
+class TeamMmrAggregatesTest(RosterBase):
+    def set_caps(self, total: int | None = None, player: int | None = None) -> None:
+        Season.objects.filter(pk=self.season.pk).update(
+            team_mmr_total_cap=total, player_mmr_cap=player
+        )
+
+    def view(self, user: CustomUser | None, team: SeasonTeam) -> dict[str, Any]:
+        response = client_for(user).get(team_url(team))
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def make_sub(self, team: SeasonTeam, user: CustomUser) -> None:
+        SeasonTeamMember.objects.filter(team=team, user=user).update(role="substitute")
+
+    def test_staff_sees_total_average_max_and_unknown_count(self) -> None:
+        self.set_caps(total=25000, player=6500)
+        mate = self.member(mmr=3100, league_member=True)
+        unknown = self.member()
+        sub = self.member(mmr=6000, league_member=True)
+        team = self.team([mate, unknown, sub])
+        self.make_sub(team, sub)
+        data = self.view(self.staff, team)
+        self.assertEqual(data["total_mmr"], 3000 + 3100)
+        self.assertEqual(data["average_mmr"], round((3000 + 3100) / 2))
+        self.assertEqual(data["max_member_mmr"], 6000)
+        self.assertEqual(data["mmr_unknown_count"], 1)
+        self.assertEqual(data["team_mmr_total_cap"], 25000)
+        self.assertEqual(data["player_mmr_cap"], 6500)
+
+    def test_captain_with_all_league_member_teammates_sees_total_and_average(
+        self,
+    ) -> None:
+        mate = self.member(mmr=3100, league_member=True)
+        sub = self.member(mmr=7000, league_member=True)
+        team = self.team([mate, sub])
+        self.make_sub(team, sub)
+        data = self.view(self.captain, team)
+        self.assertEqual(data["total_mmr"], 6100)
+        self.assertEqual(data["average_mmr"], 3050)
+        self.assertEqual(data["max_member_mmr"], 7000)
+        self.assertIsNone(data["mmr_unknown_count"])
+
+    def test_captain_with_non_league_teammate_sees_null_aggregates(self) -> None:
+        mate = self.member(mmr=3100, league_member=True)
+        outsider = self.member(mmr=4400)
+        team = self.team([mate, outsider])
+        data = self.view(self.captain, team)
+        for name in AGGREGATE_FIELDS:
+            self.assertIsNone(data[name], name)
+
+    def test_non_league_substitute_hides_only_max(self) -> None:
+        outsider = self.member(mmr=4400)
+        team = self.team([self.member(mmr=3100, league_member=True), outsider])
+        self.make_sub(team, outsider)
+        data = self.view(self.captain, team)
+        self.assertEqual(data["total_mmr"], 6100)
+        self.assertEqual(data["average_mmr"], 3050)
+        self.assertIsNone(data["max_member_mmr"])
+        self.assertIsNone(data["mmr_unknown_count"])
+
+    def test_anonymous_sees_caps_but_no_aggregates(self) -> None:
+        self.set_caps(total=25000, player=6500)
+        team = self.team([self.member(mmr=3100, league_member=True)])
+        data = self.view(None, team)
+        self.assertEqual(data["team_mmr_total_cap"], 25000)
+        self.assertEqual(data["player_mmr_cap"], 6500)
+        for name in AGGREGATE_FIELDS:
+            self.assertIsNone(data[name], name)
+
+    def test_caps_follow_division_override(self) -> None:
+        self.set_caps(total=25000, player=6500)
+        strict = Division.objects.create(
+            season=self.season, name="Strict", order=2, team_mmr_total_cap=12000
+        )
+        team = make_team(self.season, self.captain, division=strict)
+        data = self.view(None, team)
+        self.assertEqual(data["team_mmr_total_cap"], 12000)
+        self.assertEqual(data["player_mmr_cap"], 6500)
+
+    def test_staff_display_equals_enforcement(self) -> None:
+        self.set_caps(total=25000)
+        mates = [self.member(mmr=mmr) for mmr in (6000, 6000, 6000, 4001)]
+        team = self.team(mates, status="pending")
+        self.assertEqual(self.view(self.staff, team)["total_mmr"], 25001)
+        response = client_for(self.admin).post(
+            decision_url(team), {"status": "approved"}, format="json"
+        )
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertEqual(response.json()["mmr_cap"]["actual"], 25001)
+
+
 class PrivateRosterRedactionTest(RosterBase):
     private = True
 
@@ -1122,13 +1216,15 @@ class PrivateRosterRedactionTest(RosterBase):
         self.assertIsNone(captain_view[outsider_mate.pk]["league_mmr"])
         self.assertIsNone(captain_view[outsider_mate.pk]["is_league_member"])
         self.assertEqual(captain_view[league_mate.pk]["league_mmr"], 3100)
+        self.assertIsNone(payload(self.captain)["total_mmr"])
         self.assertIsNone(payload(self.captain)["average_mmr"])
-        self.assertIsNone(payload(self.captain)["effective_mmr_cap"])
+        self.assertIsNone(payload(self.captain)["team_mmr_total_cap"])
 
         viewer = self.member(league_member=True)
         viewer_view = payload(viewer)
         self.assertEqual(set(by_user(viewer_view)), {self.captain.pk, league_mate.pk})
         self.assertEqual(by_user(viewer_view)[league_mate.pk]["league_mmr"], 3100)
+        self.assertIsNone(viewer_view["total_mmr"])
         self.assertIsNone(viewer_view["average_mmr"])
 
         self.assertIsNone(payload(None)["members"])
@@ -1140,8 +1236,9 @@ class PrivateRosterRedactionTest(RosterBase):
         self.assertEqual(staff_members[outsider_mate.pk]["league_mmr"], 4400)
         self.assertFalse(staff_members[outsider_mate.pk]["is_league_member"])
         self.assertTrue(staff_members[league_mate.pk]["is_league_member"])
+        self.assertEqual(staff_view["total_mmr"], 3000 + 3100 + 4400)
         self.assertEqual(staff_view["average_mmr"], round((3000 + 3100 + 4400) / 3))
-        self.assertEqual(staff_view["effective_mmr_cap"], 4200)
+        self.assertEqual(staff_view["team_mmr_total_cap"], 4200)
 
     def test_anonymous_diff_sees_null_before_and_after(self) -> None:
         team = self.team([self.member(mmr=3000)], status="pending")
@@ -1155,6 +1252,7 @@ class PrivateRosterRedactionTest(RosterBase):
         second = client_for(None).get(team_url(team)).json()
         for data in (first, second):
             self.assertIsNone(data["members"])
+            self.assertIsNone(data["total_mmr"])
             self.assertIsNone(data["average_mmr"])
 
 

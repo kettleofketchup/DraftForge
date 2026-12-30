@@ -157,3 +157,23 @@ export function seasonRowSummary(season: SeasonListItem): string {
 export function seasonTitle(season: Pick<SeasonListItem, 'name' | 'number'>) {
   return season.name || `Season ${season.number}`;
 }
+
+type TeamMmr = Pick<
+  SeasonTeamOut,
+  'total_mmr' | 'team_mmr_total_cap' | 'max_member_mmr' | 'player_mmr_cap'
+>;
+
+/** How far the team total is over its cap; null when not over or unknown. */
+export function totalMmrOverBy(team: TeamMmr): number | null {
+  if (team.total_mmr === null || team.team_mmr_total_cap === null) return null;
+  const over = team.total_mmr - team.team_mmr_total_cap;
+  return over > 0 ? over : null;
+}
+
+export function playerAboveMmrCap(team: TeamMmr): boolean {
+  return (
+    team.max_member_mmr !== null &&
+    team.player_mmr_cap !== null &&
+    team.max_member_mmr > team.player_mmr_cap
+  );
+}

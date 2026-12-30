@@ -13,7 +13,7 @@ import { USER_SEARCH_DEBOUNCE_MS } from '~/lib/userSearch';
 import { useUserStore } from '~/store/userStore';
 import { getEligibleUsers, getSeason, registerTeam } from '../api';
 import { RegisterTeamDialog } from '../components/RegisterTeamDialog';
-import { seasonDetail, seasonTeam, userSlim } from './fixtures';
+import { eligibleUser, seasonDetail, seasonTeam, userSlim } from './fixtures';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('../api', () => ({
@@ -23,7 +23,7 @@ vi.mock('../api', () => ({
 }));
 
 const ME = userSlim(5, { username: 'captainme', nickname: 'Cap Me' });
-const ALICE = userSlim(30, { username: 'alice', nickname: 'Alice' });
+const ALICE = eligibleUser(30, { username: 'alice', nickname: 'Alice' });
 
 function renderDialog() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

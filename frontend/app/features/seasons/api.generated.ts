@@ -51,6 +51,28 @@ export const DivisionUpdateSchema = z
   .strict();
 export type DivisionUpdate = z.infer<typeof DivisionUpdateSchema>;
 
+export const EligibleUserOutSchema = z
+  .object({
+    pk: z.number().int(),
+    username: z.string(),
+    nickname: z.union([z.string(), z.null()]),
+    avatar: z.union([z.string(), z.null()]),
+    avatarUrl: z.union([z.string(), z.null()]),
+    discordId: z.union([z.string(), z.null()]),
+    discordNickname: z.union([z.string(), z.null()]),
+    league_mmr: z.union([z.number().int(), z.null()]),
+  })
+  .strict();
+export type EligibleUserOut = z.infer<typeof EligibleUserOutSchema>;
+
+export const EligibleUsersOutSchema = z
+  .object({
+    mode: z.enum(['search', 'exact']),
+    results: z.array(EligibleUserOutSchema),
+  })
+  .strict();
+export type EligibleUsersOut = z.infer<typeof EligibleUsersOutSchema>;
+
 export const GameOutSchema = z
   .object({
     number: z.number().int(),
@@ -521,14 +543,6 @@ export const UserSlimOutSchema = z
   .strict();
 export type UserSlimOut = z.infer<typeof UserSlimOutSchema>;
 
-export const EligibleUsersOutSchema = z
-  .object({
-    mode: z.enum(['search', 'exact']),
-    results: z.array(UserSlimOutSchema),
-  })
-  .strict();
-export type EligibleUsersOut = z.infer<typeof EligibleUsersOutSchema>;
-
 export const MemberOutSchema = z
   .object({
     user: z.union([UserSlimOutSchema, z.null()]),
@@ -549,8 +563,12 @@ export const SeasonTeamOutSchema = z
     seed: z.union([z.number().int(), z.null()]),
     captain: z.union([UserSlimOutSchema, z.null()]),
     members: z.union([z.array(MemberOutSchema), z.null()]),
+    team_mmr_total_cap: z.union([z.number().int(), z.null()]),
+    player_mmr_cap: z.union([z.number().int(), z.null()]),
+    total_mmr: z.union([z.number().int(), z.null()]),
     average_mmr: z.union([z.number().int(), z.null()]),
-    effective_mmr_cap: z.union([z.number().int(), z.null()]),
+    max_member_mmr: z.union([z.number().int(), z.null()]),
+    mmr_unknown_count: z.union([z.number().int(), z.null()]),
     registered_at: z.string().datetime({ offset: true }),
   })
   .strict();

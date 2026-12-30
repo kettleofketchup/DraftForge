@@ -33,18 +33,18 @@ export function SeasonTeamsTable({
   emptyMessage = 'No teams yet.',
 }: SeasonTeamsTableProps) {
   const [rosterTeam, setRosterTeam] = useState<SeasonTeamOut | null>(null);
-  const showAverageMmr = teams.some((t) => t.average_mmr !== null);
+  const showTotalMmr = teams.some((t) => t.total_mmr !== null);
   const cols = useMemo(
     () =>
       makeSeasonTeamColumns({
         testIdPrefix,
         columns,
         divisionNames,
-        showAverageMmr,
+        showTotalMmr,
         actions,
         pending,
       }),
-    [testIdPrefix, columns, divisionNames, showAverageMmr, actions, pending],
+    [testIdPrefix, columns, divisionNames, showTotalMmr, actions, pending],
   );
   return (
     <>

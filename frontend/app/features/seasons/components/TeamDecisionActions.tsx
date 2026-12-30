@@ -3,7 +3,9 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { Label } from '~/components/ui/label';
 import { Textarea } from '~/components/ui/textarea';
+import { DisplayName } from '~/components/user/avatar';
 import { extractApiErrorCode } from '~/lib/apiError';
+import { playerAboveMmrCap, totalMmrOverBy } from '../format';
 import { toastSeasonError, useDecideTeam } from '../mutations';
 import type { SeasonDetail, SeasonTeamOut } from '../schemas';
 import type { SeasonTeamAction } from './seasonTeamColumns';
@@ -17,11 +19,29 @@ const DECIDING_STATUSES: readonly SeasonDetail['status'][] = [
 ];
 
 export function overMmrCap(team: SeasonTeamOut): boolean {
-  return (
-    team.average_mmr !== null &&
-    team.effective_mmr_cap !== null &&
-    team.average_mmr > team.effective_mmr_cap
-  );
+  return totalMmrOverBy(team) !== null || playerAboveMmrCap(team);
+}
+
+/** The "Approve anyway" text, from the team's own MMR fields. */
+export function mmrOverrideDescription(team: SeasonTeamOut): string {
+  const lines: string[] = [];
+  if (playerAboveMmrCap(team)) {
+    const top = (team.members ?? []).find(
+      (m) => m.league_mmr !== null && m.league_mmr === team.max_member_mmr,
+    );
+    const name = top?.user ? DisplayName(top.user) : 'A member';
+    lines.push(
+      `${name} has ${team.max_member_mmr} MMR, above the player cap of ${team.player_mmr_cap}.`,
+    );
+  }
+  if (totalMmrOverBy(team) !== null) {
+    lines.push(
+      `${team.name} total ${team.total_mmr} MMR, above the team cap of ${team.team_mmr_total_cap}.`,
+    );
+  }
+  return lines.length > 0
+    ? lines.join(' ')
+    : `${team.name} is over an MMR cap.`;
 }
 
 export interface TeamDecisionControls {
@@ -112,11 +132,7 @@ export function useTeamDecisionActions(
           if (!open) setOverrideTeam(null);
         }}
         title="Approve anyway?"
-        description={
-          overrideTeam
-            ? `${overrideTeam.name} averages ${overrideTeam.average_mmr ?? '?'} MMR, above the cap of ${overrideTeam.effective_mmr_cap ?? '?'}.`
-            : ''
-        }
+        description={overrideTeam ? mmrOverrideDescription(overrideTeam) : ''}
         confirmLabel="Approve anyway"
         variant="warning"
         isLoading={decide.isPending}
