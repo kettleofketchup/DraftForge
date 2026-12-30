@@ -575,6 +575,7 @@ def change_role(
     role: str,
     *,
     as_admin: bool,
+    override_mmr_cap: bool = False,
 ) -> SeasonTeamMember:
     if member.role == role:
         return member
@@ -582,52 +583,89 @@ def change_role(
         raise errors.season_error(
             errors.CAPTAIN_MUST_PLAY, "The captain must be a player."
         )
-    with transaction.atomic():
-        season = _lock_season(team.season)
-        team = _lock_team(team, season)
-        previous = member.role
-        member.role = role
-        member.save(update_fields=["role"])
-        log_season(
+    season = team.season
+    previous = member.role
+    try:
+        with transaction.atomic():
+            season = _lock_season(team.season)
+            team = _lock_team(team, season)
+            before = tuple(_roster_entries(team))
+            member.role = role
+            member.save(update_fields=["role"])
+            log_season(
+                season,
+                actor,
+                SeasonLogAction.MEMBER_ROLE_CHANGED,
+                team=team,
+                user=member.user,
+                details={"member_id": member.pk, "from": previous, "to": role},
+            )
+            if role == MemberRole.PLAYER:
+                _check_caps(
+                    team,
+                    actor,
+                    override=as_admin and override_mmr_cap,
+                    change=RosterChange(
+                        before=before, changed_user_id=member.user_id, kind="role"
+                    ),
+                )
+            if not as_admin:
+                _back_to_pending(team, ROSTER_CHANGED)
+    except MmrCapRefused as refusal:
+        member.role = previous
+        raise _record_refusal(
             season,
             actor,
-            SeasonLogAction.MEMBER_ROLE_CHANGED,
+            refusal,
             team=team,
-            user=member.user,
-            details={"member_id": member.pk, "from": previous, "to": role},
-        )
-        if not as_admin:
-            _back_to_pending(team, ROSTER_CHANGED)
+            team_name=team.name,
+            user_ids=[member.user_id],
+        ) from None
     return member
 
 
 def rename_team(
     team: SeasonTeam, actor: CustomUser, data: TeamRename, *, as_admin: bool
 ) -> SeasonTeam:
-    with transaction.atomic():
-        season = _lock_season(team.season)
-        team = _lock_team(team, season)
-        _require_active_team(team)
-        if data.name is not None and data.name != team.name:
-            _check_name_free(season, data.name, exclude_pk=team.pk)
-            previous = team.name
-            team.name = data.name
-            try:
-                with transaction.atomic():
-                    team.save(update_fields=["name"])
-            except IntegrityError as exc:
-                raise _integrity_error(exc) from exc
-            log_season(
-                season,
-                actor,
-                SeasonLogAction.TEAM_RENAMED,
-                team=team,
-                details={"from": previous, "to": team.name},
-            )
-            if not as_admin:
-                _back_to_pending(team, TEAM_RENAMED)
-        if data.captain_user_id is not None and data.captain_user_id != team.captain_id:
-            _transfer_captain(team, actor, data.captain_user_id)
+    season = team.season
+    original_name = team.name
+    try:
+        with transaction.atomic():
+            season = _lock_season(team.season)
+            team = _lock_team(team, season)
+            _require_active_team(team)
+            if data.name is not None and data.name != team.name:
+                _check_name_free(season, data.name, exclude_pk=team.pk)
+                previous = team.name
+                team.name = data.name
+                try:
+                    with transaction.atomic():
+                        team.save(update_fields=["name"])
+                except IntegrityError as exc:
+                    raise _integrity_error(exc) from exc
+                log_season(
+                    season,
+                    actor,
+                    SeasonLogAction.TEAM_RENAMED,
+                    team=team,
+                    details={"from": previous, "to": team.name},
+                )
+                if not as_admin:
+                    _back_to_pending(team, TEAM_RENAMED)
+            if (
+                data.captain_user_id is not None
+                and data.captain_user_id != team.captain_id
+            ):
+                _transfer_captain(team, actor, data.captain_user_id)
+    except MmrCapRefused as refusal:
+        raise _record_refusal(
+            season,
+            actor,
+            refusal,
+            team=team,
+            team_name=original_name,
+            user_ids=[data.captain_user_id] if data.captain_user_id is not None else [],
+        ) from None
     return team
 
 
@@ -640,6 +678,7 @@ def _transfer_captain(team: SeasonTeam, actor: Actor, user_id: int) -> None:
     if member is None:
         raise _not_eligible()
     if member.role != MemberRole.PLAYER:
+        before = tuple(_roster_entries(team))
         member.role = MemberRole.PLAYER
         member.save(update_fields=["role"])
         log_season(
@@ -653,6 +692,12 @@ def _transfer_captain(team: SeasonTeam, actor: Actor, user_id: int) -> None:
                 "from": MemberRole.SUBSTITUTE,
                 "to": MemberRole.PLAYER,
             },
+        )
+        _check_caps(
+            team,
+            actor,
+            override=False,
+            change=RosterChange(before=before, changed_user_id=user_id, kind="role"),
         )
     previous = team.captain_id
     team.captain = member.user

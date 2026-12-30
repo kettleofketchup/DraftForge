@@ -338,6 +338,7 @@ class MemberAdd(MemberRef):
 
 class MemberRoleChange(SeasonSchema):
     role: MemberRoleLiteral
+    override_mmr_cap: StrictBool = False
 
 
 class TeamRename(SeasonSchema):

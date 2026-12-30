@@ -197,9 +197,23 @@ def team_member(
     if request.method == "PATCH":
         as_admin = _roster_actor(request, team)
         data = parse_body(MemberRoleChange, request)
-        registration.change_role(
-            team, request.user, member, data.role, as_admin=as_admin
-        )
+        if data.override_mmr_cap and not as_admin:
+            raise errors.season_denied(
+                errors.MMR_OVERRIDE_FORBIDDEN,
+                "Only league admins can override the cap.",
+            )
+        try:
+            registration.change_role(
+                team,
+                request.user,
+                member,
+                data.role,
+                as_admin=as_admin,
+                override_mmr_cap=data.override_mmr_cap,
+            )
+        except ValidationError as exc:
+            _charge_cap_refusal(request, season.league, exc)
+            raise
         return Response(team_payload(request, season, team.pk))
 
     user = _require_auth(request)

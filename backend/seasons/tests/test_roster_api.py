@@ -949,6 +949,152 @@ class MmrCapEnforcementTest(RosterBase):
         self.assert_code(captain, 400, "mmr_cap_exceeded")
         self.assert_code(admin, 400, "mmr_cap_exceeded")
 
+    def sub_team(
+        self, sub_mmr: int, status: str = "pending"
+    ) -> tuple[SeasonTeam, CustomUser]:
+        team = self.team(status=status)
+        sub = self.member(mmr=sub_mmr)
+        SeasonTeamMember.objects.create(team=team, user=sub, role="substitute")
+        return team, sub
+
+    def promote(
+        self, user: CustomUser, team: SeasonTeam, target: CustomUser, **body: Any
+    ) -> Any:
+        return client_for(user).patch(
+            member_url(team, target), {"role": "player", **body}, format="json"
+        )
+
+    def test_captain_sub_to_player_breaking_total_refused(self) -> None:
+        self.set_caps(total=5000)
+        team, sub = self.sub_team(2500)
+        response = self.promote(self.captain, team, sub)
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        body = response.json()["mmr_cap"]
+        self.assertEqual(body["cap_kind"], "team_total")
+        self.assertIsNone(body["member_user_id"])
+        self.assertEqual(body["limit"], 5000)
+        self.assertEqual(self.row(team, sub).role, "substitute")
+        row = self.refusals(team).get()
+        self.assertIsNone(row.target_user_id)
+        self.assertEqual(row.details["user_ids"], [sub.pk])
+        self.assertFalse(
+            SeasonLog.objects.filter(
+                target_team=team, action="member_role_changed"
+            ).exists()
+        )
+
+    def test_sub_to_player_at_total_cap_allowed(self) -> None:
+        self.set_caps(total=5000)
+        team, sub = self.sub_team(2000)
+        response = self.promote(self.captain, team, sub)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.row(team, sub).role, "player")
+
+    def test_over_total_team_can_demote_player(self) -> None:
+        self.set_caps(total=2000)
+        mate = self.member(mmr=2500)
+        team = self.team([mate], status="pending")
+        response = client_for(self.captain).patch(
+            member_url(team, mate), {"role": "substitute"}, format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.row(team, mate).role, "substitute")
+        self.assertFalse(self.refusals(team).exists())
+
+    def test_promote_sub_above_lowered_player_cap_allowed_when_total_ok(self) -> None:
+        self.set_caps(total=20000, player=6500)
+        team, sub = self.sub_team(7000)
+        response = self.promote(self.captain, team, sub)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.row(team, sub).role, "player")
+
+    def test_admin_role_change_override(self) -> None:
+        self.set_caps(total=5000)
+        team, sub = self.sub_team(2500, status="approved")
+        response = self.promote(self.admin, team, sub)
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertEqual(response.json()["mmr_cap"]["actual"], 5500)
+        response = self.promote(self.admin, team, sub, override_mmr_cap=True)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.row(team, sub).role, "player")
+        row = SeasonLog.objects.get(target_team=team, details__override_mmr_cap=True)
+        self.assertEqual(
+            row.details["violations"],
+            [
+                {
+                    "cap_kind": "team_total",
+                    "limit": 5000,
+                    "actual": 5500,
+                    "member_user_id": None,
+                }
+            ],
+        )
+        team.refresh_from_db()
+        self.assertEqual(team.status, "approved")
+
+    def test_captain_role_change_override_forbidden(self) -> None:
+        team, sub = self.sub_team(2500)
+        response = self.promote(self.captain, team, sub, override_mmr_cap=True)
+        self.assert_code(response, 403, "mmr_override_forbidden")
+        self.assertEqual(self.row(team, sub).role, "substitute")
+
+    def test_admin_transfer_promoting_sub_over_total_refused(self) -> None:
+        self.set_caps(total=5000)
+        team, sub = self.sub_team(2500, status="approved")
+        response = client_for(self.admin).patch(
+            team_url(team), {"captain_user_id": sub.pk}, format="json"
+        )
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertEqual(response.json()["mmr_cap"]["cap_kind"], "team_total")
+        team.refresh_from_db()
+        self.assertEqual(team.captain_id, self.captain.pk)
+        self.assertEqual(self.row(team, sub).role, "substitute")
+        self.assertEqual(self.refusals(team).get().details["user_ids"], [sub.pk])
+        self.assertFalse(
+            SeasonLog.objects.filter(
+                target_team=team, action="captain_transferred"
+            ).exists()
+        )
+
+    def test_admin_transfer_rolls_back_rename_on_refusal(self) -> None:
+        self.set_caps(total=5000)
+        team, sub = self.sub_team(2500, status="approved")
+        original = team.name
+        response = client_for(self.admin).patch(
+            team_url(team),
+            {"name": "Renamed", "captain_user_id": sub.pk},
+            format="json",
+        )
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        team.refresh_from_db()
+        self.assertEqual(team.name, original)
+
+    def test_admin_transfer_succeeds_after_override_role_change(self) -> None:
+        self.set_caps(total=5000)
+        team, sub = self.sub_team(2500, status="approved")
+        response = self.promote(self.admin, team, sub, override_mmr_cap=True)
+        self.assertEqual(response.status_code, 200, response.content)
+        response = client_for(self.admin).patch(
+            team_url(team), {"captain_user_id": sub.pk}, format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        team.refresh_from_db()
+        self.assertEqual(team.captain_id, sub.pk)
+
+    def test_search_mode_role_refusal_records_one_lookup(self) -> None:
+        self.set_caps(total=5000)
+        team, sub = self.sub_team(2500)
+        with patch.object(
+            SeasonsMemberLookupThrottle, "allow_request", autospec=True
+        ) as allow:
+            allow.return_value = True
+            captain = self.promote(self.captain, team, sub)
+            self.assertEqual(allow.call_count, 1)
+            admin = self.promote(self.admin, team, sub)
+            self.assertEqual(allow.call_count, 1)
+        self.assert_code(captain, 400, "mmr_cap_exceeded")
+        self.assert_code(admin, 400, "mmr_cap_exceeded")
+
 
 class PrivateRosterRedactionTest(RosterBase):
     private = True

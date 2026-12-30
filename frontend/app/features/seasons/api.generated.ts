@@ -105,7 +105,10 @@ export const MemberRefWithRoleSchema = z
 export type MemberRefWithRole = z.infer<typeof MemberRefWithRoleSchema>;
 
 export const MemberRoleChangeSchema = z
-  .object({ role: z.enum(['player', 'substitute']) })
+  .object({
+    role: z.enum(['player', 'substitute']),
+    override_mmr_cap: z.boolean(),
+  })
   .strict();
 export type MemberRoleChange = z.infer<typeof MemberRoleChangeSchema>;
 
