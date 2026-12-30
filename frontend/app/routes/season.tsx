@@ -1,7 +1,7 @@
-import { Loader2 } from 'lucide-react';
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useLeague } from '~/components/league';
+import { Spinner } from '~/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import {
   ManageTab,
@@ -44,13 +44,13 @@ function TeamsPanel({ season }: { season: SeasonDetail }) {
   if (isLoading) {
     return (
       <div className="flex justify-center py-8">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        <Spinner className="size-6 text-muted-foreground" />
       </div>
     );
   }
   if (isError || !data) {
     return (
-      <p className="py-8 text-center text-destructive">
+      <p className="py-8 text-center text-error" role="alert">
         Could not load the teams.
       </p>
     );
@@ -141,14 +141,15 @@ export default function SeasonPage() {
   if (isLoading) {
     return (
       <div className="flex min-h-[400px] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <Spinner className="size-8 text-muted-foreground" />
       </div>
     );
   }
   if (isError || !season || season.league_id !== leaguePk) {
     return (
       <div
-        className="py-12 text-center text-destructive"
+        className="py-12 text-center text-error"
+        role="alert"
         data-testid="season-not-found"
       >
         Season not found

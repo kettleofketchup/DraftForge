@@ -58,7 +58,7 @@ export function SeasonListRow({ leagueId, season }: Props) {
             data-testid={`season-row-view-${season.pk}`}
           >
             View season
-            <ArrowRight className="ml-1 h-4 w-4" />
+            <ArrowRight aria-hidden />
           </Link>
         </SecondaryButton>
       </div>

@@ -1,6 +1,6 @@
-import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { SecondaryButton } from '~/components/ui/buttons';
+import { Spinner } from '~/components/ui/spinner';
 import { useSeasonTeams } from '../queries';
 import type { SeasonDetail } from '../schemas';
 import { ApprovalsSection } from './ApprovalsSection';
@@ -32,10 +32,12 @@ export function ManageTab({ season }: Props) {
       </div>
       {isLoading ? (
         <div className="flex justify-center py-4">
-          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          <Spinner className="size-5 text-muted-foreground" />
         </div>
       ) : isError || !teams ? (
-        <p className="text-sm text-destructive">Could not load the teams.</p>
+        <p className="text-sm text-error" role="alert">
+          Could not load the teams.
+        </p>
       ) : (
         <>
           <ApprovalsSection season={season} teams={teams} />

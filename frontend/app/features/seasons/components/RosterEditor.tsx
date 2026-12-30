@@ -288,7 +288,7 @@ export function RosterEditor({ season, team }: Props) {
               data-testid="season-team-rename-name"
             />
             {nameError && (
-              <p className="text-sm text-destructive" role="alert">
+              <p className="text-sm text-error" role="alert">
                 {nameError}
               </p>
             )}

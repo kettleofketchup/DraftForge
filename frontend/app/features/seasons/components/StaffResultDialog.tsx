@@ -173,7 +173,7 @@ export function StaffResultDialog({ season, match, onOpenChange }: Props) {
         )}
         {error && (
           <p
-            className="text-sm text-destructive"
+            className="text-sm text-error"
             role="alert"
             data-testid="season-staff-result-error"
           >
