@@ -49,11 +49,15 @@ export function MatchActions({ season, match }: Props) {
           type: 'button' as const,
           size: 'sm' as const,
           onClick: () => staff.open(a.kind, match),
-          'data-testid': a.testId,
         };
         if (a.confirm)
           return (
-            <ConfirmButton key={a.kind} variant="success" {...props}>
+            <ConfirmButton
+              key={a.kind}
+              variant="success"
+              {...props}
+              data-testid={a.testId}
+            >
               {a.label}
             </ConfirmButton>
           );
@@ -61,7 +65,7 @@ export function MatchActions({ season, match }: Props) {
           ? DestructiveButton
           : SecondaryButton;
         return (
-          <ActionButton key={a.kind} {...props}>
+          <ActionButton key={a.kind} {...props} data-testid={a.testId}>
             {a.label}
           </ActionButton>
         );
