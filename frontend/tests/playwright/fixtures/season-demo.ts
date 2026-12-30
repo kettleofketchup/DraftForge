@@ -29,6 +29,7 @@ export const CaptainsDemoDataSchema = z.object({
   disabled_league_pk: z.number().int(),
   season_pk: z.number().int(),
   registration_season_pk: z.number().int(),
+  spring_team_pk: z.number().int(),
   match_pks: z.object({
     report: z.number().int(),
     reschedule: z.number().int(),
@@ -41,6 +42,7 @@ export const CaptainsDemoDataSchema = z.object({
     captainA: DemoUserSchema,
     captainB: DemoUserSchema,
     free_player: DemoUserSchema,
+    free_star: DemoUserSchema,
   }),
 });
 export type CaptainsDemoData = z.infer<typeof CaptainsDemoDataSchema>;
