@@ -30,6 +30,12 @@ from seasons.selectors import (
     roster_locked,
 )
 from seasons.services.lifecycle import Actor, log_season
+from seasons.services.mmr_caps import (
+    CapViolation,
+    RosterEntry,
+    effective_caps,
+    find_violations,
+)
 from seasons.services.withdrawal import withdraw_team
 from telemetry.logging import get_logger
 
@@ -41,6 +47,10 @@ DECIDABLE_STATUSES: frozenset[str] = frozenset(
 ROSTER_CHANGED = "roster changed"
 TEAM_RENAMED = "team renamed"
 NAME_CONSTRAINT = "seasons_team_active_name_uniq"
+CAP_DETAIL: dict[str, str] = {
+    "team_total": "This change would put the team over the team MMR total cap.",
+    "player_max": "This change would put a member above the maximum player MMR.",
+}
 
 
 def _actor_id(actor: Actor) -> int | None:
@@ -191,38 +201,53 @@ def team_average_mmr(team: SeasonTeam) -> int | None:
     return average_of(ids, mmrs)
 
 
-def effective_mmr_cap(team: SeasonTeam, division: Division | None = None) -> int | None:
-    division = division or team.division
-    if division is None:
-        division = team.season.divisions.filter(is_default=True).first()
-    if division is not None and division.mmr_cap is not None:
-        return division.mmr_cap
-    return team.season.mmr_cap
+def _roster_entries(team: SeasonTeam) -> list[RosterEntry]:
+    return [
+        RosterEntry(user_id=user_id, role=role)
+        for user_id, role in SeasonTeamMember.objects.filter(
+            team=team, active=True, user__isnull=False
+        ).values_list("user_id", "role")
+    ]
 
 
-def _check_cap(
+def _violation_details(violations: list[CapViolation]) -> list[dict[str, object]]:
+    return [
+        {
+            "cap_kind": v.kind,
+            "limit": v.limit,
+            "actual": v.actual,
+            "member_user_id": v.member_user_id,
+        }
+        for v in violations
+    ]
+
+
+def _check_caps(
     team: SeasonTeam,
     actor: Actor,
     *,
     override: bool,
     division: Division | None = None,
 ) -> None:
-    cap = effective_mmr_cap(team, division)
-    if cap is None:
+    caps = effective_caps(team, division)
+    if caps.team_total is None and caps.player_max is None:
         return
-    average = team_average_mmr(team)
-    if average is None or average <= cap:
+    entries = _roster_entries(team)
+    mmrs, _ = member_mmrs(team.season.league, {e.user_id for e in entries}, seeded=True)
+    violations = find_violations(caps, entries, mmrs)
+    if not violations:
         return
     if not override:
         raise errors.season_error(
-            errors.MMR_CAP_EXCEEDED, "The team's average MMR is over the cap."
+            errors.MMR_CAP_EXCEEDED, CAP_DETAIL[violations[0].kind]
         )
+    details = _violation_details(violations)
     log_season(
         team.season,
         actor,
         SeasonLogAction.TEAM_DECISION,
         team=team,
-        details={"override_mmr_cap": True},
+        details={"override_mmr_cap": True, "violations": details},
     )
     log.info(
         "season_mmr_cap_overridden",
@@ -231,6 +256,7 @@ def _check_cap(
         season_id=team.season_id,
         team_id=team.pk,
         actor_id=_actor_id(actor),
+        violations=details,
     )
 
 
@@ -390,7 +416,7 @@ def add_member(
             details={"member_id": member.pk, "role": role},
         )
         if as_admin:
-            _check_cap(team, actor, override=override_mmr_cap)
+            _check_caps(team, actor, override=override_mmr_cap)
             if team.status == TeamStatus.APPROVED:
                 _ensure_league_users(season.league, [user])
         else:
@@ -588,7 +614,9 @@ def decide(
             team.division = (
                 division or team.division or season.divisions.get(is_default=True)
             )
-            _check_cap(team, actor, override=data.override_mmr_cap)
+            _check_caps(
+                team, actor, override=data.override_mmr_cap, division=team.division
+            )
             users = list(CustomUser.objects.filter(pk__in=[m.user_id for m in members]))
             _ensure_league_users(season.league, users)
             team.status = TeamStatus.APPROVED

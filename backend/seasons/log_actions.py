@@ -34,3 +34,4 @@ class SeasonLogAction(models.TextChoices):
     PLAYOFFS_GENERATED = "playoffs_generated", "Playoffs generated"
     IDENTITY_MERGED = "identity_merged", "Identity merged"
     IDENTITY_FORGOTTEN = "identity_forgotten", "Identity forgotten"
+    MMR_CAP_REFUSED = "mmr_cap_refused", "MMR cap refused"

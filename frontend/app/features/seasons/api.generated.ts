@@ -17,7 +17,11 @@ export const DivisionCreateSchema = z
   .object({
     name: z.string().min(1).max(64),
     order: z.union([z.number().int().gte(0).lte(1000), z.null()]),
-    mmr_cap: z.union([z.number().int().gte(1).lte(100000), z.null()]),
+    team_mmr_total_cap: z.union([
+      z.number().int().gte(1).lte(500000),
+      z.null(),
+    ]),
+    player_mmr_cap: z.union([z.number().int().gte(1).lte(20000), z.null()]),
   })
   .strict();
 export type DivisionCreate = z.infer<typeof DivisionCreateSchema>;
@@ -28,7 +32,8 @@ export const DivisionOutSchema = z
     name: z.string(),
     order: z.number().int(),
     is_default: z.boolean(),
-    mmr_cap: z.union([z.number().int(), z.null()]),
+    team_mmr_total_cap: z.union([z.number().int(), z.null()]),
+    player_mmr_cap: z.union([z.number().int(), z.null()]),
   })
   .strict();
 export type DivisionOut = z.infer<typeof DivisionOutSchema>;
@@ -37,7 +42,11 @@ export const DivisionUpdateSchema = z
   .object({
     name: z.union([z.string().min(1).max(64), z.null()]),
     order: z.union([z.number().int().gte(0).lte(1000), z.null()]),
-    mmr_cap: z.union([z.number().int().gte(1).lte(100000), z.null()]),
+    team_mmr_total_cap: z.union([
+      z.number().int().gte(1).lte(500000),
+      z.null(),
+    ]),
+    player_mmr_cap: z.union([z.number().int().gte(1).lte(20000), z.null()]),
   })
   .strict();
 export type DivisionUpdate = z.infer<typeof DivisionUpdateSchema>;
@@ -197,7 +206,11 @@ export const SeasonCreateSchema = z
     ]),
     roster_min: z.number().int().gte(1).lte(50),
     roster_max: z.number().int().gte(1).lte(50),
-    mmr_cap: z.union([z.number().int().gte(1).lte(100000), z.null()]),
+    team_mmr_total_cap: z.union([
+      z.number().int().gte(1).lte(500000),
+      z.null(),
+    ]),
+    player_mmr_cap: z.union([z.number().int().gte(1).lte(20000), z.null()]),
     format: z.enum(['single_round_robin', 'double_round_robin', 'swiss']),
     swiss_rounds: z.union([z.number().int().gte(1).lte(31), z.null()]),
     match_best_of: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -266,7 +279,11 @@ export const SeasonUpdateSchema = z
     ]),
     roster_min: z.union([z.number().int().gte(1).lte(50), z.null()]),
     roster_max: z.union([z.number().int().gte(1).lte(50), z.null()]),
-    mmr_cap: z.union([z.number().int().gte(1).lte(100000), z.null()]),
+    team_mmr_total_cap: z.union([
+      z.number().int().gte(1).lte(500000),
+      z.null(),
+    ]),
+    player_mmr_cap: z.union([z.number().int().gte(1).lte(20000), z.null()]),
     format: z.union([
       z.enum(['single_round_robin', 'double_round_robin', 'swiss']),
       z.null(),
@@ -566,7 +583,8 @@ export const SeasonDetailSchema = z
     ]),
     roster_min: z.number().int(),
     roster_max: z.number().int(),
-    mmr_cap: z.union([z.number().int(), z.null()]),
+    team_mmr_total_cap: z.union([z.number().int(), z.null()]),
+    player_mmr_cap: z.union([z.number().int(), z.null()]),
     format: z.enum(['single_round_robin', 'double_round_robin', 'swiss']),
     swiss_rounds: z.union([z.number().int(), z.null()]),
     match_best_of: z.union([z.literal(1), z.literal(2), z.literal(3)]),

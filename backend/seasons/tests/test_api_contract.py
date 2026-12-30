@@ -55,13 +55,16 @@ class SeasonApiContractTest(MatrixCase):
         cls.season = make_season(
             cls.league,
             status="registration_open",
-            mmr_cap=4000,
+            team_mmr_total_cap=20000,
+            player_mmr_cap=6500,
             registration_opens_at=now,
             registration_closes_at=now + timedelta(days=7),
             roster_lock_at=now + timedelta(days=8),
             season_starts_at=now + timedelta(days=10),
         )
-        Division.objects.create(season=cls.season, name="Upper", order=1, mmr_cap=5000)
+        Division.objects.create(
+            season=cls.season, name="Upper", order=1, team_mmr_total_cap=25000
+        )
         make_season(cls.league)
         cls.teams = attach_role_teams(cls.roles, cls.season)
 

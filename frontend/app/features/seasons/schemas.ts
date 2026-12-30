@@ -49,8 +49,8 @@ export type SeasonDateField = (typeof SEASON_DATE_FIELDS)[number];
 export const SEASON_NAME_MAX = 100;
 export const SEASON_DESCRIPTION_MAX = 10000;
 
-const optionalInt = (min: number, max: number) =>
-  z.number().int().min(min).max(max).nullable();
+const optionalInt = (min: number, max: number, message?: string) =>
+  z.number().int(message).min(min, message).max(max, message).nullable();
 
 /** The season form: dates are datetime-local strings in `timezone`, `match_time` is HH:MM. */
 export const SeasonFormSchema = z
@@ -81,7 +81,16 @@ export const SeasonFormSchema = z
       .int()
       .min(1)
       .max(50),
-    mmr_cap: optionalInt(1, 100000),
+    team_mmr_total_cap: optionalInt(
+      1,
+      500000,
+      'Team MMR total cap must be between 1 and 500000',
+    ),
+    player_mmr_cap: optionalInt(
+      1,
+      20000,
+      'Maximum player MMR must be between 1 and 20000',
+    ),
     format: SeasonCreateSchema.shape.format,
     swiss_rounds: optionalInt(1, 31),
     match_best_of: SeasonCreateSchema.shape.match_best_of,
@@ -132,7 +141,8 @@ export function seasonFormDefaults(timezone: string): SeasonFormValues {
     season_starts_at: '',
     roster_min: 5,
     roster_max: 7,
-    mmr_cap: null,
+    team_mmr_total_cap: null,
+    player_mmr_cap: null,
     format: 'single_round_robin',
     swiss_rounds: null,
     match_best_of: 2,
@@ -158,7 +168,8 @@ export function seasonFormFromDetail(season: SeasonDetail): SeasonFormValues {
     season_starts_at: utcToLocalInput(season.season_starts_at, tz),
     roster_min: season.roster_min,
     roster_max: season.roster_max,
-    mmr_cap: season.mmr_cap,
+    team_mmr_total_cap: season.team_mmr_total_cap,
+    player_mmr_cap: season.player_mmr_cap,
     format: season.format,
     swiss_rounds: season.swiss_rounds,
     match_best_of: season.match_best_of,

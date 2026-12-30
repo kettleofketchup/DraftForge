@@ -70,7 +70,8 @@ export const ALWAYS_EDITABLE_FIELDS = [
 export const SEASON_CONFIG_FIELDS = [
   'roster_min',
   'roster_max',
-  'mmr_cap',
+  'team_mmr_total_cap',
+  'player_mmr_cap',
   'format',
   'swiss_rounds',
   'match_best_of',

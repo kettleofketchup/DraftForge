@@ -11,6 +11,11 @@ from seasons.models import Season, SeasonTeam, SeasonTeamMember
 from seasons.permissions import AnyUser, can_staff
 from seasons.selectors import shown_roster_reason
 from seasons.serializers.users import UserSlimSerializer
+from seasons.services.mmr_caps import (
+    EffectiveCaps,
+    effective_caps,
+    season_default_caps,
+)
 from seasons.services.registration import average_of, member_mmrs
 from user.querysets import with_user_profiles
 
@@ -24,7 +29,9 @@ class TeamViewer:
     private: bool
     league_member_ids: set[int] = field(default_factory=set)
     mmrs: dict[int, int] = field(default_factory=dict)
-    default_cap: int | None = None
+    default_caps: EffectiveCaps = field(
+        default_factory=lambda: EffectiveCaps(team_total=None, player_max=None)
+    )
 
 
 def with_team_rosters(teams: QuerySet[SeasonTeam]) -> QuerySet[SeasonTeam]:
@@ -69,12 +76,7 @@ def build_viewer(
             league, user_ids, seeded=staff
         )
     if staff:
-        default = next((d for d in season.divisions.all() if d.is_default), None)
-        viewer.default_cap = (
-            default.mmr_cap
-            if default is not None and default.mmr_cap is not None
-            else season.mmr_cap
-        )
+        viewer.default_caps = season_default_caps(season, season.divisions.all())
     return viewer
 
 
@@ -154,8 +156,6 @@ class SeasonTeamSerializer(serializers.ModelSerializer):
     def get_effective_mmr_cap(self, team: SeasonTeam) -> int | None:
         if not self.viewer.staff:
             return None
-        if team.division is not None and team.division.mmr_cap is not None:
-            return team.division.mmr_cap
         if team.division is not None:
-            return team.season.mmr_cap
-        return self.viewer.default_cap
+            return effective_caps(team, team.division).team_total
+        return self.viewer.default_caps.team_total

@@ -70,7 +70,12 @@ export function DivisionsSection({ season, teams }: Props) {
         });
         toast.success('Division renamed');
       } else {
-        await create.mutateAsync({ name: trimmed, order: null, mmr_cap: null });
+        await create.mutateAsync({
+          name: trimmed,
+          order: null,
+          team_mmr_total_cap: null,
+          player_mmr_cap: null,
+        });
         toast.success('Division added');
       }
       setEditing(null);

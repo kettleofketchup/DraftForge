@@ -215,6 +215,53 @@ describe('SeasonFormDialog', () => {
     expect(screen.getByTestId('season-form-roster_max')).toBeDisabled();
   });
 
+  it('submits blank MMR caps as null', async () => {
+    renderForm(CREATE);
+    expect(screen.getByLabelText('Team MMR total cap')).toHaveValue(null);
+    expect(screen.getByLabelText('Maximum player MMR')).toHaveValue(null);
+    submit();
+    await waitFor(() => expect(createSeason).toHaveBeenCalled());
+    const [, body] = vi.mocked(createSeason).mock.calls[0];
+    expect(body.team_mmr_total_cap).toBeNull();
+    expect(body.player_mmr_cap).toBeNull();
+  });
+
+  it('accepts independent MMR caps with no cross-field rule', async () => {
+    renderForm(CREATE);
+    change('season-form-team_mmr_total_cap', '5000');
+    change('season-form-player_mmr_cap', '6500');
+    submit();
+    await waitFor(() => expect(createSeason).toHaveBeenCalled());
+    const [, body] = vi.mocked(createSeason).mock.calls[0];
+    expect(body.team_mmr_total_cap).toBe(5000);
+    expect(body.player_mmr_cap).toBe(6500);
+  });
+
+  it('refuses MMR caps above their bounds', async () => {
+    renderForm(CREATE);
+    change('season-form-team_mmr_total_cap', '500001');
+    change('season-form-player_mmr_cap', '20001');
+    submit();
+    expect(
+      await screen.findByText(
+        'Team MMR total cap must be between 1 and 500000',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Maximum player MMR must be between 1 and 20000'),
+    ).toBeInTheDocument();
+    expect(createSeason).not.toHaveBeenCalled();
+  });
+
+  it('locks both MMR caps once registration closes', () => {
+    renderForm({
+      kind: 'edit',
+      season: seasonDetail({ status: 'registration_closed' }),
+    });
+    expect(screen.getByTestId('season-form-team_mmr_total_cap')).toBeDisabled();
+    expect(screen.getByTestId('season-form-player_mmr_cap')).toBeDisabled();
+  });
+
   it('toasts the server error code', async () => {
     vi.mocked(createSeason).mockRejectedValue({
       response: { data: { detail: 'Bad dates.', code: 'invalid_dates' } },
