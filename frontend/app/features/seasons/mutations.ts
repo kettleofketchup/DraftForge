@@ -249,7 +249,10 @@ export function useChangeRole(season: SeasonRef) {
   const viewerPk = useSeasonViewerPk();
   return useMutation({
     mutationFn: ({ teamId, userId, role }: ChangeRoleVars) =>
-      changeMemberRole(season.pk, teamId, userId, { role }),
+      changeMemberRole(season.pk, teamId, userId, {
+        role,
+        override_mmr_cap: false,
+      }),
     onSuccess: () => invalidate(client, rosterKeys(viewerPk, season)),
   });
 }
