@@ -38,13 +38,29 @@ export function MmrCapSummary({ team, testIdPrefix }: Props) {
       data-testid={`${testIdPrefix}-mmr-summary`}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {total && <span>{total}</span>}
-        {team.average_mmr !== null && <span>Avg {team.average_mmr}</span>}
-        {player && <span>{player}</span>}
-        {overBy !== null && (
-          <Badge variant="destructive">Over by {overBy}</Badge>
+        {total && (
+          <span
+            className="inline-flex items-center gap-2"
+            data-testid={`${testIdPrefix}-mmr-total`}
+          >
+            {total}
+            {overBy !== null && (
+              <Badge variant="destructive">Over by {overBy}</Badge>
+            )}
+          </span>
         )}
-        {playerOver && <Badge variant="destructive">Player above cap</Badge>}
+        {team.average_mmr !== null && <span>Avg {team.average_mmr}</span>}
+        {player && (
+          <span
+            className="inline-flex items-center gap-2"
+            data-testid={`${testIdPrefix}-mmr-player`}
+          >
+            {player}
+            {playerOver && (
+              <Badge variant="destructive">Player above cap</Badge>
+            )}
+          </span>
+        )}
       </div>
       {unknown > 0 && (
         <span>
