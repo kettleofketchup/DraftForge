@@ -179,17 +179,70 @@ Every season starts with one division, *Main*. Before the schedule exists you
 can add divisions, rename them and move pending or approved teams between them
 from the Manage tab. Once the regular season starts, divisions are fixed.
 
+**Edit** on a division card changes its name and its own
+[MMR caps](#mmr-caps). Leave a cap blank to use the season's value. Division
+caps can be changed only while the season is a draft or registration is open;
+the name stays editable until the schedule exists.
+
 ### Approvals
 
 When teams are waiting for a decision, the Manage tab lists them under
 **Approvals** (the Teams tab offers the same Approve and Reject actions). Each
-pending team shows its average MMR against the cap that applies to it, and the
-players who are not yet league members: approving the team makes them members.
+pending team shows its team MMR total against the total cap that applies to it
+(with *Over by N* when it is above), its highest member's MMR against the
+maximum player MMR, and the players who are not yet league members: approving
+the team makes them members. Click a team to see each member's MMR.
 
-- **Approve** accepts the team. If its average MMR is above the cap, you are
-  asked to **Approve anyway** first.
+- **Approve** accepts the team. If it is above either MMR cap, you are told
+  which cap and by how much, and asked to **Approve anyway** first.
 - **Reject** asks for an optional reason, which the captain sees. The team's
   name becomes free for another team.
+
+### MMR caps
+
+A season can set two MMR caps. Both are optional and independent: set either,
+both or neither in the **Roster** group of the season form.
+
+| Cap | Rule |
+|---|---|
+| **Team MMR total cap** | The MMR of the team's players, added up, must not be above it. Substitutes do not count |
+| **Maximum player MMR** | No one on the roster, players and substitutes alike, may have MMR above it |
+
+A team exactly at a cap is allowed. Someone with no MMR counts as 0 toward the
+total and never breaks the player cap; league admins see a **No MMR** badge on
+them. The MMR used is the member's MMR in this league.
+
+Each division can override either cap with its own value (see
+[Divisions](#divisions)); a team uses its division's value where one is set and
+the season's otherwise. Caps are fixed once registration closes.
+
+The caps are checked when a team registers, when a member is added, when a
+substitute is moved into the player role (including a captain change that
+promotes a substitute), and when a team is approved. On roster changes, a change
+is refused only if it creates a breach or makes one worse, so a team that is
+already over a cap can still add a low-MMR substitute or move a player to
+substitute. Moving someone into the player role checks only the team total,
+since the player cap already applied to them as a substitute. The error says
+which cap was broken.
+
+League admins can approve a team that is over a cap with **Approve anyway**.
+Because every roster change is checked, the approvals list shows an over-cap
+team only after a cap edit, an MMR change (an MMR sync or an account merge), or
+an admin override.
+
+#### Who sees MMR
+
+The MMR caps themselves are public. Individual MMR is not:
+
+- **League staff and league admins** always see every member's MMR, the team
+  total, the average and the numbers in a cap error.
+- **Captains and other league viewers** see a member's MMR only if that member
+  already belongs to the league, normally from an earlier approved team. They
+  see the team total, the average and a cap error's number only when every
+  player involved already belongs to the league. A first-season roster of new
+  players therefore shows the captain no numbers, only the caps; a refused
+  change then names the cap without the team's MMR.
+- **Everyone else** sees no MMR.
 
 ## Playing in a season (captains and players)
 
@@ -212,14 +265,20 @@ username** instead: type it and press Enter (or select **Look up**). Exact
 lookups are rate limited, so the picker never looks a name up while you type.
 
 The dialog shows how many people are on the roster against the season's roster
-size. It never shows MMR: the MMR cap is checked by league admins when they
-approve the team.
+size. Picker results show a member's MMR only to people who can already see it
+(see [Who sees MMR](#who-sees-mmr)). If the roster breaks one of the season's
+[MMR caps](#mmr-caps), **Register** is refused with a message naming the cap.
 
 ### Rosters and roster lock
 
 A captain edits the team from the **Your team** card on the Overview tab:
 rename the team, add members, remove them, or switch someone between player and
 substitute. The captain is always a player.
+
+Each member's MMR is shown next to their name, with the team's MMR total
+against the total cap, the average, and the maximum player MMR below the
+roster, as far as you can see them (see [Who sees MMR](#who-sees-mmr)). A change
+that would break an MMR cap is refused with a message saying which cap.
 
 Changing an **approved** team (a rename or any roster change) sends it back to
 *pending*, so a league admin reviews the new roster. The captain is asked to
