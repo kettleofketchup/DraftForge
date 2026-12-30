@@ -94,6 +94,7 @@ populate_imports=(
     backend/seasons/engine/swiss.py
     backend/seasons/errors.py
     backend/seasons/services/lifecycle.py
+    backend/seasons/services/mmr_caps.py
     backend/seasons/services/playoffs.py
     backend/seasons/services/registration.py
     backend/seasons/services/reschedule.py
