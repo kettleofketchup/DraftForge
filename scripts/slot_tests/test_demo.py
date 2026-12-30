@@ -201,3 +201,12 @@ def test_trim_default_still_trims_everything(trim_videos: FakeFfmpeg) -> None:
     assert set(by_input) == {"season_organizer.webm", "snake_draft.webm"}
     snake = by_input["snake_draft.webm"]
     assert snake[snake.index("-ss") + 1] == "3.0"
+
+
+def test_trim_reencodes_so_the_cut_lands_between_keyframes(
+    trim_videos: FakeFfmpeg,
+) -> None:
+    assert demo.main(["trim", "--metadata-only"]) == 0
+    [argv] = trim_videos.argvs
+    assert "copy" not in argv
+    assert argv[argv.index("-c:v") + 1] == "libvpx-vp9"
