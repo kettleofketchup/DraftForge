@@ -210,3 +210,7 @@ def test_trim_reencodes_so_the_cut_lands_between_keyframes(
     [argv] = trim_videos.argvs
     assert "copy" not in argv
     assert argv[argv.index("-c:v") + 1] == "libvpx-vp9"
+
+
+def test_season_organizer_gif_starts_on_the_confirm_act() -> None:
+    assert demo.GIF_START_OVERRIDES["season_organizer.webm"] == 80
