@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
+import {
+  BrandSelect,
+  BrandSelectContent,
+  BrandSelectItem,
+  BrandSelectTrigger,
+  SelectValue,
+} from '~/components/ui/brand-select';
 import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
 import { Card } from '~/components/ui/card';
 import { FormDialog } from '~/components/ui/dialogs';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '~/components/ui/select';
 import {
   toastSeasonError,
   useAssignDivision,
@@ -142,28 +142,28 @@ export function DivisionsSection({ season, teams }: Props) {
               className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between"
             >
               <span className="text-sm wrap-anywhere">{t.name}</span>
-              <Select
+              <BrandSelect
                 value={
                   t.division_id !== null ? String(t.division_id) : undefined
                 }
                 onValueChange={(v) => void onAssign(t, Number(v))}
                 disabled={!editable || assign.isPending}
               >
-                <SelectTrigger
+                <BrandSelectTrigger
                   className="w-full sm:w-48"
                   aria-label={`Division for ${t.name}`}
                   data-testid={`season-division-assign-${t.pk}`}
                 >
                   <SelectValue placeholder="Division" />
-                </SelectTrigger>
-                <SelectContent>
+                </BrandSelectTrigger>
+                <BrandSelectContent>
                   {season.divisions.map((d) => (
-                    <SelectItem key={d.pk} value={String(d.pk)}>
+                    <BrandSelectItem key={d.pk} value={String(d.pk)}>
                       {d.name}
-                    </SelectItem>
+                    </BrandSelectItem>
                   ))}
-                </SelectContent>
-              </Select>
+                </BrandSelectContent>
+              </BrandSelect>
             </div>
           ))}
         </div>

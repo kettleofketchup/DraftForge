@@ -1,10 +1,10 @@
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
+  BrandSelect,
+  BrandSelectContent,
+  BrandSelectItem,
+  BrandSelectTrigger,
   SelectValue,
-} from '~/components/ui/select';
+} from '~/components/ui/brand-select';
 import type { MemberRole } from '../schemas';
 
 const ROLE_LABELS: Record<MemberRole, string> = {
@@ -28,25 +28,25 @@ export function RoleSelect({
   testId,
 }: Props) {
   return (
-    <Select
+    <BrandSelect
       value={value}
       onValueChange={(v) => onChange(v as MemberRole)}
       disabled={disabled}
     >
-      <SelectTrigger
+      <BrandSelectTrigger
         className="w-full sm:w-36"
         aria-label={label}
         data-testid={testId}
       >
         <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
+      </BrandSelectTrigger>
+      <BrandSelectContent>
         {(Object.keys(ROLE_LABELS) as MemberRole[]).map((role) => (
-          <SelectItem key={role} value={role}>
+          <BrandSelectItem key={role} value={role}>
             {ROLE_LABELS[role]}
-          </SelectItem>
+          </BrandSelectItem>
         ))}
-      </SelectContent>
-    </Select>
+      </BrandSelectContent>
+    </BrandSelect>
   );
 }

@@ -91,6 +91,15 @@ describe('RosterEditor', () => {
     expect(screen.getByTestId('season-roster-remove-21')).toBeInTheDocument();
   });
 
+  it('renders the role picker with the brand select trigger', () => {
+    renderEditor(team('pending'));
+    expect(screen.getByTestId('season-roster-role-21')).toHaveClass(
+      'from-selection/20',
+      'w-full',
+      'sm:w-36',
+    );
+  });
+
   it('changes a pending team without a confirm step', async () => {
     renderEditor(team('pending'));
     fireEvent.click(screen.getByTestId('season-roster-remove-21'));

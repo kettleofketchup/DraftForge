@@ -101,6 +101,15 @@ describe('DivisionsSection', () => {
     expect(screen.queryByTestId('season-division-assign-2')).toBeNull();
   });
 
+  it('renders the division picker with the brand select trigger', () => {
+    renderSection(
+      seasonDetail({ status: 'registration_open', divisions: TWO_DIVISIONS }),
+    );
+    expect(screen.getByTestId('season-division-assign-1')).toHaveClass(
+      'from-selection/20',
+    );
+  });
+
   it('disables add, rename and assign once the schedule exists', () => {
     renderSection(
       seasonDetail({ status: 'regular_season', divisions: TWO_DIVISIONS }),
