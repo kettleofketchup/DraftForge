@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { DestructiveButton, PrimaryButton } from '~/components/ui/buttons';
+import {
+  DestructiveButton,
+  PrimaryButton,
+  SecondaryButton,
+} from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { SEASON_STATUS_LABELS } from '../format';
 import { toastSeasonError, useTransitionSeason } from '../mutations';
@@ -56,6 +60,34 @@ export const TRANSITION_COPY: Record<SeasonStatus, TransitionCopy> = {
   },
 };
 
+export const LIFECYCLE_ORDER: readonly SeasonStatus[] = [
+  'draft',
+  'registration_open',
+  'registration_closed',
+  'regular_season',
+  'playoffs',
+  'completed',
+];
+
+export type TransitionButtonKind = 'primary' | 'secondary' | 'destructive';
+
+export function transitionButton(
+  from: SeasonStatus,
+  to: SeasonStatus,
+): TransitionButtonKind {
+  if (to === 'cancelled') return 'destructive';
+  if (LIFECYCLE_ORDER.indexOf(to) < LIFECYCLE_ORDER.indexOf(from)) {
+    return 'secondary';
+  }
+  return 'primary';
+}
+
+const TRANSITION_BUTTONS = {
+  primary: PrimaryButton,
+  secondary: SecondaryButton,
+  destructive: DestructiveButton,
+} as const;
+
 interface Props {
   season: SeasonDetail;
 }
@@ -96,18 +128,17 @@ export function LifecycleBar({ season }: Props) {
       {next.length > 0 && (
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {next.map((to) => {
-            const Button = TRANSITION_COPY[to].destructive
-              ? DestructiveButton
-              : PrimaryButton;
+            const ActionButton =
+              TRANSITION_BUTTONS[transitionButton(season.status, to)];
             return (
-              <Button
+              <ActionButton
                 key={to}
                 size="sm"
                 onClick={() => setTarget(to)}
                 data-testid={`season-transition-${to}`}
               >
                 {TRANSITION_COPY[to].label}
-              </Button>
+              </ActionButton>
             );
           })}
         </div>

@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { transitionSeason } from '../api';
-import { LifecycleBar } from '../components/LifecycleBar';
+import { LifecycleBar, transitionButton } from '../components/LifecycleBar';
 import { allowedTransitions } from '../permissions';
 import type { SeasonDetail } from '../schemas';
 import { seasonDetail } from './fixtures';
@@ -59,6 +59,63 @@ describe('allowedTransitions', () => {
       'cancelled',
     ]);
   });
+});
+
+describe('transitionButton', () => {
+  it('makes forward steps primary, backward secondary, cancel destructive', () => {
+    expect(transitionButton('registration_closed', 'registration_open')).toBe(
+      'secondary',
+    );
+    expect(transitionButton('registration_closed', 'regular_season')).toBe(
+      'primary',
+    );
+    expect(transitionButton('registration_open', 'cancelled')).toBe(
+      'destructive',
+    );
+    expect(transitionButton('regular_season', 'completed')).toBe('primary');
+    expect(transitionButton('registration_open', 'draft')).toBe('secondary');
+  });
+});
+
+describe('LifecycleBar button kinds', () => {
+  it('reopening registration is secondary when closed', () => {
+    renderBar(seasonDetail({ status: 'registration_closed' }));
+    expect(
+      screen.getByTestId('season-transition-registration_open').className,
+    ).toContain('from-selection/30');
+    expect(
+      screen.getByTestId('season-transition-regular_season').className,
+    ).toContain('--brand-gradient');
+    expect(
+      screen.getByTestId('season-transition-cancelled').className,
+    ).toContain('from-destructive/60');
+  });
+
+  it.each([
+    [0, 'completed', 'playoffs'],
+    [4, 'playoffs', 'completed'],
+  ] as const)(
+    'regular season with playoff_size %i: %s primary, cancel destructive',
+    (playoffSize, forward, absent) => {
+      renderBar(
+        seasonDetail({ status: 'regular_season', playoff_size: playoffSize }),
+      );
+      expect(
+        screen.getByTestId(`season-transition-${forward}`).className,
+      ).toContain('--brand-gradient');
+      expect(
+        screen.getByTestId('season-transition-cancelled').className,
+      ).toContain('from-destructive/60');
+      expect(
+        screen.queryByTestId(`season-transition-${absent}`),
+      ).not.toBeInTheDocument();
+      for (const b of screen.queryAllByTestId(
+        /^season-transition-(?!confirm|dialog)/,
+      )) {
+        expect(b.className).not.toContain('from-selection/30');
+      }
+    },
+  );
 });
 
 describe('LifecycleBar', () => {
