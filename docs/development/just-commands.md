@@ -222,8 +222,9 @@ convert them to GIFs for documentation (`scripts/demo.py`; `just test::demo::*` 
 just demo::all                         # Record every demo
 just demo::create [spec]               # All demos, or those matching spec
 just demo::shuffle | snake | herodraft | csv | event-creation | roll-call
+just demo::season-organizer | season-captains | seasons
 just demo::snapshots                   # Site screenshots
-just demo::trim [--trim-start S] [--no-auto]
+just demo::trim [--trim-start S] [--no-auto] [--metadata-only]
 just demo::gifs [--duration 10] [--fps 12] [--width 400] [--no-start-from-middle]
 just demo::quick                       # create, trim, then gifs
 just demo::clean
