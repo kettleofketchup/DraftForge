@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUserStore } from '~/store/userStore';
 import { MatchActions } from '../components/MatchActions';
-import { hasMatchActions } from '../components/matchActionRules';
+import { hasMatchActions, staffActions } from '../components/matchActionRules';
 import type { MatchViewerOut, SeasonMatchOut } from '../schemas';
 import { seasonDetail, seasonMatch, teamSlim } from './fixtures';
 import { renderWithClient } from './renderWithClient';
@@ -92,6 +92,38 @@ describe('MatchActions', () => {
       'season-match-reject-40',
       'season-match-result-40',
     ]);
+  });
+
+  it('renders Confirm as the confirm button and Reject as destructive', () => {
+    renderActions(match({ can_staff: true }, reported));
+    const confirm = screen.getByTestId('season-match-confirm-40').className;
+    expect(confirm).toContain('--brand-gradient');
+    expect(confirm).not.toContain('from-selection/30');
+    expect(screen.getByTestId('season-match-reject-40').className).toContain(
+      'from-destructive/60',
+    );
+    expect(screen.getByTestId('season-match-result-40').className).toContain(
+      'from-selection/30',
+    );
+  });
+
+  it('flags only the reported Confirm action as a confirmation', () => {
+    const flagged = (m: SeasonMatchOut) =>
+      staffActions(m, adminSeason)
+        .filter((a) => a.confirm)
+        .map((a) => a.testId);
+    expect(flagged(match({ can_staff: true }, reported))).toEqual([
+      'season-match-confirm-40',
+    ]);
+    expect(flagged(match({ can_staff: true }))).toEqual([]);
+    expect(
+      flagged(
+        match(
+          { can_staff: true },
+          { status: 'completed', team_a_wins: 2, winner_id: 1 },
+        ),
+      ),
+    ).toEqual([]);
   });
 
   it('gives staff Set result and Set time on a scheduled match, Cancel to admins only', () => {

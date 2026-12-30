@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  ConfirmButton,
   DestructiveButton,
   PrimaryButton,
   SecondaryButton,
@@ -44,17 +45,25 @@ export function MatchActions({ season, match }: Props) {
       )}
       <ReportResponseActions season={season} match={match} />
       {staffActions(match, season).map((a) => {
-        const Button = a.destructive ? DestructiveButton : SecondaryButton;
+        const props = {
+          type: 'button' as const,
+          size: 'sm' as const,
+          onClick: () => staff.open(a.kind, match),
+          'data-testid': a.testId,
+        };
+        if (a.confirm)
+          return (
+            <ConfirmButton key={a.kind} variant="success" {...props}>
+              {a.label}
+            </ConfirmButton>
+          );
+        const ActionButton = a.destructive
+          ? DestructiveButton
+          : SecondaryButton;
         return (
-          <Button
-            key={a.kind}
-            type="button"
-            size="sm"
-            onClick={() => staff.open(a.kind, match)}
-            data-testid={a.testId}
-          >
+          <ActionButton key={a.kind} {...props}>
             {a.label}
-          </Button>
+          </ActionButton>
         );
       })}
       {canPropose && (

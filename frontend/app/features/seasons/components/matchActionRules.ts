@@ -6,6 +6,7 @@ export interface StaffAction {
   label: string;
   testId: string;
   destructive?: boolean;
+  confirm?: boolean;
 }
 
 const LIVE: readonly SeasonDetail['status'][] = ['regular_season', 'playoffs'];
@@ -25,7 +26,12 @@ export function staffActions(
   switch (match.status) {
     case 'reported':
       return [
-        { kind: 'confirm', label: 'Confirm', testId: id('confirm') },
+        {
+          kind: 'confirm',
+          label: 'Confirm',
+          testId: id('confirm'),
+          confirm: true,
+        },
         {
           kind: 'reject',
           label: 'Reject report',
