@@ -13,6 +13,9 @@ on:
           - herodraft
           - shuffle
           - snake
+          - season-organizer
+          - season-captains
+          - seasons
       create_pr:
         description: 'Create PR instead of committing directly'
         type: boolean

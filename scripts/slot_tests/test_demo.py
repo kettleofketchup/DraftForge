@@ -48,6 +48,9 @@ def _playwright(monkeypatch: pytest.MonkeyPatch, returncode: int) -> FakePlaywri
         ["csv"],
         ["event-creation"],
         ["roll-call"],
+        ["season-organizer"],
+        ["season-captains"],
+        ["seasons"],
         ["create"],
         ["create", "--spec", "snake"],
         ["all"],
@@ -128,3 +131,73 @@ def test_quick_after_successful_recording(
     monkeypatch.setattr(demo, "gifs", lambda **_: converted)
     monkeypatch.setattr(demo, "clips", lambda: clipped)
     assert demo.main(["quick"]) == expected
+
+
+@pytest.mark.parametrize(
+    ("key", "grep"),
+    [
+        ("season-organizer", "season organizer demo"),
+        ("season-captains", "season captains demo"),
+        ("seasons", "season (organizer|captains) demo"),
+    ],
+)
+def test_season_demos_grep_their_specs(
+    monkeypatch: pytest.MonkeyPatch, calls: list[str], key: str, grep: str
+) -> None:
+    fake = _playwright(monkeypatch, 0)
+    assert demo.main([key]) == 0
+    argv = fake.argvs[0]
+    assert argv[argv.index("--grep") + 1] == grep
+    assert not [c for c in calls if c.startswith("reset:")]
+    assert calls[-1] == "copy_videos"
+
+
+class FakeFfmpeg:
+    def __init__(self) -> None:
+        self.argvs: list[list[str]] = []
+
+    def __call__(
+        self, argv: Sequence[str], **_: object
+    ) -> subprocess.CompletedProcess[str]:
+        self.argvs.append(list(argv))
+        Path(argv[-1]).write_bytes(b"trimmed")
+        return subprocess.CompletedProcess(list(argv), 0, "", "")
+
+
+@pytest.fixture
+def trim_videos(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeFfmpeg:
+    videos = tmp_path / "assets" / "videos"
+    videos.mkdir(parents=True)
+    for name in ("season_organizer.webm", "snake_draft.webm"):
+        (videos / name).write_bytes(b"webm")
+    monkeypatch.setattr(demo, "DOCS_ASSETS", tmp_path / "assets")
+    monkeypatch.setattr(
+        demo, "load_trim_metadata", lambda: {"season_organizer.webm": 1.5}
+    )
+    monkeypatch.setattr(demo, "video_duration", lambda _: 30.0)
+    monkeypatch.setattr(demo.shutil, "which", lambda _: "/usr/bin/ffmpeg")
+    fake = FakeFfmpeg()
+    monkeypatch.setattr(demo.subprocess, "run", fake)
+    return fake
+
+
+def _ffmpeg_input(argv: list[str]) -> str:
+    return Path(argv[argv.index("-i") + 1]).name
+
+
+def test_trim_metadata_only_skips_videos_without_metadata(
+    trim_videos: FakeFfmpeg, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert demo.main(["trim", "--metadata-only"]) == 0
+    [argv] = trim_videos.argvs
+    assert _ffmpeg_input(argv) == "season_organizer.webm"
+    assert argv[argv.index("-ss") + 1] == "1.5"
+    assert "SKIPPED: snake_draft.webm (no trim metadata)" in capsys.readouterr().out
+
+
+def test_trim_default_still_trims_everything(trim_videos: FakeFfmpeg) -> None:
+    assert demo.main(["trim"]) == 0
+    by_input = {_ffmpeg_input(a): a for a in trim_videos.argvs}
+    assert set(by_input) == {"season_organizer.webm", "snake_draft.webm"}
+    snake = by_input["snake_draft.webm"]
+    assert snake[snake.index("-ss") + 1] == "3.0"

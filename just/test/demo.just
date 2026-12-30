@@ -27,6 +27,18 @@ herodraft:
     {{just}} demo::herodraft
 
 [group('test::demo')]
+season-organizer:
+    {{just}} demo::season-organizer
+
+[group('test::demo')]
+season-captains:
+    {{just}} demo::season-captains
+
+[group('test::demo')]
+seasons:
+    {{just}} demo::seasons
+
+[group('test::demo')]
 snapshots:
     {{just}} demo::snapshots
 
