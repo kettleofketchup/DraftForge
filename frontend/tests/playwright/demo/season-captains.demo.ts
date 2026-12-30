@@ -2,8 +2,9 @@
  * Season Captains Demo - Side-by-side Video Recording
  *
  * Two captains of a running Bo3 season, recorded side by side:
- *   0. Captain A registers a team for the next season and fills its roster
- *   1. Captain A shows the locked roster of the running season
+ *   0. Captain A fills the pending roster for the next season: a player above
+ *      the maximum player MMR is refused, a valid player brings it to 5
+ *   1. Captain A shows the locked 5-player roster of the running season
  *   2. Both open the schedule
  *   3. Captain A proposes a new time for their rematch
  *   4. Captain B accepts it
@@ -47,7 +48,8 @@ const VIDEO_A = 'season_captain_a.webm';
 const VIDEO_B = 'season_captain_b.webm';
 const SIZE = 800;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const NEW_TEAM_NAME = 'Radiant Rush Academy';
+const TEAM_MMR_TOTAL_CAP = 25000;
+const PLAYER_MMR_CAP = 6500;
 const REPORT_GAMES = [
   { side: 'a', steam: '7712345690' },
   { side: 'b', steam: '7712345691' },
@@ -158,7 +160,7 @@ test.describe('Season Captains Demo', () => {
     if (pathB) saveDemoVideo(pathB, VIDEO_B);
   });
 
-  test('Two captains register, reschedule, report and acknowledge a Bo3', async ({
+  test('Two captains fill a roster, reschedule, report and acknowledge a Bo3', async ({
     request,
   }) => {
     test.setTimeout(600_000);
@@ -193,8 +195,8 @@ test.describe('Season Captains Demo', () => {
     captainA = { browser: browserA, context: contextA, page: pageA };
     captainB = { browser: browserB, context: contextB, page: pageB };
 
-    // 0. A registers a team for Spring Cup; B opens Winter Cup
-    console.log('Step 0: Captain A registers for the next season');
+    // 0. A fills the pending Spring Cup roster; B opens Winter Cup
+    console.log('Step 0: Captain A fills the next season roster');
     await Promise.all([
       gotoReady(pageA, `${springUrl}/overview`),
       gotoReady(pageB, `${winterUrl}/overview`),
@@ -216,60 +218,82 @@ test.describe('Season Captains Demo', () => {
     await expect(pageB.getByTestId('season-viewer-team')).toContainText(
       teams.captainB,
     );
+    const springCard = pageA.getByTestId('season-viewer-team');
+    await expect(springCard).toContainText('Pending');
+    await expect(pageA.getByTestId('season-roster-editor')).toBeVisible();
+    const rosterCount = pageA.getByTestId('season-roster-count');
+    await expect(rosterCount).toContainText('4 of 5-7 players');
+    await expect(
+      pageA.getByTestId(/^season-roster-edit-member-mmr-\d+$/),
+    ).toHaveCount(4);
+    const springSummary = pageA.getByTestId('season-roster-editor-mmr-summary');
+    await expect(springSummary).toContainText(
+      `Team MMR 19300 / ${TEAM_MMR_TOTAL_CAP}`,
+    );
+    await expect(springSummary).toContainText(`Player cap ${PLAYER_MMR_CAP}`);
+    const rosterB = pageB.getByTestId('season-viewer-roster-list');
+    await expect(rosterB.locator('li')).toHaveCount(5);
+    await expect(
+      pageB.getByTestId('season-viewer-roster-mmr-summary'),
+    ).toContainText(`/ ${TEAM_MMR_TOTAL_CAP}`);
+    await pageA.waitForTimeout(1000);
+    await Promise.all([
+      moveTo(pageA, rosterCount, 500),
+      moveTo(pageB, rosterB, 500),
+    ]);
+    await pageA.waitForTimeout(1000);
+    await Promise.all([
+      moveTo(pageA, springSummary, 500),
+      moveTo(pageB, pageB.getByTestId('season-viewer-roster-mmr-summary'), 500),
+    ]);
     await pageA.waitForTimeout(1500);
 
-    await demoClick(pageA, pageA.getByTestId('season-register-team'));
-    await expect(pageA.getByTestId('season-register-dialog')).toBeVisible();
-    await pageA.waitForTimeout(600);
-    await demoType(
-      pageA,
-      pageA.getByTestId('season-register-name'),
-      NEW_TEAM_NAME,
+    const pickerInput = pageA.getByTestId('season-roster-picker-input');
+    const freeStar = users.free_star;
+    await reveal(pageA, pickerInput);
+    await demoType(pageA, pickerInput, freeStar.nickname, 90);
+    const starOption = pageA.getByTestId(
+      `season-roster-picker-option-${freeStar.pk}`,
     );
-    await expect(pageA.getByTestId('season-register-name')).toHaveValue(
-      NEW_TEAM_NAME,
-    );
-    const freePlayer = users.free_player;
-    await demoType(
-      pageA,
-      pageA.getByTestId('season-register-picker-input'),
-      freePlayer.nickname,
-      90,
-    );
-    const option = pageA.getByTestId(
-      `season-register-picker-option-${freePlayer.pk}`,
-    );
-    await expect(option).toBeVisible();
-    await pageA.waitForTimeout(500);
-    await demoClick(pageA, option, 400);
-    await expect(
-      pageA.getByTestId(`season-register-member-${freePlayer.pk}`),
-    ).toBeVisible();
-    await expect(pageA.getByTestId('season-register-count')).toContainText(
-      '2 of 2-3',
-    );
-    await moveTo(pageA, pageA.getByTestId('season-register-count'), 400);
+    await expect(starOption).toBeVisible();
+    await expect(starOption).toContainText('6900 MMR');
+    await moveTo(pageA, starOption, 400);
     await pageA.waitForTimeout(1200);
-    await demoClick(pageA, pageA.getByTestId('season-register-submit'), 400);
-    await expect(pageA.getByTestId('season-register-dialog')).toHaveCount(0);
+    await demoClick(pageA, starOption, 400);
+    const capError = pageA.getByText(
+      `has 6900 MMR; the maximum player MMR is ${PLAYER_MMR_CAP}.`,
+    );
+    await expect(capError).toBeVisible();
+    await expect(capError).toContainText(freeStar.nickname);
+    await expect(rosterCount).toContainText('4 of 5-7 players');
+    await pageA.waitForTimeout(3000);
 
-    const newTeamCard = pageA.getByTestId('season-viewer-team');
-    await expect(newTeamCard).toContainText(NEW_TEAM_NAME);
-    await expect(newTeamCard).toContainText('Pending');
-    await expect(pageA.getByTestId('season-roster-editor')).toBeVisible();
+    const freePlayer = users.free_player;
+    await demoType(pageA, pickerInput, freePlayer.nickname, 90);
+    const playerOption = pageA.getByTestId(
+      `season-roster-picker-option-${freePlayer.pk}`,
+    );
+    await expect(playerOption).toBeVisible();
+    await expect(playerOption).toContainText('2600 MMR');
+    await moveTo(pageA, playerOption, 400);
+    await pageA.waitForTimeout(1000);
+    await demoClick(pageA, playerOption, 400);
     await expect(
       pageA.getByTestId(`season-roster-edit-${freePlayer.pk}`),
     ).toBeVisible();
-    await expect(pageA.getByTestId('season-roster-count')).toContainText(
-      '2 of 2-3 players',
+    await expect(rosterCount).toContainText('5 of 5-7 players');
+    await expect(springSummary).toContainText(
+      `Team MMR 21900 / ${TEAM_MMR_TOTAL_CAP}`,
     );
-    await moveTo(pageA, newTeamCard, 600);
-    await pageA.waitForTimeout(1200);
+    await expect(springSummary).not.toContainText('Over by');
     await moveTo(
       pageA,
       pageA.getByTestId(`season-roster-edit-${freePlayer.pk}`),
       500,
     );
+    await pageA.waitForTimeout(1200);
+    await reveal(pageA, springSummary);
+    await moveTo(pageA, springSummary, 500);
     await pageA.waitForTimeout(2000);
 
     // 1. A shows the locked Winter Cup roster
@@ -278,12 +302,24 @@ test.describe('Season Captains Demo', () => {
     const teamCardA = pageA.getByTestId('season-viewer-team');
     await expect(teamCardA).toContainText(teams.captainA);
     await expect(pageA.getByTestId('season-roster-lock')).toBeVisible();
+    const winterRows = pageA
+      .getByTestId('season-viewer-roster-list')
+      .locator('li');
+    await expect(winterRows).toHaveCount(5);
     await expect(
-      pageA.getByTestId('season-viewer-roster-list').locator('li'),
-    ).toHaveCount(3);
+      pageA.getByTestId(/^season-viewer-roster-member-mmr-\d+$/),
+    ).toHaveCount(5);
+    const winterSummary = pageA.getByTestId('season-viewer-roster-mmr-summary');
+    await expect(winterSummary).toContainText(
+      `Team MMR 23400 / ${TEAM_MMR_TOTAL_CAP}`,
+    );
     await moveTo(pageA, pageA.getByTestId('season-roster-lock'), 500);
     await pageA.waitForTimeout(1200);
-    await moveTo(pageA, pageA.getByTestId('season-viewer-roster-list'), 500);
+    for (let i = 0; i < 5; i++) {
+      await moveTo(pageA, winterRows.nth(i), 300);
+      await pageA.waitForTimeout(300);
+    }
+    await moveTo(pageA, winterSummary, 500);
     await moveTo(pageB, pageB.getByTestId('season-viewer-team'), 600);
     await pageA.waitForTimeout(1500);
 
