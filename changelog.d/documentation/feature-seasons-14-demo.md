@@ -1,0 +1,1 @@
+- League seasons docs now include organizer and captain demo videos.
