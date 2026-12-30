@@ -169,6 +169,30 @@ describe('ApprovalsSection', () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
+  it('describes a server refusal from its mmr_cap payload', async () => {
+    vi.mocked(decideTeam).mockRejectedValueOnce({
+      response: {
+        data: {
+          detail: 'Over cap.',
+          code: 'mmr_cap_exceeded',
+          mmr_cap: {
+            cap_kind: 'team_total',
+            limit: 25000,
+            actual: 25400,
+            member_user_id: null,
+          },
+        },
+      },
+    });
+    renderSection([seasonTeam(3, { status: 'pending' })]);
+    fireEvent.click(screen.getByTestId('season-approval-approve-3'));
+    expect(
+      await screen.findByTestId('season-approve-anyway-dialog'),
+    ).toHaveTextContent(
+      'Team MMR would be 25400, over the cap of 25000 by 400.',
+    );
+  });
+
   it('rejects with a reason', async () => {
     renderSection([seasonTeam(3, { status: 'pending' })]);
     fireEvent.click(screen.getByTestId('season-approval-reject-3'));

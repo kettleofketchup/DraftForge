@@ -36,6 +36,11 @@ import {
   withdrawReschedule,
   withdrawTeam,
 } from './api';
+import {
+  extractMmrCap,
+  mmrCapErrorMessage,
+  type MmrCapNameOf,
+} from './mmrCapError';
 import { useSeasonViewerPk } from './queries';
 import { seasonKeys } from './queryKeys';
 import type {
@@ -59,16 +64,29 @@ const log = getLogger('Seasons');
 
 type SeasonRef = Pick<SeasonDetail, 'pk' | 'league_id'>;
 
-/** The server's `{detail, code}` body as one toast line, e.g. "No teams (teams_pending)". */
-export function seasonErrorMessage(err: unknown, fallback: string): string {
+/** The server's `{detail, code}` body as one toast line, e.g. "No teams (teams_pending)"; MMR cap refusals get their own text. */
+export function seasonErrorMessage(
+  err: unknown,
+  fallback: string,
+  nameOf?: MmrCapNameOf,
+): string {
+  const cap = extractMmrCap(err);
+  if (cap) {
+    log.debug('season_mmr_cap_error', cap);
+    return mmrCapErrorMessage(cap, nameOf);
+  }
   const detail = extractApiError(err) ?? fallback;
   const { code } = extractApiErrorCode(err);
   return code ? `${detail} (${code})` : detail;
 }
 
-export function toastSeasonError(err: unknown, fallback: string): void {
+export function toastSeasonError(
+  err: unknown,
+  fallback: string,
+  nameOf?: MmrCapNameOf,
+): void {
   log.warn(fallback, { error: err, code: extractApiErrorCode(err).code });
-  toast.error(seasonErrorMessage(err, fallback));
+  toast.error(seasonErrorMessage(err, fallback, nameOf));
 }
 
 async function invalidate(client: QueryClient, keys: QueryKey[]) {

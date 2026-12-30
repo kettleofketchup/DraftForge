@@ -6,8 +6,13 @@ import { Textarea } from '~/components/ui/textarea';
 import { DisplayName } from '~/components/user/avatar';
 import { extractApiErrorCode } from '~/lib/apiError';
 import { playerAboveMmrCap, totalMmrOverBy } from '../format';
+import { extractMmrCap, mmrCapErrorMessage } from '../mmrCapError';
 import { toastSeasonError, useDecideTeam } from '../mutations';
-import type { SeasonDetail, SeasonTeamOut } from '../schemas';
+import type {
+  MmrCapViolationOut,
+  SeasonDetail,
+  SeasonTeamOut,
+} from '../schemas';
 import type { SeasonTeamAction } from './seasonTeamColumns';
 
 export const DECISION_REASON_MAX = 500;
@@ -22,8 +27,11 @@ export function overMmrCap(team: SeasonTeamOut): boolean {
   return totalMmrOverBy(team) !== null || playerAboveMmrCap(team);
 }
 
-/** The "Approve anyway" text, from the team's own MMR fields. */
-export function mmrOverrideDescription(team: SeasonTeamOut): string {
+/** The "Approve anyway" text, from the team's own MMR fields or else the server's refusal. */
+export function mmrOverrideDescription(
+  team: SeasonTeamOut,
+  cap: MmrCapViolationOut | null = null,
+): string {
   const lines: string[] = [];
   if (playerAboveMmrCap(team)) {
     const top = (team.members ?? []).find(
@@ -39,9 +47,14 @@ export function mmrOverrideDescription(team: SeasonTeamOut): string {
       `${team.name} total ${team.total_mmr} MMR, above the team cap of ${team.team_mmr_total_cap}.`,
     );
   }
-  return lines.length > 0
-    ? lines.join(' ')
-    : `${team.name} is over an MMR cap.`;
+  if (lines.length > 0) return lines.join(' ');
+  if (cap) {
+    return mmrCapErrorMessage(cap, (userId) => {
+      const found = (team.members ?? []).find((m) => m.user?.pk === userId);
+      return found?.user ? DisplayName(found.user) : null;
+    });
+  }
+  return `${team.name} is over an MMR cap.`;
 }
 
 export interface TeamDecisionControls {
@@ -56,6 +69,9 @@ export function useTeamDecisionActions(
 ): TeamDecisionControls {
   const decide = useDecideTeam(season);
   const [overrideTeam, setOverrideTeam] = useState<SeasonTeamOut | null>(null);
+  const [overrideCap, setOverrideCap] = useState<MmrCapViolationOut | null>(
+    null,
+  );
   const [rejectTeam, setRejectTeam] = useState<SeasonTeamOut | null>(null);
   const [reason, setReason] = useState('');
   const canDecide = DECIDING_STATUSES.includes(season.status);
@@ -75,6 +91,7 @@ export function useTeamDecisionActions(
       setOverrideTeam(null);
     } catch (err) {
       if (!override && extractApiErrorCode(err).code === 'mmr_cap_exceeded') {
+        setOverrideCap(extractMmrCap(err));
         setOverrideTeam(team);
         return;
       }
@@ -108,6 +125,7 @@ export function useTeamDecisionActions(
       label: 'Approve',
       visible: (t) => canDecide && t.status === 'pending',
       onSelect: (t) => {
+        setOverrideCap(null);
         if (overMmrCap(t)) setOverrideTeam(t);
         else void approve(t, false);
       },
@@ -132,7 +150,9 @@ export function useTeamDecisionActions(
           if (!open) setOverrideTeam(null);
         }}
         title="Approve anyway?"
-        description={overrideTeam ? mmrOverrideDescription(overrideTeam) : ''}
+        description={
+          overrideTeam ? mmrOverrideDescription(overrideTeam, overrideCap) : ''
+        }
         confirmLabel="Approve anyway"
         variant="warning"
         isLoading={decide.isPending}

@@ -3,14 +3,14 @@ import { SecondaryButton } from '~/components/ui/buttons';
 import { UserPicker } from '~/components/user/search';
 import { USER_SEARCH_MIN_LENGTH } from '~/lib/userSearch';
 import { useEligibleUsers, type EligibleUsersMode } from '../queries';
-import { toMemberRef, type MemberRef, type UserSlimOut } from '../schemas';
+import { toMemberRef, type EligibleUserOut, type MemberRef } from '../schemas';
 
 export const EXACT_MODE_HINT = 'Enter the exact Discord username';
 
 interface Props {
   seasonId: number;
   enabled: boolean;
-  onSelect: (user: UserSlimOut, ref: MemberRef) => void;
+  onSelect: (user: EligibleUserOut, ref: MemberRef) => void;
   /** Users already on the roster being built; shown but not selectable. */
   excludePks?: readonly number[];
   testIdPrefix?: string;
@@ -42,7 +42,7 @@ export function EligibleUserPicker({
       search.lookup();
     }
   };
-  const pick = (user: UserSlimOut) => {
+  const pick = (user: EligibleUserOut) => {
     onSelect(user, toMemberRef(user, mode));
     setQuery('');
   };
@@ -69,6 +69,13 @@ export function EligibleUserPicker({
         status={search.status}
         onSelect={pick}
         isDisabled={(u) => excludePks.includes(u.pk)}
+        renderBadge={(u) =>
+          u.league_mmr !== null ? (
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {u.league_mmr} MMR
+            </span>
+          ) : null
+        }
         placeholder={exact ? EXACT_MODE_HINT : 'Search members…'}
         ariaLabel={exact ? EXACT_MODE_HINT : 'Search members'}
         emptyMessage={
