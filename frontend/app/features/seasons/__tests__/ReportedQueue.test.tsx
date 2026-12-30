@@ -135,6 +135,21 @@ describe('ReportedQueue', () => {
     );
   });
 
+  it('tones Confirm green and Reject red in the inline row actions', () => {
+    const restore = setViewportWidth(1024);
+    try {
+      renderWithClient(<ReportedQueue season={staffOnly} matches={matches} />);
+      expect(screen.getByTestId('season-reported-confirm-40')).toHaveClass(
+        'bg-success/45',
+      );
+      expect(screen.getByTestId('season-reported-reject-40')).toHaveClass(
+        'bg-destructive/60',
+      );
+    } finally {
+      restore();
+    }
+  });
+
   it('opens the confirm dialog from a row action', () => {
     const restore = setViewportWidth(1024);
     try {

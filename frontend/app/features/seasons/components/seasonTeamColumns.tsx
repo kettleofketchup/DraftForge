@@ -38,6 +38,7 @@ export interface SeasonTeamAction {
   disabled?: (team: SeasonTeamOut) => boolean;
   hint?: string;
   destructive?: boolean;
+  tone?: 'confirm';
 }
 
 export interface MakeSeasonTeamColumnsOptions {
@@ -77,6 +78,7 @@ function rowActions(
       key: a.key,
       label: a.label,
       destructive: a.destructive,
+      tone: a.tone,
       disabled: a.disabled?.(team),
       hint: a.hint,
       testId: `${testIdPrefix}-${a.key}-${team.pk}`,

@@ -86,6 +86,7 @@ export function useTeamDecisionActions(
     {
       key: 'approve',
       label: 'Approve',
+      tone: 'confirm',
       visible: (t) => canDecide && t.status === 'pending',
       onSelect: (t) => {
         if (overMmrCap(t)) setOverrideTeam(t);

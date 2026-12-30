@@ -172,6 +172,7 @@ export function makeReportedMatchColumns({
               key: a.kind,
               label: a.label,
               destructive: a.destructive,
+              tone: a.confirm ? 'confirm' : undefined,
               testId: `${testIdPrefix}-${a.kind}-${m.pk}`,
               onSelect: () => onAction?.(a, m),
             }));
@@ -185,8 +186,8 @@ export function makeReportedMatchColumns({
             );
           },
           meta: {
-            headClassName: 'w-16 sm:w-14 md:w-72',
-            cellClassName: 'w-16 text-right sm:w-14 md:w-72',
+            headClassName: 'w-16 sm:w-14 md:w-80',
+            cellClassName: 'w-16 text-right sm:w-14 md:w-80',
           },
         }
       : null,

@@ -23,6 +23,8 @@ export interface DataTableRowAction {
   onSelect: () => void;
   icon?: ReactNode;
   destructive?: boolean;
+  /** Inline only: a green positive action (approve, confirm). */
+  tone?: 'confirm';
   disabled?: boolean;
   /** Why a disabled action is unavailable, shown under its label. */
   hint?: string;
@@ -58,7 +60,13 @@ function InlineAction({
   const button = (
     <SecondaryButton
       size="sm"
-      color={action.destructive ? 'red' : undefined}
+      color={
+        action.destructive
+          ? 'red'
+          : action.tone === 'confirm'
+            ? 'green'
+            : undefined
+      }
       disabled={disabled || action.disabled}
       data-testid={action.testId}
       onClick={(e) => {

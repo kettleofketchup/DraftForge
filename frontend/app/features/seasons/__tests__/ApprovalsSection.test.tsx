@@ -70,6 +70,13 @@ describe('ApprovalsSection', () => {
     );
   });
 
+  it('tones Approve green', () => {
+    renderSection([seasonTeam(3, { status: 'pending' })]);
+    expect(screen.getByTestId('season-approval-approve-3')).toHaveClass(
+      'bg-success/45',
+    );
+  });
+
   it('approves directly when under the cap', async () => {
     renderSection([seasonTeam(3, { status: 'pending' })]);
     fireEvent.click(screen.getByTestId('season-approval-approve-3'));
