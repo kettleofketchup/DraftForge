@@ -18,6 +18,7 @@ import {
 import type { SeasonDetail } from '~/features/seasons/schemas';
 import { usePageNav } from '~/hooks/usePageNav';
 import { generateMeta } from '~/lib/seo';
+import { cn } from '~/lib/utils';
 
 export function meta() {
   return generateMeta({
@@ -103,7 +104,7 @@ const MANAGE_TAB: SeasonTab = {
 };
 
 const GRID_COLS: Record<number, string> = {
-  5: 'grid-cols-5',
+  5: 'grid-cols-3 lg:grid-cols-5',
   6: 'grid-cols-3 lg:grid-cols-6',
 };
 
@@ -157,7 +158,7 @@ export default function SeasonPage() {
 
   return (
     <div
-      className="container mx-auto space-y-6 px-4 py-6"
+      className="container mx-auto flex flex-col gap-6 px-4 py-6"
       data-testid="season-page"
     >
       <div className="flex flex-col gap-6 rounded-lg border border-border bg-base-200/50 p-4 md:p-6">
@@ -168,7 +169,10 @@ export default function SeasonPage() {
           className="w-full"
         >
           <TabsList
-            className={`hidden w-full md:grid ${GRID_COLS[tabs.length] ?? 'grid-cols-5'}`}
+            className={cn(
+              'hidden w-full md:grid',
+              GRID_COLS[tabs.length] ?? 'grid-cols-5',
+            )}
           >
             {tabs.map((t) => (
               <TabsTrigger
