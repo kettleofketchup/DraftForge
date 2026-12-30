@@ -15,6 +15,7 @@ from rest_framework.response import Response
 
 from app.models import CustomUser
 from league.models import League
+from league.permissions import can_view_league_members
 from org.models import OrgUser
 from seasons import errors
 from seasons.api_schemas import (
@@ -313,6 +314,24 @@ def eligible_users(request: Request, season_id: int) -> Response:
         mode=mode,
         results=len(found),
     )
-    return Response(
-        {"mode": mode, "results": UserSlimSerializer(found, many=True).data}
-    )
+    return Response({"mode": mode, "results": _eligible_results(user, league, found)})
+
+
+def _eligible_results(
+    user: CustomUser, league: League, found: list[CustomUser]
+) -> list[dict[str, Any]]:
+    staff = can_staff(user, league)
+    if not (staff or can_view_league_members(user, league)):
+        mmrs: dict[int, int] = {}
+        league_ids: set[int] = set()
+    else:
+        mmrs, league_ids = registration.member_mmrs(
+            league, (u.pk for u in found), seeded=staff
+        )
+    return [
+        {
+            **UserSlimSerializer(u).data,
+            "league_mmr": mmrs.get(u.pk) if staff or u.pk in league_ids else None,
+        }
+        for u in found
+    ]

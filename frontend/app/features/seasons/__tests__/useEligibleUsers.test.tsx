@@ -10,7 +10,7 @@ import {
 import { useUserStore } from '~/store/userStore';
 import { getEligibleUsers } from '../api';
 import { useEligibleUsers, type UseEligibleUsersOptions } from '../queries';
-import { userSlim } from './fixtures';
+import { eligibleUser } from './fixtures';
 
 vi.mock('../api', () => ({ getEligibleUsers: vi.fn() }));
 
@@ -39,7 +39,7 @@ beforeEach(() => {
   useUserStore.setState({ currentUser: { pk: 5 } as never });
   vi.mocked(getEligibleUsers).mockResolvedValue({
     mode: 'search',
-    results: [userSlim(30)],
+    results: [eligibleUser(30)],
   });
 });
 afterEach(() => vi.useRealTimers());
@@ -87,7 +87,7 @@ describe('useEligibleUsers', () => {
   it('exact mode looks up only on Enter, once, never while typing', async () => {
     vi.mocked(getEligibleUsers).mockResolvedValue({
       mode: 'exact',
-      results: [userSlim(31)],
+      results: [eligibleUser(31)],
     });
     const opts = { mode: 'exact' as const, enabled: true };
     const { result, rerender } = renderSearch('', opts);

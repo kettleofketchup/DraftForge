@@ -191,24 +191,6 @@ def member_mmrs(
     return mmrs, set(league_rows)
 
 
-def average_of(user_ids: Iterable[int], mmrs: dict[int, int]) -> int | None:
-    values = [mmrs[uid] for uid in user_ids if mmrs.get(uid)]
-    if not values:
-        return None
-    return round(sum(values) / len(values))
-
-
-def team_average_mmr(team: SeasonTeam) -> int | None:
-    ids = [
-        uid
-        for uid in SeasonTeamMember.objects.filter(
-            team=team, active=True, user__isnull=False
-        ).values_list("user_id", flat=True)
-    ]
-    mmrs, _ = member_mmrs(team.season.league, ids, seeded=True)
-    return average_of(ids, mmrs)
-
-
 def _roster_entries(team: SeasonTeam) -> list[RosterEntry]:
     return [
         RosterEntry(user_id=user_id, role=role)

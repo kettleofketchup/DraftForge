@@ -1,4 +1,5 @@
 import type {
+  EligibleUserOut,
   MemberOut,
   SeasonDetail,
   SeasonListItem,
@@ -25,6 +26,13 @@ export function userSlim(
     discordNickname: null,
     ...over,
   };
+}
+
+export function eligibleUser(
+  pk: number,
+  over: Partial<EligibleUserOut> = {},
+): EligibleUserOut {
+  return { ...userSlim(pk), league_mmr: null, ...over };
 }
 
 export function seasonDetail(over: Partial<SeasonDetail> = {}): SeasonDetail {
@@ -144,8 +152,12 @@ export function seasonTeam(
     seed: null,
     captain: userSlim(pk * 10),
     members: [member(pk * 10), member(pk * 10 + 1)],
+    team_mmr_total_cap: null,
+    player_mmr_cap: null,
+    total_mmr: null,
     average_mmr: null,
-    effective_mmr_cap: null,
+    max_member_mmr: null,
+    mmr_unknown_count: null,
     registered_at: '2026-11-05T12:00:00Z',
     ...over,
   };

@@ -215,6 +215,34 @@ class RegistrationApiTest(RegistrationBase):
         self.assertEqual(response.json()["mode"], "search")
         self.assertEqual([u["pk"] for u in response.json()["results"]], [target.pk])
 
+    def eligible_mmrs(self, user: CustomUser, query: str) -> dict[int, int | None]:
+        response = client_for(user).get(eligible_url(self.season, query))
+        self.assertEqual(response.status_code, 200, response.content)
+        return {u["pk"]: u["league_mmr"] for u in response.json()["results"]}
+
+    def test_eligible_league_mmr_staff_seeded(self) -> None:
+        staff = make_org_member(self.org)
+        self.league.staff.add(staff)
+        league_mate = make_org_member(
+            self.org, self.league, mmr=3100, league_member=True
+        )
+        outsider = make_org_member(self.org, mmr=4400)
+        unknown = make_org_member(self.org)
+        found = self.eligible_mmrs(staff, "season_user_")
+        self.assertEqual(found[league_mate.pk], 3100)
+        self.assertEqual(found[outsider.pk], 4400)
+        self.assertIsNone(found[unknown.pk])
+
+    def test_eligible_league_mmr_league_viewer_only_for_league_members(self) -> None:
+        viewer = make_org_member(self.org)
+        league_mate = make_org_member(
+            self.org, self.league, mmr=3100, league_member=True
+        )
+        outsider = make_org_member(self.org, mmr=4400)
+        found = self.eligible_mmrs(viewer, "season_user_")
+        self.assertEqual(found[league_mate.pk], 3100)
+        self.assertIsNone(found[outsider.pk])
+
     def test_eligible_users_404_when_disabled(self) -> None:
         LeagueSeasonSettings.objects.filter(league=self.league).update(enabled=False)
         response = client_for(make_org_member(self.org)).get(eligible_url(self.season))
@@ -433,6 +461,27 @@ class PrivateOrgRegistrationTest(RegistrationBase):
         self.assertEqual([u["pk"] for u in exact.json()["results"]], [target.pk])
         none = client.get(eligible_url(self.season, stranger.username))
         self.assertEqual(none.json()["results"], [])
+
+    def test_eligible_league_mmr_null_for_exact_mode_outsider(self) -> None:
+        viewer = make_org_member(self.org)
+        target = make_org_member(self.org, self.league, mmr=3100, league_member=True)
+        response = client_for(viewer).get(eligible_url(self.season, target.username))
+        self.assertEqual(response.json()["mode"], "exact")
+        self.assertEqual(
+            [(u["pk"], u["league_mmr"]) for u in response.json()["results"]],
+            [(target.pk, None)],
+        )
+
+    def test_eligible_league_mmr_exact_mode_league_member_viewer(self) -> None:
+        viewer = make_org_member(self.org, self.league, league_member=True)
+        target = make_org_member(self.org, self.league, mmr=3100, league_member=True)
+        outsider = make_org_member(self.org, mmr=4400)
+        client = client_for(viewer)
+        found = client.get(eligible_url(self.season, target.username)).json()
+        self.assertEqual(found["mode"], "exact")
+        self.assertEqual(found["results"][0]["league_mmr"], 3100)
+        hidden = client.get(eligible_url(self.season, outsider.username)).json()
+        self.assertIsNone(hidden["results"][0]["league_mmr"])
 
     def test_eligible_users_403_outsider_no_lookup_logged(self) -> None:
         outsider = CustomUser.objects.create_user(username="peeker", password="x")

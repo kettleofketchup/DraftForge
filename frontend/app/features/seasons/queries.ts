@@ -19,9 +19,9 @@ import {
 } from './api';
 import { seasonKeys } from './queryKeys';
 import type {
+  EligibleUserOut,
   EligibleUsersOut,
   SeasonMatchFilters,
-  UserSlimOut,
 } from './schemas';
 
 const log = getLogger('Seasons');
@@ -123,7 +123,7 @@ export interface UseEligibleUsersOptions {
 }
 
 export interface EligibleUsersSearch {
-  results: UserSlimOut[];
+  results: EligibleUserOut[];
   /** The server's mode once it has answered, else the requested one. */
   mode: EligibleUsersMode;
   status: UserSearchStatus;
