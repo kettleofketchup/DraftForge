@@ -18,7 +18,12 @@ import {
   useAssignDivision,
   useDivisionMutations,
 } from '../mutations';
-import type { DivisionOut, SeasonDetail, SeasonTeamOut } from '../schemas';
+import type {
+  DivisionOut,
+  DivisionUpdate,
+  SeasonDetail,
+  SeasonTeamOut,
+} from '../schemas';
 
 export const DIVISION_NAME_MAX = 64;
 
@@ -28,9 +33,63 @@ const EDITABLE: readonly SeasonDetail['status'][] = [
   'registration_closed',
 ];
 
+const CAPS_EDITABLE: readonly SeasonDetail['status'][] = [
+  'draft',
+  'registration_open',
+];
+
 /** Divisions are fixed once the schedule exists (the regular season has started). */
 export function divisionsEditable(season: Pick<SeasonDetail, 'status'>) {
   return EDITABLE.includes(season.status);
+}
+
+type CapField = 'team_mmr_total_cap' | 'player_mmr_cap';
+
+const CAPS: readonly {
+  field: CapField;
+  label: string;
+  short: string;
+  max: number;
+}[] = [
+  {
+    field: 'team_mmr_total_cap',
+    label: 'Team MMR total cap',
+    short: 'Total cap',
+    max: 500000,
+  },
+  {
+    field: 'player_mmr_cap',
+    label: 'Maximum player MMR',
+    short: 'Player cap',
+    max: 20000,
+  },
+];
+
+type CapDrafts = Record<CapField, string>;
+
+const capDraft = (value: number | null) =>
+  value === null ? '' : String(value);
+
+function parseCap(raw: string, max: number): number | null | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === '') return null;
+  const value = Number(trimmed);
+  return Number.isInteger(value) && value >= 1 && value <= max
+    ? value
+    : undefined;
+}
+
+/** "Total cap 24000 · Player cap inherited (6500)", or null without overrides. */
+export function divisionCapSummary(
+  division: Pick<DivisionOut, CapField>,
+  season: Pick<SeasonDetail, CapField>,
+): string | null {
+  if (CAPS.every(({ field }) => division[field] === null)) return null;
+  return CAPS.map(({ field, short }) => {
+    const own = division[field];
+    if (own !== null) return `${short} ${own}`;
+    return `${short} inherited (${season[field] ?? 'no cap'})`;
+  }).join(' · ');
 }
 
 interface Props {
@@ -38,21 +97,31 @@ interface Props {
   teams: SeasonTeamOut[];
 }
 
-type Editing = { kind: 'create' } | { kind: 'rename'; division: DivisionOut };
+type Editing = { kind: 'create' } | { kind: 'edit'; division: DivisionOut };
 
 export function DivisionsSection({ season, teams }: Props) {
   const editable = divisionsEditable(season);
+  const capsEditable = CAPS_EDITABLE.includes(season.status);
   const { create, update } = useDivisionMutations(season);
   const assign = useAssignDivision(season);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [name, setName] = useState('');
+  const [caps, setCaps] = useState<CapDrafts>({
+    team_mmr_total_cap: '',
+    player_mmr_cap: '',
+  });
   const [error, setError] = useState<string | null>(null);
   const assignable = teams.filter(
     (t) => t.status === 'pending' || t.status === 'approved',
   );
 
   const open = (next: Editing) => {
-    setName(next.kind === 'rename' ? next.division.name : '');
+    const division = next.kind === 'edit' ? next.division : null;
+    setName(division?.name ?? '');
+    setCaps({
+      team_mmr_total_cap: capDraft(division?.team_mmr_total_cap ?? null),
+      player_mmr_cap: capDraft(division?.player_mmr_cap ?? null),
+    });
     setError(null);
     setEditing(next);
   };
@@ -63,12 +132,21 @@ export function DivisionsSection({ season, teams }: Props) {
     if (trimmed.length > DIVISION_NAME_MAX)
       return setError(`Name must be at most ${DIVISION_NAME_MAX} characters`);
     try {
-      if (editing?.kind === 'rename') {
-        await update.mutateAsync({
-          divisionId: editing.division.pk,
-          body: { name: trimmed },
-        });
-        toast.success('Division renamed');
+      if (editing?.kind === 'edit') {
+        const { division } = editing;
+        const body: Partial<DivisionUpdate> = {};
+        if (trimmed !== division.name) body.name = trimmed;
+        if (capsEditable) {
+          for (const { field, label, max } of CAPS) {
+            const value = parseCap(caps[field], max);
+            if (value === undefined)
+              return setError(`${label} must be between 1 and ${max}`);
+            if (value !== division[field]) body[field] = value;
+          }
+        }
+        if (Object.keys(body).length > 0)
+          await update.mutateAsync({ divisionId: division.pk, body });
+        toast.success('Division saved');
       } else {
         await create.mutateAsync({
           name: trimmed,
@@ -112,26 +190,39 @@ export function DivisionsSection({ season, teams }: Props) {
         </p>
       )}
       <div className="flex flex-col gap-2">
-        {season.divisions.map((d) => (
-          <Card
-            key={d.pk}
-            className="flex flex-row items-center justify-between gap-2 p-3"
-            data-testid={`season-division-${d.pk}`}
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="font-medium wrap-anywhere">{d.name}</span>
-              {d.is_default && <Badge variant="outline">Default</Badge>}
-            </span>
-            <SecondaryButton
-              size="sm"
-              disabled={!editable}
-              onClick={() => open({ kind: 'rename', division: d })}
-              data-testid={`season-division-rename-${d.pk}`}
+        {season.divisions.map((d) => {
+          const capSummary = divisionCapSummary(d, season);
+          return (
+            <Card
+              key={d.pk}
+              className="flex flex-row items-center justify-between gap-2 p-3"
+              data-testid={`season-division-${d.pk}`}
             >
-              Rename
-            </SecondaryButton>
-          </Card>
-        ))}
+              <span className="flex min-w-0 flex-col gap-1">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="font-medium wrap-anywhere">{d.name}</span>
+                  {d.is_default && <Badge variant="outline">Default</Badge>}
+                </span>
+                {capSummary && (
+                  <span
+                    className="text-sm text-muted-foreground"
+                    data-testid={`season-division-caps-${d.pk}`}
+                  >
+                    {capSummary}
+                  </span>
+                )}
+              </span>
+              <SecondaryButton
+                size="sm"
+                disabled={!editable}
+                onClick={() => open({ kind: 'edit', division: d })}
+                data-testid={`division-edit-${d.pk}`}
+              >
+                Edit
+              </SecondaryButton>
+            </Card>
+          );
+        })}
       </div>
       {season.divisions.length > 1 && assignable.length > 0 && (
         <div
@@ -177,8 +268,8 @@ export function DivisionsSection({ season, teams }: Props) {
           onOpenChange={(o) => {
             if (!o) setEditing(null);
           }}
-          title={editing.kind === 'rename' ? 'Rename division' : 'Add division'}
-          submitLabel={editing.kind === 'rename' ? 'Save' : 'Add'}
+          title={editing.kind === 'edit' ? 'Edit division' : 'Add division'}
+          submitLabel={editing.kind === 'edit' ? 'Save' : 'Add'}
           isSubmitting={create.isPending || update.isPending}
           onSubmit={save}
           size="sm"
@@ -194,6 +285,35 @@ export function DivisionsSection({ season, teams }: Props) {
               aria-invalid={!!error}
               data-testid="season-division-name"
             />
+            {editing.kind === 'edit' && (
+              <>
+                {CAPS.map(({ field, label }) => (
+                  <div key={field} className="flex flex-col gap-2">
+                    <Label htmlFor={`division-form-${field}`}>{label}</Label>
+                    <Input
+                      id={`division-form-${field}`}
+                      type="number"
+                      inputMode="numeric"
+                      value={caps[field]}
+                      placeholder={`Season: ${season[field] ?? 'no cap'}`}
+                      disabled={!capsEditable}
+                      onChange={(e) =>
+                        setCaps((prev) => ({
+                          ...prev,
+                          [field]: e.target.value,
+                        }))
+                      }
+                      data-testid={`division-form-${field}`}
+                    />
+                  </div>
+                ))}
+                <p className="text-sm text-muted-foreground">
+                  {capsEditable
+                    ? 'Leave a cap blank to use the season value.'
+                    : 'Division caps are fixed once registration closes.'}
+                </p>
+              </>
+            )}
             {error && (
               <p className="text-sm text-destructive" role="alert">
                 {error}
