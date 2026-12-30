@@ -390,10 +390,21 @@ def delete_division(division: Division, actor: Actor) -> None:
         )
     _check_division_status(season)
     with transaction.atomic():
-        if SeasonTeam.objects.filter(division=division).exists():
+        teams = SeasonTeam.objects.filter(division=division)
+        if (
+            teams.filter(status__in=[TeamStatus.PENDING, TeamStatus.APPROVED]).exists()
+            or SeasonMatch.objects.filter(division=division).exists()
+        ):
             raise errors.season_error(
                 errors.DIVISION_NOT_EMPTY, "Move this division's teams out first."
             )
-        details = {"division_id": division.pk, "name": division.name}
+        default = season.divisions.get(is_default=True)
+        moved = list(teams.values_list("pk", flat=True))
+        teams.update(division=default)
+        details = {
+            "division_id": division.pk,
+            "name": division.name,
+            "reassigned_team_ids": moved,
+        }
         division.delete()
         log_season(season, actor, SeasonLogAction.DIVISION_DELETED, details=details)
