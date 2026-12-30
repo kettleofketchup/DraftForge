@@ -1,6 +1,7 @@
 import re
 from datetime import timedelta
 from typing import Any
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.utils import timezone
@@ -36,6 +37,7 @@ from seasons.tests.test_permissions_matrix import (
     teams_url,
     withdraw_url,
 )
+from seasons.throttles import SeasonsMemberLookupThrottle
 from tests.cache import flush_run_cache
 
 
@@ -763,6 +765,189 @@ class MmrCapErrorBodyTest(RosterBase):
                 self.captain, self.league, violation, {self.captain.pk, mate.pk}
             )
         )
+
+
+class MmrCapEnforcementTest(RosterBase):
+    def set_caps(self, total: int | None = None, player: int | None = None) -> None:
+        Season.objects.filter(pk=self.season.pk).update(
+            team_mmr_total_cap=total, player_mmr_cap=player
+        )
+
+    def add(
+        self, user: CustomUser, team: SeasonTeam, target: CustomUser, **body: Any
+    ) -> Any:
+        return client_for(user).post(
+            members_url(team), {"user_id": target.pk, **body}, format="json"
+        )
+
+    def refusals(self, team: SeasonTeam | None) -> Any:
+        return SeasonLog.objects.filter(
+            season=self.season, action="mmr_cap_refused", target_team=team
+        )
+
+    def test_captain_add_refused_rolls_back_and_logs(self) -> None:
+        self.set_caps(total=6000)
+        for actor in (self.captain, self.admin):
+            with self.subTest(actor=actor.pk):
+                lead = (
+                    self.captain
+                    if actor == self.captain
+                    else self.member(mmr=3000, league_member=True)
+                )
+                team = make_team(self.season, lead, [self.member(mmr=2000)])
+                star = self.member(mmr=1500)
+                response = self.add(actor, team, star)
+                self.assert_code(response, 400, "mmr_cap_exceeded")
+                self.assertFalse(SeasonTeamMember.objects.filter(user=star).exists())
+                self.assertFalse(
+                    LeagueUser.objects.filter(user=star, league=self.league).exists()
+                )
+                row = self.refusals(team).get()
+                self.assertEqual(row.actor_id, actor.pk)
+                self.assertIsNone(row.target_user_id)
+                self.assertEqual(row.details["cap_kind"], "team_total")
+                self.assertEqual(row.details["user_ids"], [star.pk])
+                self.assertFalse(
+                    SeasonLog.objects.filter(
+                        target_team=team, action="member_added"
+                    ).exists()
+                )
+                team.refresh_from_db()
+                self.assertEqual(team.status, "approved")
+
+    def test_over_total_team_can_add_low_substitute(self) -> None:
+        self.set_caps(total=5000)
+        team = self.team([self.member(mmr=3000)], status="pending")
+        response = self.add(
+            self.captain, team, self.member(mmr=1000), role="substitute"
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        response = self.add(self.captain, team, self.member(mmr=100))
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertEqual(response.json()["mmr_cap"]["cap_kind"], "team_total")
+
+    def test_add_player_at_total_cap_allowed(self) -> None:
+        self.set_caps(total=6000)
+        team = self.team([self.member(mmr=2000)], status="pending")
+        response = self.add(self.captain, team, self.member(mmr=1000))
+        self.assertEqual(response.status_code, 201, response.content)
+        response = self.add(self.captain, team, self.member(mmr=1))
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+
+    def test_teammate_above_player_cap_does_not_block_valid_add(self) -> None:
+        self.set_caps(player=6500)
+        team = self.team(status="pending")
+        star = self.member(mmr=7000)
+        SeasonTeamMember.objects.create(team=team, user=star, role="substitute")
+        response = self.add(self.captain, team, self.member(mmr=6500))
+        self.assertEqual(response.status_code, 201, response.content)
+        newcomer = self.member(mmr=6900)
+        response = self.add(self.captain, team, newcomer, role="substitute")
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertEqual(response.json()["mmr_cap"]["member_user_id"], newcomer.pk)
+        self.assertEqual(self.refusals(team).get().target_user_id, newcomer.pk)
+
+    def test_admin_add_override_logs_all_violations(self) -> None:
+        self.set_caps(total=6000, player=6500)
+        team = self.team([self.member(mmr=2000)])
+        star = self.member(mmr=6900)
+        response = self.add(self.admin, team, star)
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertEqual(response.json()["mmr_cap"]["cap_kind"], "player_max")
+        response = self.add(self.admin, team, star, override_mmr_cap=True)
+        self.assertEqual(response.status_code, 201, response.content)
+        row = SeasonLog.objects.get(target_team=team, details__override_mmr_cap=True)
+        self.assertEqual(
+            row.details["violations"],
+            [
+                {
+                    "cap_kind": "player_max",
+                    "limit": 6500,
+                    "actual": 6900,
+                    "member_user_id": star.pk,
+                },
+                {
+                    "cap_kind": "team_total",
+                    "limit": 6000,
+                    "actual": 11900,
+                    "member_user_id": None,
+                },
+            ],
+        )
+
+    def test_approve_refused_then_override(self) -> None:
+        self.set_caps(total=6000, player=6500)
+        team = self.team([self.member(mmr=6900)], status="pending")
+        admin = client_for(self.admin)
+        response = admin.post(decision_url(team), {"status": "approved"}, format="json")
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertEqual(response.json()["mmr_cap"]["cap_kind"], "player_max")
+        self.assertEqual(response.json()["mmr_cap"]["actual"], 6900)
+        self.assertEqual(self.refusals(team).count(), 1)
+        team.refresh_from_db()
+        self.assertEqual(team.status, "pending")
+        response = admin.post(
+            decision_url(team),
+            {"status": "approved", "override_mmr_cap": True},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        row = SeasonLog.objects.get(target_team=team, details__override_mmr_cap=True)
+        self.assertEqual(
+            [v["cap_kind"] for v in row.details["violations"]],
+            ["player_max", "team_total"],
+        )
+
+    def test_approve_uses_chosen_division_caps(self) -> None:
+        self.set_caps(total=90000)
+        strict = Division.objects.create(
+            season=self.season, name="Strict", order=2, team_mmr_total_cap=4000
+        )
+        team = self.team([self.member(mmr=2000)], status="pending")
+        admin = client_for(self.admin)
+        response = admin.post(
+            decision_url(team),
+            {"status": "approved", "division_id": strict.pk},
+            format="json",
+        )
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertEqual(response.json()["mmr_cap"]["limit"], 4000)
+        team.refresh_from_db()
+        self.assertIsNone(team.division_id)
+        response = admin.post(decision_url(team), {"status": "approved"}, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def test_captain_refusal_actual_null_with_non_league_input(self) -> None:
+        self.set_caps(total=6000)
+        team = self.team([self.member(mmr=2000)], status="pending")
+        newcomer = self.member(mmr=1500, league_member=True)
+        response = self.add(self.captain, team, newcomer)
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertIsNone(response.json()["mmr_cap"]["actual"])
+        self.assertEqual(response.json()["mmr_cap"]["limit"], 6000)
+
+    def test_captain_refusal_actual_int_when_all_league_members(self) -> None:
+        self.set_caps(total=6000)
+        mate = self.member(mmr=2000, league_member=True)
+        team = self.team([mate], status="pending")
+        newcomer = self.member(mmr=1500, league_member=True)
+        response = self.add(self.captain, team, newcomer)
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertEqual(response.json()["mmr_cap"]["actual"], 6500)
+
+    def test_search_mode_add_refusal_records_one_lookup(self) -> None:
+        self.set_caps(total=6000)
+        team = self.team([self.member(mmr=2000)], status="pending")
+        with patch.object(
+            SeasonsMemberLookupThrottle, "allow_request", autospec=True
+        ) as allow:
+            allow.return_value = True
+            captain = self.add(self.captain, team, self.member(mmr=1500))
+            self.assertEqual(allow.call_count, 1)
+            admin = self.add(self.admin, team, self.member(mmr=1500))
+            self.assertEqual(allow.call_count, 1)
+        self.assert_code(captain, 400, "mmr_cap_exceeded")
+        self.assert_code(admin, 400, "mmr_cap_exceeded")
 
 
 class PrivateRosterRedactionTest(RosterBase):

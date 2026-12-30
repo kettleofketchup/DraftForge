@@ -4,12 +4,17 @@ from django.db.models import Exists, OuterRef
 from django.http import Http404
 from django.utils import timezone
 from rest_framework.decorators import api_view, parser_classes
-from rest_framework.exceptions import NotAuthenticated, PermissionDenied
+from rest_framework.exceptions import (
+    NotAuthenticated,
+    PermissionDenied,
+    ValidationError,
+)
 from rest_framework.parsers import JSONParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.models import CustomUser
+from league.models import League
 from org.models import OrgUser
 from seasons import errors
 from seasons.api_schemas import (
@@ -54,6 +59,19 @@ def charge_lookups(request: Request, count: int) -> None:
         throttle = SeasonsMemberLookupThrottle()
         if not throttle.allow_request(request, None):
             raise errors.season_throttled(throttle.wait())
+
+
+def record_lookup(request: Request) -> None:
+    SeasonsMemberLookupThrottle().allow_request(request, None)
+
+
+def _charge_cap_refusal(request: Request, league: League, exc: ValidationError) -> None:
+    detail = exc.detail
+    if not isinstance(detail, dict) or detail.get("code") != errors.MMR_CAP_EXCEEDED:
+        return
+    if can_staff(request.user, league) or not can_see_org_members(request.user, league):
+        return
+    record_lookup(request)
 
 
 def _require_auth(request: Request) -> CustomUser:
@@ -109,7 +127,11 @@ def season_teams(request: Request, season_id: int) -> Response:
     data = parse_body(TeamRegistration, request)
     if not can_see_org_members(request.user, season.league):
         charge_lookups(request, len(data.members))
-    team = registration.register_team(season, request.user, data)
+    try:
+        team = registration.register_team(season, request.user, data)
+    except ValidationError as exc:
+        _charge_cap_refusal(request, season.league, exc)
+        raise
     return Response(team_payload(request, season, team.pk), status=201)
 
 
@@ -149,14 +171,18 @@ def team_members(request: Request, season_id: int, team_id: int) -> Response:
         )
     if not can_see_org_members(request.user, season.league):
         charge_lookups(request, 1)
-    registration.add_member(
-        team,
-        request.user,
-        data,
-        data.role,
-        as_admin=as_admin,
-        override_mmr_cap=data.override_mmr_cap,
-    )
+    try:
+        registration.add_member(
+            team,
+            request.user,
+            data,
+            data.role,
+            as_admin=as_admin,
+            override_mmr_cap=data.override_mmr_cap,
+        )
+    except ValidationError as exc:
+        _charge_cap_refusal(request, season.league, exc)
+        raise
     return Response(team_payload(request, season, team.pk), status=201)
 
 

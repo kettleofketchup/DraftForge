@@ -31,6 +31,22 @@ class CapViolation:
 
 
 @dataclass(frozen=True)
+class RosterChange:
+    before: tuple[RosterEntry, ...]
+    changed_user_id: int
+    kind: ChangeKind
+
+
+class MmrCapRefused(Exception):
+    def __init__(
+        self, violations: list[CapViolation], league_member_ids: frozenset[int]
+    ) -> None:
+        super().__init__(violations[0].kind)
+        self.violations = violations
+        self.league_member_ids = league_member_ids
+
+
+@dataclass(frozen=True)
 class RosterMmr:
     total: int
     average: int | None
