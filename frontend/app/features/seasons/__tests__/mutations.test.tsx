@@ -263,6 +263,50 @@ describe('season admin mutations', () => {
     );
     expect(seasonErrorMessage(new Error('x'), 'fallback')).toBe('fallback');
   });
+
+  it('seasonErrorMessage keeps non-cap errors', () => {
+    const err = {
+      response: { data: { detail: 'Roster is full.', code: 'roster_full' } },
+    };
+    expect(seasonErrorMessage(err, 'fallback')).toBe(
+      'Roster is full. (roster_full)',
+    );
+  });
+
+  it('falls back to the detail for a malformed mmr_cap', () => {
+    const err = {
+      response: {
+        data: {
+          detail: 'Over the cap.',
+          code: 'mmr_cap_exceeded',
+          mmr_cap: { cap_kind: 'x' },
+        },
+      },
+    };
+    expect(seasonErrorMessage(err, 'fallback')).toBe(
+      'Over the cap. (mmr_cap_exceeded)',
+    );
+  });
+
+  it('formats a valid mmr_cap payload as the cap message', () => {
+    const err = {
+      response: {
+        data: {
+          detail: 'Over the cap.',
+          code: 'mmr_cap_exceeded',
+          mmr_cap: {
+            cap_kind: 'team_total',
+            limit: 25000,
+            actual: 25400,
+            member_user_id: null,
+          },
+        },
+      },
+    };
+    expect(seasonErrorMessage(err, 'fallback')).toBe(
+      'Team MMR would be 25400, over the cap of 25000 by 400.',
+    );
+  });
 });
 
 describe('season captain mutations', () => {

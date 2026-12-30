@@ -79,7 +79,33 @@ describe('RegisterTeamDialog', () => {
     ).toBeInTheDocument();
   });
 
-  it('search mode sends user_id references and shows no MMR', async () => {
+  it('shows MMR for a result that has it, in the option and the picked row', async () => {
+    const BIRCH = eligibleUser(31, { nickname: 'Birch', league_mmr: 4500 });
+    vi.mocked(getEligibleUsers).mockResolvedValue({
+      mode: 'search',
+      results: [BIRCH, ALICE],
+    });
+    renderDialog();
+    await typeIntoPicker('bir');
+    expect(
+      await screen.findByTestId('season-register-picker-option-31'),
+    ).toHaveTextContent('4500 MMR');
+    expect(
+      screen.getByTestId('season-register-picker-option-30'),
+    ).not.toHaveTextContent(/mmr/i);
+    fireEvent.click(screen.getByTestId('season-register-picker-option-31'));
+    expect(screen.getByTestId('season-register-member-31')).toHaveTextContent(
+      '4500 MMR',
+    );
+    expect(screen.getByTestId('season-register-captain')).not.toHaveTextContent(
+      /mmr/i,
+    );
+    expect(screen.getByTestId('season-register-roster')).not.toHaveTextContent(
+      /total/i,
+    );
+  });
+
+  it('search mode sends user_id references and shows no MMR when it is null', async () => {
     vi.mocked(getEligibleUsers).mockResolvedValue({
       mode: 'search',
       results: [ALICE],
