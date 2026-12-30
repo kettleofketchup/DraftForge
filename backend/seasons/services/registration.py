@@ -15,7 +15,14 @@ from org.models import OrgUser
 from seasons import errors
 from seasons.api_schemas import MemberRef, TeamDecision, TeamRegistration, TeamRename
 from seasons.log_actions import SeasonLogAction
-from seasons.models import Division, Season, SeasonMatch, SeasonTeam, SeasonTeamMember
+from seasons.models import (
+    Division,
+    Season,
+    SeasonLog,
+    SeasonMatch,
+    SeasonTeam,
+    SeasonTeamMember,
+)
 from seasons.models.choices import LeftReason, MemberRole, SeasonStatus, TeamStatus
 from seasons.permissions import (
     AnyUser,
@@ -34,7 +41,10 @@ from seasons.selectors import (
 from seasons.services.lifecycle import Actor, log_season
 from seasons.services.mmr_caps import (
     CapViolation,
+    MmrCapRefused,
+    RosterChange,
     RosterEntry,
+    change_violations,
     effective_caps,
     find_violations,
 )
@@ -237,24 +247,28 @@ def _check_caps(
     actor: Actor,
     *,
     override: bool,
+    change: RosterChange | None = None,
     division: Division | None = None,
 ) -> None:
     caps = effective_caps(team, division)
     if caps.team_total is None and caps.player_max is None:
         return
     entries = _roster_entries(team)
-    league = team.season.league
+    before = change.before if change is not None else ()
     mmrs, league_member_ids = member_mmrs(
-        league, {e.user_id for e in entries}, seeded=True
+        team.season.league, {e.user_id for e in (*entries, *before)}, seeded=True
     )
-    violations = find_violations(caps, entries, mmrs)
+    violations = (
+        change_violations(
+            caps, before, entries, change.changed_user_id, change.kind, mmrs
+        )
+        if change is not None
+        else find_violations(caps, entries, mmrs)
+    )
     if not violations:
         return
     if not override:
-        raise errors.mmr_cap_error(
-            violations[0],
-            reveal=_reveal_actual(actor, league, violations[0], league_member_ids),
-        )
+        raise MmrCapRefused(violations, frozenset(league_member_ids))
     details = _violation_details(violations)
     log_season(
         team.season,
@@ -272,6 +286,46 @@ def _check_caps(
         actor_id=_actor_id(actor),
         violations=details,
     )
+
+
+def _record_refusal(
+    season: Season,
+    actor: Actor,
+    refusal: MmrCapRefused,
+    *,
+    team: SeasonTeam | None,
+    team_name: str,
+    user_ids: list[int],
+) -> ValidationError:
+    violation = refusal.violations[0]
+    SeasonLog.objects.create(
+        season=season,
+        actor=actor,
+        action=SeasonLogAction.MMR_CAP_REFUSED,
+        target_team=team,
+        target_user_id=violation.member_user_id,
+        details={
+            "cap_kind": violation.kind,
+            "team_name": team_name,
+            "user_ids": user_ids,
+        },
+    )
+    log.info(
+        "season_mmr_cap_refused",
+        system="seasons",
+        subsystem="registration",
+        season_id=season.pk,
+        team_id=team.pk if team is not None else None,
+        actor_id=_actor_id(actor),
+        cap_kind=violation.kind,
+        limit=violation.limit,
+        actual=violation.actual,
+        member_user_id=violation.member_user_id,
+    )
+    reveal = _reveal_actual(
+        actor, season.league, violation, set(refusal.league_member_ids)
+    )
+    return errors.mmr_cap_error(violation, reveal=reveal)
 
 
 def _ensure_league_users(league: League, users: list[CustomUser]) -> list[int]:
@@ -341,43 +395,54 @@ def register_team(
 ) -> SeasonTeam:
     now = now or timezone.now()
     full_refs = can_see_org_members(actor, season.league)
-    with transaction.atomic():
-        season = _lock_season(season)
-        denial = registration_error(actor, season, now)
-        if denial is not None:
-            raise denial
-        roster: list[tuple[CustomUser, str]] = [(actor, MemberRole.PLAYER)]
-        seen = {actor.pk}
-        for ref in data.members:
-            user = resolve_member(season, actor, ref, full_refs=full_refs)
-            if user.pk in seen:
-                continue
-            _check_free(season, user)
-            seen.add(user.pk)
-            roster.append((user, ref.role))
-        _check_roster_max(season, len(roster))
-        _check_name_free(season, data.name)
-        try:
-            with transaction.atomic():
-                team = SeasonTeam.objects.create(
-                    season=season,
-                    name=data.name,
-                    captain=actor,
-                    status=TeamStatus.PENDING,
-                )
-                for user, role in roster:
-                    SeasonTeamMember.objects.create(
-                        team=team, user=user, role=role, added_by=actor
+    roster: list[tuple[CustomUser, str]] = [(actor, MemberRole.PLAYER)]
+    try:
+        with transaction.atomic():
+            season = _lock_season(season)
+            denial = registration_error(actor, season, now)
+            if denial is not None:
+                raise denial
+            seen = {actor.pk}
+            for ref in data.members:
+                user = resolve_member(season, actor, ref, full_refs=full_refs)
+                if user.pk in seen:
+                    continue
+                _check_free(season, user)
+                seen.add(user.pk)
+                roster.append((user, ref.role))
+            _check_roster_max(season, len(roster))
+            _check_name_free(season, data.name)
+            try:
+                with transaction.atomic():
+                    team = SeasonTeam.objects.create(
+                        season=season,
+                        name=data.name,
+                        captain=actor,
+                        status=TeamStatus.PENDING,
                     )
-        except IntegrityError as exc:
-            raise _integrity_error(exc) from exc
-        log_season(
+                    for user, role in roster:
+                        SeasonTeamMember.objects.create(
+                            team=team, user=user, role=role, added_by=actor
+                        )
+            except IntegrityError as exc:
+                raise _integrity_error(exc) from exc
+            _check_caps(team, actor, override=False)
+            log_season(
+                season,
+                actor,
+                SeasonLogAction.TEAM_REGISTERED,
+                team=team,
+                details={"user_ids": [user.pk for user, _ in roster]},
+            )
+    except MmrCapRefused as refusal:
+        raise _record_refusal(
             season,
             actor,
-            SeasonLogAction.TEAM_REGISTERED,
-            team=team,
-            details={"user_ids": [user.pk for user, _ in roster]},
-        )
+            refusal,
+            team=None,
+            team_name=data.name,
+            user_ids=[user.pk for user, _ in roster],
+        ) from None
     log.info(
         "season_team_registered",
         system="seasons",
@@ -407,34 +472,46 @@ def add_member(
     override_mmr_cap: bool = False,
 ) -> SeasonTeamMember:
     full_refs = can_see_org_members(actor, team.season.league)
-    with transaction.atomic():
-        season = _lock_season(team.season)
-        team = _lock_team(team, season)
-        _require_active_team(team)
-        user = resolve_member(season, actor, ref, full_refs=full_refs)
-        _check_free(season, user)
-        _check_roster_max(season, len(_active_members(team)) + 1)
-        try:
-            with transaction.atomic():
-                member = SeasonTeamMember.objects.create(
-                    team=team, user=user, role=role, added_by=actor
-                )
-        except IntegrityError as exc:
-            raise _integrity_error(exc) from exc
-        log_season(
-            season,
-            actor,
-            SeasonLogAction.MEMBER_ADDED,
-            team=team,
-            user=user,
-            details={"member_id": member.pk, "role": role},
-        )
-        if as_admin:
-            _check_caps(team, actor, override=override_mmr_cap)
-            if team.status == TeamStatus.APPROVED:
-                _ensure_league_users(season.league, [user])
-        else:
-            _back_to_pending(team, ROSTER_CHANGED)
+    season = team.season
+    try:
+        with transaction.atomic():
+            season = _lock_season(team.season)
+            team = _lock_team(team, season)
+            _require_active_team(team)
+            user = resolve_member(season, actor, ref, full_refs=full_refs)
+            _check_free(season, user)
+            _check_roster_max(season, len(_active_members(team)) + 1)
+            before = tuple(_roster_entries(team))
+            try:
+                with transaction.atomic():
+                    member = SeasonTeamMember.objects.create(
+                        team=team, user=user, role=role, added_by=actor
+                    )
+            except IntegrityError as exc:
+                raise _integrity_error(exc) from exc
+            log_season(
+                season,
+                actor,
+                SeasonLogAction.MEMBER_ADDED,
+                team=team,
+                user=user,
+                details={"member_id": member.pk, "role": role},
+            )
+            _check_caps(
+                team,
+                actor,
+                override=as_admin and override_mmr_cap,
+                change=RosterChange(before=before, changed_user_id=user.pk, kind="add"),
+            )
+            if as_admin:
+                if team.status == TeamStatus.APPROVED:
+                    _ensure_league_users(season.league, [user])
+            else:
+                _back_to_pending(team, ROSTER_CHANGED)
+    except MmrCapRefused as refusal:
+        raise _record_refusal(
+            season, actor, refusal, team=team, team_name=team.name, user_ids=[user.pk]
+        ) from None
     log.info(
         "season_member_added",
         system="seasons",
@@ -607,49 +684,64 @@ def decide(
     now: datetime | None = None,
 ) -> SeasonTeam:
     now = now or timezone.now()
-    with transaction.atomic():
-        season = _lock_season(team.season)
-        team = _lock_team(team, season)
-        if team.status != TeamStatus.PENDING:
-            raise errors.season_error(
-                errors.TEAM_NOT_PENDING, "Only pending teams can be decided."
+    season = team.season
+    members: list[SeasonTeamMember] = []
+    try:
+        with transaction.atomic():
+            season = _lock_season(team.season)
+            team = _lock_team(team, season)
+            if team.status != TeamStatus.PENDING:
+                raise errors.season_error(
+                    errors.TEAM_NOT_PENDING, "Only pending teams can be decided."
+                )
+            division = (
+                _season_division(season, data.division_id)
+                if data.division_id is not None
+                else None
             )
-        division = (
-            _season_division(season, data.division_id)
-            if data.division_id is not None
-            else None
-        )
-        members = _active_members(team)
-        if data.status == TeamStatus.REJECTED:
-            _deactivate(members, LeftReason.TEAM_REJECTED, now)
-            team.status = TeamStatus.REJECTED
-        else:
-            _check_approvable(season, team, members)
-            team.division = (
-                division or team.division or season.divisions.get(is_default=True)
+            members = _active_members(team)
+            if data.status == TeamStatus.REJECTED:
+                _deactivate(members, LeftReason.TEAM_REJECTED, now)
+                team.status = TeamStatus.REJECTED
+            else:
+                _check_approvable(season, team, members)
+                chosen = (
+                    division or team.division or season.divisions.get(is_default=True)
+                )
+                _check_caps(
+                    team, actor, override=data.override_mmr_cap, division=chosen
+                )
+                team.division = chosen
+                users = list(
+                    CustomUser.objects.filter(pk__in=[m.user_id for m in members])
+                )
+                _ensure_league_users(season.league, users)
+                team.status = TeamStatus.APPROVED
+                team.approved_at = team.approved_at or now
+            team.status_reason = data.reason
+            team.decided_at = now
+            team.decided_by = actor
+            team.save()
+            log_season(
+                season,
+                actor,
+                SeasonLogAction.TEAM_DECISION,
+                team=team,
+                details={
+                    "status": team.status,
+                    "division_id": team.division_id,
+                    "member_ids": [m.pk for m in members],
+                },
             )
-            _check_caps(
-                team, actor, override=data.override_mmr_cap, division=team.division
-            )
-            users = list(CustomUser.objects.filter(pk__in=[m.user_id for m in members]))
-            _ensure_league_users(season.league, users)
-            team.status = TeamStatus.APPROVED
-            team.approved_at = team.approved_at or now
-        team.status_reason = data.reason
-        team.decided_at = now
-        team.decided_by = actor
-        team.save()
-        log_season(
+    except MmrCapRefused as refusal:
+        raise _record_refusal(
             season,
             actor,
-            SeasonLogAction.TEAM_DECISION,
+            refusal,
             team=team,
-            details={
-                "status": team.status,
-                "division_id": team.division_id,
-                "member_ids": [m.pk for m in members],
-            },
-        )
+            team_name=team.name,
+            user_ids=[m.user_id for m in members if m.user_id is not None],
+        ) from None
     log.info(
         "season_team_decided",
         system="seasons",
