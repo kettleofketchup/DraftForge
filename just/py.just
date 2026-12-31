@@ -122,6 +122,13 @@ gen-seasons-api *args:
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/features/seasons/api.generated.ts")}} "$@"
 
+# Regenerate organization site API schemas; --check fails when stale
+[group('py')]
+gen-org-site-api *args:
+    {{quote(python)}} -I {{quote(backend / "orgsites/export_schema.py")}} \
+        | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
+            --out {{quote(root / "frontend/app/features/org-site/api.generated.ts")}} "$@"
+
 # Regenerate Discord permission API schemas; --check fails when stale
 [group('py')]
 gen-discord-permissions-api *args:

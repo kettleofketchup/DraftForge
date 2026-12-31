@@ -206,6 +206,7 @@ urlpatterns = [
     path("", include("draft.urls")),
     # dota_lobby in-game lobby for a game (lobby app)
     path("api/games/<int:game_pk>/lobby/", include("lobby.urls")),
+    path("", include("orgsites.urls")),
     # Admin Team Management - Organization
     path(
         "api/organizations/<int:org_id>/admins/",

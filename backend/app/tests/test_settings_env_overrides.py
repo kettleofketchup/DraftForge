@@ -28,6 +28,7 @@ OVERRIDE_KEYS = (
     "CELERY_RESULT_BACKEND",
     "DF_SESSION_COOKIE_NAME",
     "DF_CSRF_COOKIE_NAME",
+    "ORG_SITE_BASE_DOMAIN",
 )
 
 DEFAULT_SECRET_KEY = "v*kswpdyi3+*-=q4a)7&_!xwb%@udm1vi56r690!!j6e*p3^mn"
