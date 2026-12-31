@@ -10,7 +10,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.internal_api.auth import InternalServiceAuth, IsInternalService
-from discordbot import live_messages
+from discordbot.live import messages as live_messages
 from discordbot.schemas import (
     LIVE_EDIT_SCAN_HEADER,
     LiveEditClaimRequest,

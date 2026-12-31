@@ -20,7 +20,7 @@ from discordbot.models import (
     SignupDeliveryStatus,
     SignupPostDeliveryState,
 )
-from discordbot.signup_delivery import BeginOutcome, begin_signup_attempt
+from discordbot.signups.delivery import BeginOutcome, begin_signup_attempt
 from discordbot.utils import DISCORD_API_BASE
 from discordbot.views.internal.message_log import sweep_stale_discord_leases
 from draft.models import HeroDraft

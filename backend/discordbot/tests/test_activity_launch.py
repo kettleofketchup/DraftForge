@@ -13,11 +13,11 @@ from rest_framework.test import APIClient
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
-from discordbot.activity_auth import authenticate_token, issue_activity_token
-from discordbot.activity_ids import decode_draft_launch
-from discordbot.activity_intent import peek_intent
-from discordbot.activity_launch import BindResult, prepare_activity_launch
-from discordbot.activity_launch_gateway import handle_draft_launch
+from discordbot.activity.auth import authenticate_token, issue_activity_token
+from discordbot.activity.ids import decode_draft_launch
+from discordbot.activity.intent import peek_intent
+from discordbot.activity.launch import BindResult, prepare_activity_launch
+from discordbot.activity.launch_gateway import handle_draft_launch
 from discordbot.models import DraftActivityChannel, DraftActivityInstance
 from discordbot.tests.activity_helpers import ClearIntentsMixin
 from draft.models import Draft, DraftTeam, HeroDraft
@@ -70,7 +70,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
             {"code": "invite-code"},
         ]
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_hero_notification_resolves_current_voice_and_creates_app_invite(self, api):
         api.side_effect = self.discord_responses()
         result = prepare_activity_launch("101", "hero", self.hero.pk)
@@ -94,7 +94,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
             api.call_args_list[-1].kwargs["json"]["target_application_id"], "9"
         )
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_team_notification_and_second_participant_share_same_binding(self, api):
         api.side_effect = self.discord_responses() + self.discord_responses()
         self.assertTrue(
@@ -108,7 +108,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
             DraftActivityChannel.objects.get().team_draft_id, self.team_draft.pk
         )
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_outsider_cannot_assign_channel_or_create_invite(self, api):
         outsider = CustomUser.objects.create_user(username="outsider", discordId="102")
         for kind, draft_id in [("hero", self.hero.pk), ("team", self.team_draft.pk)]:
@@ -118,7 +118,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         api.assert_not_called()
         self.assertFalse(DraftActivityChannel.objects.exists())
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_spectating_match_member_can_join(self, api):
         member = CustomUser.objects.create_user(username="member", discordId="102")
         self.team.members.add(member)
@@ -127,7 +127,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
             prepare_activity_launch(member.discordId, "hero", self.hero.pk)["success"]
         )
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_no_voice_connection_has_actionable_error(self, api):
         api.return_value = {"channel_id": None}
         result = prepare_activity_launch("101", "hero", self.hero.pk)
@@ -135,7 +135,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         self.assertIn("Join your team's voice channel", result["content"])
         self.assertFalse(DraftActivityChannel.objects.exists())
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_nonvoice_or_wrong_guild_is_rejected(self, api):
         for channel in [{"type": 0, "guild_id": "1"}, {"type": 2, "guild_id": "99"}]:
             api.side_effect = [{"channel_id": "20"}, channel]
@@ -152,7 +152,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
             game=Game.objects.create(tournament=tournament), state="drafting"
         )
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_binding_replaced_when_previous_draft_finished(self, api):
         finished = HeroDraft.objects.create(
             game=Game.objects.create(tournament=self.tournament), state="completed"
@@ -171,7 +171,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         self.assertEqual(entry["outcome"], "invite_created")
         self.assertEqual(entry["previous_channel_draft"], f"hero:{finished.pk}")
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_binding_replaced_for_same_tournament_unfinished_draft(self, api):
         self.team_draft.state = "drafting"
         self.team_draft.save()
@@ -185,7 +185,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         self.assertIsNone(binding.team_draft_id)
         self.assertEqual(len(self.invite_calls(api)), 1)
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_launch_does_not_touch_existing_instances(self, api):
         finished = HeroDraft.objects.create(
             game=Game.objects.create(tournament=self.tournament), state="completed"
@@ -206,7 +206,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         self.assertEqual(identity.instance.pk, instance.pk)
         self.assertEqual(identity.tournament_id, self.tournament.pk)
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_channel_busy_for_other_tournament_unfinished_draft(self, api):
         other = Tournament.objects.create(name="Other Cup", date_played=date.today())
         busy = self.other_tournament_hero(other)
@@ -225,7 +225,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         self.assertEqual(binding.draft_id, busy.pk)
         self.assertEqual(self.invite_calls(api), [])
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_channel_busy_for_tournamentless_configured_draft(self, api):
         busy = self.other_tournament_hero(None)
         binding = DraftActivityChannel.objects.create(
@@ -245,10 +245,10 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         self.assertEqual(self.invite_calls(api), [])
 
     @patch(
-        "discordbot.activity_launch._bind_channel",
+        "discordbot.activity.launch._bind_channel",
         return_value=BindResult("channel_busy", None),
     )
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_channel_busy_without_previous_never_creates_invite(self, api, _bind):
         api.side_effect = self.fake_discord()
         result = prepare_activity_launch("101", "hero", self.hero.pk)
@@ -256,7 +256,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         self.assertIn("<#20>", result["content"])
         self.assertEqual(self.invite_calls(api), [])
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_guild_conflict_kept(self, api):
         binding = DraftActivityChannel.objects.create(
             guild_id="2", channel_id="20", draft=self.hero
@@ -269,7 +269,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         self.assertEqual((binding.guild_id, binding.draft_id), ("2", self.hero.pk))
         self.assertEqual(self.invite_calls(api), [])
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_each_launch_logs_the_resolved_channel_and_outcome(self, api):
         api.side_effect = self.fake_discord(channel="20")
         with capture_logs() as logs:
@@ -289,7 +289,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         self.assertNotIn("rebound", entry)
         self.assertNotIn("previous_draft", entry)
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_successful_launch_records_intent_for_launcher(self, api):
         api.side_effect = self.fake_discord()
         with capture_logs() as logs:
@@ -305,7 +305,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         entry = next(e for e in logs if e["event"] == "activity_launch_resolved")
         self.assertTrue(entry["intent_recorded"])
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_failed_or_busy_launch_records_no_intent(self, api):
         other = Tournament.objects.create(name="Other Cup", date_played=date.today())
         for outcome in ("no_voice", "wrong_channel", "channel_busy", "error"):
@@ -342,8 +342,8 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
                 self.assertFalse(entry["intent_recorded"])
                 self.assertIsNone(peek_intent("101"))
 
-    @patch("discordbot.activity_launch.record_intent", return_value=None)
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.record_intent", return_value=None)
+    @patch("discordbot.activity.launch.discord_json")
     def test_redis_failure_still_creates_invite(self, api, _record):
         api.side_effect = self.fake_discord()
         with capture_logs() as logs:
@@ -353,7 +353,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         self.assertEqual(entry["outcome"], "invite_created")
         self.assertFalse(entry["intent_recorded"])
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_channel_busy_is_logged(self, api):
         other = Tournament.objects.create(name="Other Cup", date_played=date.today())
         busy = self.other_tournament_hero(other)
@@ -367,22 +367,22 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         self.assertEqual(entry["busy_tournament_id"], other.pk)
         self.assertEqual(entry["previous_channel_draft"], f"hero:{busy.pk}")
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_reply_names_destination_and_how_to_recover_after_moving(self, api):
         api.side_effect = self.fake_discord(channel="20")
         content = prepare_activity_launch("101", "hero", self.hero.pk)["content"]
         self.assertTrue(content.startswith("This invite opens DraftForge in <#20>"))
         self.assertIn("no longer in <#20>", content)
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_launch_uses_bot_rate_limited_calls_without_voice_recheck(self, api):
         api.side_effect = self.discord_responses()
         prepare_activity_launch("101", "hero", self.hero.pk)
         self.assertEqual(api.call_count, 3)
         self.assertTrue(all(call.kwargs["bot"] for call in api.call_args_list))
 
-    @patch("discordbot.activity_launch.CustomUser.objects.get")
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.CustomUser.objects.get")
+    @patch("discordbot.activity.launch.discord_json")
     def test_deactivated_user_is_read_without_cache(self, api, cached_get):
         CustomUser.objects.filter(pk=self.user.pk).update(is_active=False)
         result = prepare_activity_launch("101", "hero", self.hero.pk)
@@ -390,7 +390,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         cached_get.assert_not_called()
         api.assert_not_called()
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_discord_failure_does_not_expose_bot_token(self, api):
         api.side_effect = requests.ConnectionError("secret")
         result = prepare_activity_launch("101", "hero", self.hero.pk)
@@ -398,7 +398,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
         self.assertNotIn("secret", str(result))
 
     @override_settings(DISCORD_ACTIVITY_ENABLED=False)
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_disabled_feature_makes_no_external_requests(self, api):
         self.assertFalse(
             prepare_activity_launch("101", "hero", self.hero.pk)["success"]
@@ -452,7 +452,7 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
             json.loads(handle_message_component(payload).content), {"type": 12}
         )
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_finished_requested_draft_cannot_reserve_channel(self, api):
         self.hero.state = "completed"
         self.hero.save()
@@ -495,7 +495,7 @@ class ActivityLaunchGatewayTests(SimpleTestCase):
         ]:
             self.assertIsNone(decode_draft_launch(custom_id))
 
-    @patch("discordbot.activity_launch_gateway.prepare_launch_payload")
+    @patch("discordbot.activity.launch_gateway.prepare_launch_payload")
     def test_gateway_defers_then_returns_invite_confirmation(self, prepare):
         prepare.return_value = {
             "content": "Launch in your current channel",
@@ -549,10 +549,10 @@ class ActivityLaunchGatewayTests(SimpleTestCase):
 
 @override_settings(DISCORD_BOT_TOKEN="secret")
 class DiscordJsonTests(SimpleTestCase):
-    @patch("discordbot.activity.requests.request")
-    @patch("discordbot.activity._rate_limited_request")
+    @patch("discordbot.activity.session.requests.request")
+    @patch("discordbot.activity.session._rate_limited_request")
     def test_bot_calls_share_rate_limiter_and_oauth_calls_do_not(self, limited, direct):
-        from discordbot.activity import discord_json
+        from discordbot.activity.session import discord_json
 
         limited.return_value.json.return_value = {"ok": True}
         self.assertEqual(discord_json("GET", "/channels/1", bot=True), {"ok": True})
@@ -563,9 +563,11 @@ class DiscordJsonTests(SimpleTestCase):
         direct.assert_called_once()
         limited.assert_called_once()
 
-    @patch("discordbot.activity._rate_limited_request", side_effect=RuntimeError)
+    @patch(
+        "discordbot.activity.session._rate_limited_request", side_effect=RuntimeError
+    )
     def test_exhausted_rate_limit_is_a_request_failure(self, _limited):
-        from discordbot.activity import discord_json
+        from discordbot.activity.session import discord_json
 
         with self.assertRaises(requests.RequestException):
             discord_json("GET", "/channels/1", bot=True)

@@ -189,7 +189,7 @@ def build_fix_view(
         links = {url: links[url] for url in keep}
     view = discord.ui.View(timeout=None)
     if maybe is not None:
-        # Routed by interaction_router like the event post's Maybe button.
+        # Routed by discordbot.bot.router like the event post's Maybe button.
         view.add_item(
             discord.ui.Button(
                 style=discord.ButtonStyle.secondary,

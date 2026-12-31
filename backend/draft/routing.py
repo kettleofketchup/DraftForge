@@ -2,7 +2,7 @@
 
 from django.urls import URLPattern, path
 
-from discordbot.activity_auth import ActivitySocketMiddleware
+from discordbot.activity.auth import ActivitySocketMiddleware
 from draft.consumers.hero import HeroDraftConsumer
 from draft.consumers.team import DraftConsumer
 

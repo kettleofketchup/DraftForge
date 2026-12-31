@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Count, Exists, OuterRef, Q, QuerySet
 
 from league.models import League
 from seasons.models import LeagueSeasonSettings, Season, SeasonTeam, SeasonTeamMember
@@ -13,6 +13,12 @@ LOCKED_STATUSES: frozenset[str] = frozenset(
         SeasonStatus.COMPLETED,
         SeasonStatus.CANCELLED,
     }
+)
+TERMINAL_STATUSES: frozenset[str] = frozenset(
+    {SeasonStatus.COMPLETED, SeasonStatus.CANCELLED}
+)
+ACTIVE_TEAM_STATUSES: frozenset[str] = frozenset(
+    {TeamStatus.PENDING, TeamStatus.APPROVED}
 )
 
 
@@ -47,3 +53,29 @@ def roster_at_withdrawal(team: SeasonTeam) -> QuerySet[SeasonTeamMember]:
     return SeasonTeamMember.objects.filter(
         team=team, left_reason=LeftReason.TEAM_WITHDRAWN
     )
+
+
+def visible_teams(
+    season: Season, user_id: int | None, *, staff: bool
+) -> QuerySet[SeasonTeam]:
+    teams = SeasonTeam.objects.filter(season=season)
+    if staff:
+        return teams
+    visible = public_team_q()
+    if user_id is not None:
+        visible |= Q(captain_id=user_id) | Q(
+            Exists(
+                SeasonTeamMember.objects.filter(
+                    team=OuterRef("pk"), user_id=user_id, active=True
+                )
+            )
+        )
+    return teams.filter(visible)
+
+
+def shown_roster_reason(team: SeasonTeam) -> str | None:
+    if team.status == TeamStatus.WITHDRAWN:
+        return LeftReason.TEAM_WITHDRAWN
+    if team.status == TeamStatus.REJECTED:
+        return LeftReason.TEAM_REJECTED
+    return None

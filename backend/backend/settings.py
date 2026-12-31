@@ -192,12 +192,15 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Django REST Framework — internal service token accepted globally alongside session auth
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "discordbot.activity_auth.ActivityAuthentication",
+        "discordbot.activity.auth.ActivityAuthentication",
         "rest_framework.authentication.SessionAuthentication",
         "common.internal_api.auth.InternalServiceAuth",
     ],
     "EXCEPTION_HANDLER": "app.exception_handler.exception_handler",
-    "DEFAULT_THROTTLE_RATES": {"discord_permission_refresh": "5/min"},
+    "DEFAULT_THROTTLE_RATES": {
+        "discord_permission_refresh": "5/min",
+        "seasons_member_lookup": "30/min",
+    },
 }
 
 # Every entry must be async capable: one sync-only middleware makes each ASGI request
@@ -428,6 +431,7 @@ CACHEOPS = {
     "org.playerdotaprofile": {"ops": "all", "timeout": 60 * 60},
     "org.playerdeadlockprofile": {"ops": "all", "timeout": 60 * 60},
     "org.orgsettings": {"ops": "all", "timeout": 60 * 60},
+    "org.orgtheme": {"ops": "all", "timeout": 60 * 60},
     "org.orgconductsettings": {"ops": "all", "timeout": 60 * 60},
     "org.orgleadershipsettings": {"ops": "all", "timeout": 60 * 60},
     "org.memberrsvprestriction": {"ops": "all", "timeout": 60 * 60},
