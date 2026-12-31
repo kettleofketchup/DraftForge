@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, Final, Literal
 
 from discordbot.custom_ids import LeadershipScoreId
-from discordbot.dm import V2_FLAG
+from discordbot.dm.send import V2_FLAG
 
 MAX_TRAITS_PER_MESSAGE: Final[int] = 5
 MAX_COMPONENTS: Final[int] = 40

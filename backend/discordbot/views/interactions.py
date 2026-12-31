@@ -11,9 +11,9 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from kombu.exceptions import KombuError
 
-from discordbot import dm_ledger
-from discordbot.activity_ids import decode_draft_launch
+from discordbot.activity.ids import decode_draft_launch
 from discordbot.custom_ids import LEADERSHIP_REVIEW_PREFIX, LeadershipScoreId
+from discordbot.dm import ledger as dm_ledger
 from discordbot.internal_client.leadership_actions import SAVE_FAILED
 from discordbot.models import DraftActivityChannel
 from discordbot.tasks import complete_activity_launch, complete_review_click

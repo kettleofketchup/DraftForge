@@ -1,7 +1,7 @@
 """The interaction member-message choke point: plan, DM through the ledger or reply ephemerally, record.
 
 No database access: the gateway bot plans and records over the internal API
-(``notifications.internal_client``) and sends through ``discordbot.gateway_dm``.
+(``notifications.internal_client``) and sends through ``discordbot.dm.gateway``.
 
 CRITICAL — `thinking=True` on defer for component interactions:
 
@@ -30,9 +30,9 @@ import discord
 from asgiref.sync import sync_to_async
 from discord.utils import MISSING
 
-from discordbot.dm import DMOutcome, DMRequest, send_dm
-from discordbot.dm_keys import reaction_signup_confirmation_key, signup_confirmation_key
-from discordbot.gateway_dm import GatewayDMResult, send_interaction_dm
+from discordbot.dm.gateway import GatewayDMResult, send_interaction_dm
+from discordbot.dm.keys import reaction_signup_confirmation_key, signup_confirmation_key
+from discordbot.dm.send import DMOutcome, DMRequest, send_dm
 from discordbot.models import DMStatus, DMSubject
 from events.eligibility_contract.schemas import SignupEventPresentation
 from events.schemas import SignupActionResponse

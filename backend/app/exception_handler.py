@@ -6,7 +6,7 @@ from typing import Any
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
-from discordbot.activity_errors import ActivityAuthFailed
+from discordbot.activity.errors import ActivityAuthFailed
 from draft.catalogs.validation import ConfigurationError
 from events.signups.overrides import (
     OverrideReasonRequired,

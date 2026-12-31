@@ -98,6 +98,7 @@ from .test_org_promotion_credit import (
     reset_org_promotion_credit,
     state_org_promotion_credit,
 )
+from .test_org_theme_fixture import org_theme_data, reset_org_theme
 from .test_proof_requirements import (
     proof_requirements_data,
     reset_proof_requirements,
@@ -503,6 +504,8 @@ urlpatterns = [
         reset_signup_history,
         name="test-signup-history-reset",
     ),
+    path("org-theme/data/", org_theme_data, name="test-org-theme-data"),
+    path("org-theme/reset/", reset_org_theme, name="test-org-theme-reset"),
     path(
         "proof-requirements/data/",
         proof_requirements_data,

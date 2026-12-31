@@ -5,7 +5,7 @@ from django.urls import reverse
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 
-from discordbot.dm_ledger import ErrorClass
+from discordbot.dm.ledger import ErrorClass
 from discordbot.models import DiscordDM, DMKind, DMStatus, DMSubject
 from discordbot.schemas import (
     DMErrorClassValue,

@@ -6,7 +6,7 @@ operations as methods. Each ephemeral-view callback decodes its typed
 state as explicit kwargs. discord.py dispatches the overridden callbacks
 directly from its in-memory view store, so they self-dispatch (no central
 routing) — except the bare ``pos_select_`` select, which
-``discordbot.interaction_router`` routes via ``bare_select_ids`` /
+``discordbot.bot.router`` routes via ``bare_select_ids`` /
 ``dispatch_bare_select``.
 
 Counterpart logic layer: ``events.discord.providers.dota.DotaHandler``.
@@ -48,7 +48,7 @@ from discordbot.internal_client.signup_actions import (
     signup_modal_submit,
 )
 from discordbot.log_context import discord_log_context
-from discordbot.member_hint import member_hint
+from discordbot.membership.hint import member_hint
 from events.schemas import DotaModalConfig, dota_require_screenshot
 from notifications.interaction import reply_signed_up
 from notifications.signup_replies import refusal_reply, signed_up_reply
@@ -191,7 +191,7 @@ class DotaComponents(GameComponentProvider):
     async def position_select(
         self, interaction: discord.Interaction, cid: PosSelectId
     ) -> None:
-        """Bare select (routed by interaction_router): persist a single position pick."""
+        """Bare select (routed by discordbot.bot.router): persist a single position pick."""
         if interaction.response.is_done():
             return
         selected = interaction.data.get("values", []) if interaction.data else []
