@@ -4,7 +4,7 @@ Thin dispatcher for Discord button and modal handlers.
 Called by discord.py View/Modal callbacks (discordbot/components/). These are
 synchronous functions — the caller wraps them with sync_to_async. Each public
 ``handle_*`` keeps its EXACT name and ``/discord/...`` route binding
-(internal_signup_views.py); the body loads the event, resolves the per-game
+(discordbot/views/internal/signups.py); the body loads the event, resolves the per-game
 handler via ``get_signup_handler(event.game_type)`` (server truth), and
 delegates. Return dicts with an 'action' key so the caller knows how to respond.
 
@@ -22,7 +22,7 @@ from structlog.contextvars import bind_contextvars
 
 from app.cache_utils import invalidate_obj
 from app.models import CustomUser
-from events.constants import Commitment
+from events.constants import Commitment, MaybePlacement
 from events.discord._shared import (
     _discord_user,
     _early_refusal,
@@ -50,6 +50,11 @@ from events.signups.ledger import SignupActor
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
+
+FILL_LIST_MAYBE_MESSAGE = (
+    "You're signed up as a Maybe and on the waitlist. "
+    "You can move up if a seat opens."
+)
 
 
 def _dota_handler(event: Any, event_id: int, handler_name: str) -> DotaHandler | None:
@@ -199,7 +204,7 @@ def handle_signup_modal_submit(
     Dispatch resolves from ``event.game_type`` (server truth). ``game_type`` is
     the game the modal was built for when it opened; if the event's game
     changed since then the modal's fields no longer match the handler, so the
-    submit is rejected with a "press Sign Up again" error instead of feeding
+    submit is rejected with a "sign up again" error instead of feeding
     one game's values to another game's handler.
 
     ``None`` means the modal came from the fallback provider (a game with no
@@ -467,7 +472,7 @@ def handle_tentative_button(
     member_role_ids: list[str] | None = None,
     guild_id: str | None = None,
 ) -> dict[str, Any]:
-    """Handle Tentative button click. Routes through create_tentative_signup.
+    """Handle Maybe button click. Routes through create_tentative_signup.
 
     Game-agnostic.
     """
@@ -537,10 +542,13 @@ def handle_tentative_button(
     # hook — do NOT call directly.
     result: dict[str, Any] = {
         "action": "tentative",
-        "message": "Marked as tentative.",
+        "message": "Signed up as a Maybe.",
         "event_id": event.pk,
         "event": event_presentation(event).model_dump(mode="json"),
     }
+    if event.maybe_placement == MaybePlacement.FILL_LIST:
+        result["message"] = FILL_LIST_MAYBE_MESSAGE
+        result["fill_list"] = True
     notice = friend_id_notice(event, user)
     if notice is not None:
         result["notice"] = notice

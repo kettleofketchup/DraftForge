@@ -71,7 +71,7 @@ return Response(LobbyOut.model_validate(lobby, from_attributes=True).model_dump(
 ```
 
 On `ValidationError` return 400. `_bad_request` in
-`backend/discordbot/internal_signup_views.py` (`{"error": "invalid_request", "detail": exc.errors()}`)
+`backend/discordbot/views/internal/signups.py` (`{"error": "invalid_request", "detail": exc.errors()}`)
 suits machine clients. For frontend callers put a readable sentence in `error` (keep
 `detail` for the field list), because `extractApiError` shows `error` first.
 

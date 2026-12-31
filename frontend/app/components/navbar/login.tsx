@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useClickAway } from '@uidotdev/usehooks';
-import { ClipboardList, LogOutIcon, UserPenIcon } from 'lucide-react';
+import { ClipboardList, LogOutIcon, Palette, UserPenIcon } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -40,7 +40,7 @@ const AvatarContainer: React.FC<AvatarProps> = (props) => {
     <div
       className="relative w-12 h-12 flex-shrink-0 ring-primary ring-offset-base-100 rounded-full
                      ring ring-offset-0 shadow-xl hover:shadow-primary/5
-                       delay-150 duration-300 ease-in-out hover:bg-glow-sky"
+                       delay-150 duration-300 ease-in-out hover:bg-glow-info"
     >
       {props.children}
     </div>
@@ -89,6 +89,7 @@ export const ProfileButton: React.FC = () => {
       log.warn('logout_failed', { err });
     } finally {
       await invalidatePermissionChecks(queryClient, {}, 'remove');
+      queryClient.removeQueries({ queryKey: ['user'] });
       clearUser();
     }
   };
@@ -133,6 +134,14 @@ export const ProfileButton: React.FC = () => {
               <Button touch className="w-full justify-start">
                 <ClipboardList />
                 {t('surveys')}
+              </Button>
+            </Link>
+          </DropdownMenuLabel>
+          <DropdownMenuLabel>
+            <Link to="/themes" data-testid="navbarThemesButton">
+              <Button touch className="w-full justify-start">
+                <Palette />
+                {t('themes')}
               </Button>
             </Link>
           </DropdownMenuLabel>

@@ -9,7 +9,6 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from events.constants import EventState, SignupStatus
-from events.discord._shared import _existing_active_signup
 from events.discord.embeds import build_announcement_embeds, build_announcement_v2
 from events.discord.handlers import handle_signup_button
 from events.models import Event, EventSignup, ReadyCheck, ReadyCheckEntry
@@ -164,13 +163,6 @@ class DroppedStatusTests(EventTestCase):
                 users = set(tournament.users.values_list("pk", flat=True))
                 self.assertIn(keeper.pk, users)
                 self.assertNotIn(self.player.pk, users)
-
-    def test_discord_existing_signup_returns_dropped(self) -> None:
-        signup = self._dropped()
-
-        self.assertEqual(
-            _existing_active_signup(self.dropped_event, self.player), signup
-        )
 
     def test_discord_signup_button_says_dropped(self) -> None:
         self.player.discordId = "100000000000000777"

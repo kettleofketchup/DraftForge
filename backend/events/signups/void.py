@@ -14,7 +14,7 @@ from events.ready_check_constants import ReadyCheckEntryState
 from events.ready_check_core import enrol_signup_if_live, live_ready_check
 from events.roster import _roster_add_if_joins
 from events.rosters.placement import (
-    has_open_seat_for,
+    has_returning_seat_for,
     next_waitlist_position,
     refill_event,
     sync_placement_from_status,
@@ -79,7 +79,7 @@ def _over_capacity_violation(event: Event) -> Violation:
 def _void_violations(
     event: Event, snap: SignupSnapshot, signup: EventSignup
 ) -> list[Violation]:
-    if snap.status in seat_holding_statuses(event) and not has_open_seat_for(
+    if snap.status in seat_holding_statuses(event) and not has_returning_seat_for(
         event, signup
     ):
         return [_over_capacity_violation(event)]

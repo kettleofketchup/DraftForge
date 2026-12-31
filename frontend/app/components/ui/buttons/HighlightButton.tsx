@@ -13,9 +13,7 @@ export interface HighlightButtonProps extends Omit<
 }
 
 /**
- * Cyberpunk emerald-to-violet highlight button for featured info
- * (org links, stats, callouts). Brighter teal/cyan gradient with
- * a subtle glow effect.
+ * Highlight button for featured info (org links, stats, callouts).
  *
  * @example
  * ```tsx
@@ -36,9 +34,8 @@ const HighlightButton = React.forwardRef<
       ref={ref}
       touch={touch}
       className={cn(
-        'bg-gradient-to-r from-secondary/40 to-selection/35',
-        'border border-secondary/35',
-        'hover:from-secondary/60 hover:to-selection/50 hover:border-secondary/65',
+        'bg-brand-highlight hover:bg-brand-highlight-hover',
+        'border border-secondary-ink/35 hover:border-secondary-ink/65',
         'text-foreground shadow-lg shadow-secondary/10',
         'transition-all',
         className,
@@ -49,7 +46,7 @@ const HighlightButton = React.forwardRef<
         <img
           src={avatarUrl}
           alt={avatarAlt ?? ''}
-          className="h-5 w-5 rounded-full object-cover ring-1 ring-secondary/55"
+          className="h-5 w-5 rounded-full object-cover ring-1 ring-secondary-ink/55"
         />
       )}
       {children}

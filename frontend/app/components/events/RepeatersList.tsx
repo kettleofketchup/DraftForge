@@ -98,7 +98,10 @@ export function RepeatersList({
                   <TooltipTrigger asChild>
                     <SecondaryButton
                       size="icon"
-                      className={cn(r.is_subscribed && 'text-interactive')}
+                      className={cn(
+                        r.is_subscribed &&
+                          'text-interactive disabled:text-interactive',
+                      )}
                       disabled={isPending}
                       aria-label={r.is_subscribed ? 'Unsubscribe' : 'Subscribe'}
                       onClick={(e) => {

@@ -10,17 +10,12 @@ import {
   LineupRevisionSchema,
   type CorrectLineupBody,
 } from '~/features/game-lineups/schemas';
-import type { GamesType, GameType } from '~/index';
+import type { GameType } from '~/index';
 import axios from './axios';
 
 export async function createGame(data: Partial<GameType>): Promise<GameType> {
   const response = await axios.post(`/game/register`, data);
   return response.data as GameType;
-}
-
-export async function getGames(): Promise<GamesType> {
-  const response = await axios.get<GamesType>(`/games/`);
-  return response.data;
 }
 
 export async function fetchGame(pk: number): Promise<GameType> {

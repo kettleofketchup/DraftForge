@@ -15,6 +15,8 @@ export type PositionsType = z.infer<typeof PositionSchema>;
 
 export type UserType = z.infer<typeof UserSchema>;
 
+export type { PublicUser } from './schemas';
+
 export enum PositionEnum {
   Carry = 1,
   Mid = 2,

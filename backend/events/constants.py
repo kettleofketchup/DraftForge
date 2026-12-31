@@ -249,3 +249,5 @@ class SignupAction(models.TextChoices):
     READY_CHECK_WITHDRAWN = "ready_check_withdrawn"
     READY_CHECK_TRANSITION = "ready_check_transition"
     VOICE_PRESENCE_SET = "voice_presence_set"
+    SEAT_GRANTED = "seat_granted"
+    SEAT_RELEASED = "seat_released"

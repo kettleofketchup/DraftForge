@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError
 
 from app.cache_utils import invalidate_after_commit
 from app.models import GameType
-from discordbot.signup_delivery import clear_signup_success_gates
+from discordbot.signups.delivery import clear_signup_success_gates
 from events.eligibility import (
     claim_friend_id,
     friend_id_replaceable,

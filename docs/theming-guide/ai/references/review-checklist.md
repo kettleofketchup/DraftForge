@@ -9,7 +9,7 @@ Walk this list against any diff that touches an [in-scope source tree](scope.md)
 - [ ] Form submission uses `<SubmitButton>`, not `<Button type="submit">`.
 - [ ] Dialog confirmation uses `<ConfirmButton variant="...">`, not `<PrimaryButton>` / `<DestructiveButton>`.
 - [ ] Page-level destructive action uses `<DestructiveButton>`, not `<ConfirmButton variant="destructive">`.
-- [ ] Edit affordance uses `<EditButton>` / `<EditIconButton>`, not a custom violet button.
+- [ ] Edit affordance uses `<EditButton>` / `<EditIconButton>`, not a custom button.
 - [ ] Icon-only buttons live in `frontend/app/components/ui/buttons/icons/` (not invented inline).
 - [ ] No 3D bevel on buttons: no `border-b-4` / `active:border-b-0` / `active:translate-y-*` (inline or in a new constant). Buttons are flat. → [Button Lift](../../../THEMING-GUIDE.md#button-lift-flat)
 - [ ] Button height comes from `size` (`touch` for a structural `<Button>`), never height, `size-*` or vertical padding classes. → [Button Sizing](../../../THEMING-GUIDE.md#button-sizing)
@@ -33,7 +33,7 @@ Walk this list against any diff that touches an [in-scope source tree](scope.md)
 - [ ] Status colors use semantic tokens: `text-success` / `text-warning` / `text-error` / `text-info`.
 - [ ] Fixed meanings (Radiant/Dire, pick/ban, turn, positions, roles, medals, presence) use their domain token, chosen by meaning. → [Domain Colors](../../../THEMING-GUIDE.md#domain-colors)
 - [ ] No hand-rolled gradients matching the brand — import the constant from `~/components/ui/buttons/styles`.
-- [ ] No hex / oklch literals in `className` (`bg-[#...]`, `text-[#...]`). Exception: `[background-image:var(--brand-bg)]` arbitrary property on dialog surfaces.
+- [ ] No color literals in `className` (`bg-[#...]`, `text-[#...]`). An arbitrary value may only read a token.
 
 ## 4. Inline Styles
 
@@ -42,11 +42,15 @@ Walk this list against any diff that touches an [in-scope source tree](scope.md)
 - [ ] `size-*` for equal width/height, not `w-N h-N`.
 - [ ] Conditional classes use `cn()`, not template-literal ternaries.
 
-## 5. Glow / Effects
+## 5. Theme Fit
 
-- [ ] Glow effects pull from utility classes (`text-glow-violet`, `text-glow-cyan`, `border-glow`, `glow-hover`, `gradient-glow-*`) or from `brandGlow` / `shadow-brand-glow`. Not hand-rolled `shadow-[...]`.
-- [ ] `gradient-button` / `gradient-button-glow` for button gradient variants.
-- [ ] `gradient-bg-subtle` / `gradient-hero` for page surface gradients.
+- [ ] No `text-white` / `text-black` / `fill-white`: the ink depends on what is under it. → [themes](themes.md#pick-the-token-by-its-job)
+- [ ] Accent and secondary text use `text-accent-ink` / `text-secondary-ink`; labels sit on a `*-fill` with `text-fill-foreground`.
+- [ ] No gradient from theme colors (`from-primary to-accent`): use `bg-brand-*` or `[background-image:var(--brand-*-bg)]`.
+- [ ] Glows and shadows read tokens: `shadow-brand-glow`, `shadow-elevated`, `card-3d`, `--glow-*`, `--label-shadow*`. → [Gradients and Glow](../../../THEMING-GUIDE.md#gradients-and-glow)
+- [ ] Raised cards use `rounded-card`, square page panels `rounded-section card-edge`. No literal radius or font family.
+- [ ] Text that only turns `text-primary` carries `[text-decoration-line:var(--link-cue)]` in the same state.
+- [ ] A new or changed theme passes the [theme checklist](themes.md#reviewing-a-theme-change).
 
 ## 6. Dialog Surfaces
 

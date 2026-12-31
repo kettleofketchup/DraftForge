@@ -690,7 +690,7 @@ class SwitchToMaybeTests(LedgerContractMixin, EventTestCase):
 
     def test_tentative_and_dropped_still_raise(self, _notify: Any) -> None:
         cases = (
-            (SignupStatus.TENTATIVE, "Already marked as tentative"),
+            (SignupStatus.TENTATIVE, "Already signed up as a Maybe"),
             (SignupStatus.DROPPED, DROPPED_SIGNUP_MESSAGE),
         )
         for status, message in cases:

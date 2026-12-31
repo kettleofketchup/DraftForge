@@ -93,8 +93,29 @@ class TournamentUserSerializer(serializers.ModelSerializer):
             "steam_account_id",
             *STEAM_VERIFICATION_READ_FIELDS,
             "avatarUrl",
+        )
+
+
+class PublicUserSerializer(serializers.ModelSerializer):
+    positions = PositionsSerializer(read_only=True)
+    steam_account_id = serializers.IntegerField(read_only=True)
+    nickname = serializers.CharField(read_only=True, allow_null=True)
+    avatar = serializers.CharField(read_only=True, allow_null=True)
+
+    class Meta:
+        model = CustomUser
+        fields = (
+            "pk",
+            "username",
+            "nickname",
+            "discordNickname",
+            "avatar",
+            "avatarUrl",
+            "discordId",
+            "steam_account_id",
             "positions",
         )
+        read_only_fields = fields
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -119,14 +140,13 @@ class UserSerializer(serializers.ModelSerializer):
             )
         ],
     )
-    # Role memberships used by frontend permission hooks to gate create
-    # actions without needing a follow-up fetch (e.g. Create Tournament
-    # button on the global /tournaments/ page). Empty lists for users with
-    # no affiliations — never null.
     steam_account_verified = serializers.BooleanField(read_only=True)
     steam_account_verified_at = serializers.DateTimeField(read_only=True)
     steam_account_exists_checked = serializers.BooleanField(read_only=True)
     steam_account_not_found = serializers.BooleanField(read_only=True)
+    # Role memberships frontend permission hooks use to gate create actions
+    # without a follow-up fetch. Empty lists, never null, for users with no
+    # affiliations.
     admin_organization_ids = serializers.SerializerMethodField()
     staff_organization_ids = serializers.SerializerMethodField()
     admin_league_ids = serializers.SerializerMethodField()

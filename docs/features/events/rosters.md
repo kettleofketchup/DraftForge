@@ -5,6 +5,28 @@ skill gates and special seats. This page describes the data model and the placem
 engine that seats members on them. One roster without gates (the default) seats members
 exactly as `max_players` and the waiting list always have.
 
+## Member wording: intent and status
+
+What a member said (their intent) and where the engine put them (their status) are
+shown separately everywhere members and staff read them. Code and API names stay as
+they are; only the words differ.
+
+| In code | Members and staff see | Meaning |
+|---|---|---|
+| commitment `main` | **Sign Up** (button), "Signed up" | Can make it and plans to |
+| commitment `maybe` | **Maybe** (button, badge and tab; never "Tentative") | Not sure they can make it, but wants to |
+| a seat-holding status | the status badge (RSVP, Approved, Confirmed) | Has a seat |
+| placement `fill` | **Waitlisted**, `#N` and **Tier N** | On the waitlist; the tier is how many steps outside the skill range |
+| placement `awaiting_sort` | **Awaiting roster** | Fits more than one roster; waits for staff |
+| placement `out_of_range` | **Outside skill range** | Outside every roster's range; only staff seat them |
+
+The engine's "fill list" is the **waitlist** in every member-facing string. A waitlist is
+always a status, never something a member picks. Maybe and Waitlist never stand in for
+each other: Maybe is what a member said, the Waitlist is where someone waits for a seat.
+A Maybe with `maybe_placement=separate` is listed under **Maybe**, not on the waitlist;
+with `fill_list` they are on the waitlist with a **Maybe** badge. The Waitlist tab's badges carry a
+tooltip with the meaning above (`frontend/app/components/events/waitlistOrder.ts`).
+
 ## Roster template
 
 Events, series and org defaults carry a `roster_template` (JSON, validated by the pydantic
@@ -52,6 +74,51 @@ other event setting.
 | `multi_roster_fit` | `awaiting_sort`, `first_roster` | placement engine (#520) |
 | `pre_cull_promotion` | `line_order`, `main_tier0_only` | placement engine (#520) |
 | `allow_single_game_signups` | `false`, `true` | single-game signups |
+
+## Configuring rosters
+
+Staff edit the template and the four settings in the **Rosters** section of the event,
+series and one-off event forms, and of the organization's **New Event Defaults**
+(`frontend/app/components/events/RosterConfigSection.tsx`). A new event starts from the
+org defaults; a one-off series event, like every generated one, starts from its series.
+
+- **Single roster (max players)** keeps the template null and edits `max_players`.
+- **Several rosters (skill ranges, special seats)** lists up to 8 rosters. Each has a name, a capacity, gates and
+  special seats, and can be moved up or down or removed. Keys are made when a roster is
+  added and never edited, because a renamed key would remove the roster and add a new one.
+  Max players becomes read-only and is saved as the summed capacity.
+- A gate picks its metric from `GET /api/events/gate-metrics/`; picking one fills a blank
+  unit with the metric's default. It has min, max, **Tier width** (`band_size`),
+  **Waitlist tiers** (`band_count`) and **Member has no value** (`on_missing`: *Outside
+  the range (staff place them)* or *Last waitlist tier*). The help text works an
+  example: min 4000, width 500, 2 tiers puts 3700 on tier 1, 3200 on tier 2 and 2900
+  outside the range.
+- A special seat has a kind (reserved, captain or priority role), a count, a label, a
+  Discord role (required for priority seats), **Members who said Maybe can take it**,
+  and for priority seats **Filled by** (*Staff grant it* or *Members with the role
+  take it*).
+- Below the rosters, under **Seats and the waitlist**, each setting is phrased as the
+  staff decision, with help text and an example:
+
+| Setting | Label | Options |
+|---|---|---|
+| `maybe_placement` | Where do Maybes go? | `separate`: *Under Maybe, not on the waitlist*; `fill_list`: *On the waitlist, marked Maybe* |
+| `multi_roster_fit` (several rosters only) | When a member fits more than one roster | `awaiting_sort`: *Hold them until staff pick a roster*; `first_roster`: *Put them on the first roster they fit* |
+| `pre_cull_promotion` | Who moves up when a seat opens | `line_order`: *Next in line, closest tier first (signed up or Maybe)*; `main_tier0_only`: *Only members who signed up (not Maybe) and fit every range* |
+| `allow_single_game_signups` | Let members sign up for just one game | |
+
+The settings search matches the new labels and the old ones ("fill list", "Maybe RSVPs
+are listed", "open seats go to", "awaiting sort").
+
+The form checks the same rules as the backend before saving, each at the field that
+fixes it: a gate with no bound or min above max at its min, a priority seat without a
+role at its role, and seats over capacity at the capacity. A 400 from the backend is
+mapped the same way (`form/applyRosterTemplateErrors.ts`): `rosters.1: Special seats
+(4) exceed capacity (3).` is shown under the second roster's capacity.
+
+The event form warns that once the event has signups, added or removed rosters and
+changed special seats are skipped (see below); the series form warns that upcoming
+events with signups keep theirs.
 
 ## Event rosters
 
@@ -168,20 +235,109 @@ Approving a fill-list member needs an open general seat on their roster
 ("No open seat on this roster."). Awaiting-sort and out-of-range members must be placed
 on a roster first.
 
+Reinstating or voiding a removed Main signup seats it on the roster its gates pick, and
+void's capacity check counts that roster. When the gates leave it awaiting sort (several
+rosters at 0 under `awaiting_sort`) or out of range, it is waitlisted there for staff
+instead. A reinstated Maybe stays a Maybe: on the waitlist with `fill_list`, under Maybe
+(status `tentative`) with `separate`.
+
 The engine logs `placement_decided`, `seat_promoted` and `seat_released`
 (`system=events`, `subsystem=rosters`). It sends the `seat_assigned`, `signup_promoted`
 and `seat_released` signals (`events/signals_rosters.py`) after commit.
+
+### Maybe RSVPs (`maybe_placement`)
+
+With `separate` (the default) a Maybe RSVP is `tentative`, off every list, and shown
+under the **Maybe** tab. With `fill_list` (rule maybe-on-fill, `backend/events/rosters/maybe.py`)
+it is a member in line:
+
+| Action | Result |
+|---|---|
+| Maybe RSVP (web or Discord **Maybe** button) | `waitlisted`, commitment `maybe`, placed at its gate tier with no seat, even when one is open |
+| Main to Maybe, holding a seat | Same row; the seat (and any special seat) is released and refilled by someone else |
+| Main to Maybe, waitlisted | Same row; commitment flips, place in line and lock kept |
+| Maybe to Main, waitlisted | Same row; placement runs again, so an open seat seats them |
+| Maybe to Main, seated | Same row; commitment flips, seat kept |
+
+Each switch is a `switched_commitment` ledger entry and restamps the line by the line
+rules. Promotion treats a Maybe like any fill row under `line_order`; `main_tier0_only`
+passes it over before the cull and the post-cull fill includes it. A promoted Maybe keeps
+commitment `maybe`. A member restricted to Maybe-only RSVPs joins the fill list locked,
+so only staff can seat them. `may_take_special_seat(signup, seat)` refuses a Maybe a
+special seat unless the seat has `maybe_allowed` (rule maybe-no-special-seat).
+
+The Waitlist tab and the Discord waitlist mark Maybe rows (`Maybe` badge,
+`*(Maybe)*` or `*(tier 1, Maybe)*`), and the Maybe tab and field are left out while
+nobody is under Maybe. The Maybe button replies "You're signed up as a Maybe and on the
+waitlist. You can move up if a seat opens." and the event page shows "You said Maybe ·
+on the waitlist". On the Discord post, held rows are listed under **⏳ Awaiting roster**
+and **🚫 Outside skill range**.
 
 ### Read model
 
 `roster_view(event)` (`rosters/read_model.py`) returns each roster's capacity, special
 seats, open seats, main list and fill list (in promotion order), plus the event's
 awaiting-sort and out-of-range lists. Event staff read it at
-`GET /api/events/<id>/rosters/`. `ready_check_population(event)` is the seated members
-plus those awaiting sort, never those out of range.
+`GET /api/events/<id>/rosters/`. `ready_check_population(event, scope)` is the members
+in the check's scope, never those out of range.
+
+## Staff seats
+
+Reserved, captain and held seats are filled only by staff, never by the engine. Every
+special seat counts against its roster's capacity whether it is filled or not, so granting
+one never displaces a seated member. The services are in `backend/events/rosters/seats.py`
+and run under the event lock.
+
+Special seats are optional. An event has captain or reserved seats only when its roster
+template lists them in `special_seats`; the default roster and a template without
+`special_seats` have none, and those events place members exactly as before. Events whose
+captains are chosen at roll call leave captain seats out of the template.
+
+A Maybe RSVP can be granted only a seat with `maybe_allowed`.
+
+| Operation | What happens |
+|---|---|
+| Grant | The member moves into the seat from wherever they are: the fill list, a general seat, another roster, awaiting sort or out of range. A member who was not seated becomes approved (staff placement, like Approve). A general seat they leave is refilled from the line; a special seat they leave stays empty. |
+| Release, back in line (`to=fill`) | The seat empties. The member goes on the seat roster's fill list at their gate distance, keeping their sign-up time, and the roster refills by its promotion rule, so they take a general seat if one is open and the line reaches them. |
+| Release, remove (`to=none`) | The seat empties and the member is withdrawn by staff (restorable like any staff removal). |
+| Hold | Adds a `held` seat for someone who has not signed up yet, with a staff note and an optional Discord id. Refused when the roster has no open general seat. When the person signs up they are placed like anyone else; staff grant them the held seat. |
+| Cancel hold | Deletes an empty held seat and refills the general seat it kept. |
+
+Grant and release need a reason under every staff reason policy. They are recorded in the
+signup ledger as `seat_granted` and `seat_released` (placement actions) with the seat id,
+kind and roster key. Hold and cancel are logged (`seat_held`, `seat_hold_cancelled`).
+
+- A member who leaves a special seat any other way (withdrawal, rejection, demotion, a switch
+  to Maybe, a ready-check drop) empties it: the next refill clears the link
+  (`seat_vacated`). A restored member comes back to a general seat, not the special one.
+- Maybe RSVPs cannot be granted a seat yet. A place in a staff-granted seat cannot be
+  transferred or swapped (`special_seat`).
+- Template seats change only as described under [Event rosters](#event-rosters); held seats
+  are never touched by a template edit.
+
+Who a seat is held for is staff data. The event payload blanks `held_for_note`,
+`held_for_discord_id` and `granted_by`; staff read them from `GET /api/events/<id>/rosters/`,
+whose rosters carry `seats` (reserved, captain, priority) and `held`. Main-list entries carry
+`seat_kind`.
+
+The Discord signup post marks a seat occupant in Signed Up (`alice · Captain`) and lists
+empty seats in their own fields, "Open staff seats" and "Held seats", with the roster name
+when the event has more than one. The note and Discord id are never shown. An event without
+special seats posts exactly as before.
+
+On the web, staff see a seat board at the top of the Signups tab (`RosterSeatsPanel`): each
+seat as a `RosterSeatChip` with Grant, Release and Cancel hold, and Hold seat per roster.
+Occupants carry the chip in the signup list.
 
 ## API
 
+- Staff seats (event staff only, 403 otherwise; refusals are 400 `{"error": ...}`):
+    - `POST /api/events/<id>/rosters/<key>/seats/` `{note, discord_id?}` holds a seat (201).
+    - `POST /api/events/roster-seats/<seat_id>/grant/` `{signup_id, reason}`.
+    - `POST /api/events/roster-seats/<seat_id>/release/` `{reason, to: "fill" | "none"}`.
+    - `DELETE /api/events/roster-seats/<seat_id>/` cancels an empty hold (204).
+
+    Grant and release return `{seat, signup}`.
 - Event detail (`GET /api/events/<id>/`) and the internal task endpoint return the template,
   the four settings and a read-only `rosters` list (`EventRosterOut`, seats included). The
   event list does not.

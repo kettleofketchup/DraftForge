@@ -12,8 +12,6 @@ export interface SubmitButtonProps extends Omit<
   loading?: boolean;
   /** Text to display when loading (defaults to "Submitting...") */
   loadingText?: string;
-  /** Whether to apply the soft-shadow lift (default: true) */
-  depth?: boolean;
 }
 
 /**
@@ -35,7 +33,6 @@ const SubmitButton = React.forwardRef<HTMLButtonElement, SubmitButtonProps>(
       disabled,
       children,
       className,
-      depth = true,
       touch = true,
       ...props
     },
@@ -47,12 +44,7 @@ const SubmitButton = React.forwardRef<HTMLButtonElement, SubmitButtonProps>(
         touch={touch}
         type="submit"
         disabled={disabled || loading}
-        className={cn(
-          depth
-            ? brandButtonVariants.success
-            : 'bg-success/80 text-white hover:bg-success/95',
-          className,
-        )}
+        className={cn(brandButtonVariants.success, className)}
         {...props}
       >
         {loading ? (

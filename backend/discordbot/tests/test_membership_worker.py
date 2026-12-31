@@ -10,20 +10,20 @@ from django.test import override_settings
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from discordbot import membership_schemas as s
-from discordbot import membership_worker as worker
 from discordbot.internal_client.membership_sync import (
     MembershipSyncClient,
     MembershipTransportError,
 )
-from discordbot.membership_fetch import (
+from discordbot.membership import schemas as s
+from discordbot.membership import worker
+from discordbot.membership.fetch import (
     Absent,
     AccessProof,
     MembershipFetchError,
     RosterSnapshot,
 )
-from discordbot.membership_fetch import roster_digest as worker_roster_digest
-from discordbot.membership_tasks import dispatch_membership_sync
+from discordbot.membership.fetch import roster_digest as worker_roster_digest
+from discordbot.membership.tasks import dispatch_membership_sync
 from org.discord_sync import config
 from org.models import Organization, OrgDiscordMembershipRun, OrgUser
 
@@ -722,7 +722,7 @@ class MembershipWorkerTest(TestCase):
     def test_noop_in_test_mode(self) -> None:
         with (
             override_settings(TEST=True),
-            patch("discordbot.membership_tasks.dispatch") as dispatch,
+            patch("discordbot.membership.tasks.dispatch") as dispatch,
         ):
             dispatch_membership_sync.run()
         dispatch.assert_not_called()

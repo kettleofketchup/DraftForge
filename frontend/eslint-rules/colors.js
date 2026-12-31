@@ -55,7 +55,7 @@ const RULE_ID = 'draftforge/no-raw-color-strings';
 const SHADCN_RULE_ID = 'shadcn/no-raw-colors';
 
 // The utility after the last variant colon outside [] and ().
-function utilityOf(token) {
+export function utilityOf(token) {
   let depth = 0;
   let start = 0;
   for (let i = 0; i < token.length; i++) {
@@ -109,7 +109,7 @@ export const noRawColorStrings = {
 };
 
 // Colour literals inside Tailwind arbitrary values (shadow-[..rgba(..)], bg-[#..]),
-// which neither palette rule sees. Black/white hex and rgb() pass, like text-white.
+// which neither palette rule sees. Black/white hex and rgb() pass: they shade any theme.
 const COLOR_LITERAL =
   /#[0-9a-fA-F]{3,8}\b|(?<![a-zA-Z-])(?:rgba?|hsla?|oklch|oklab|lch|lab|hwb)\([^()]*\)/g;
 const NEUTRAL_HEX =

@@ -41,7 +41,7 @@ export const AdminOnlyButton: React.FC<AdminOnlyButtonProps> = ({
           {buttonTxt}
         </DestructiveButton>
       </TooltipTrigger>
-      <TooltipContent className="bg-destructive text-white rounded-lg">
+      <TooltipContent className="bg-destructive-fill text-fill-foreground rounded-lg">
         <div className="text-wrap text-center ">{tooltipTxt}</div>
       </TooltipContent>
     </Tooltip>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { ROSTER_CONFIG_DEFAULTS } from '~/components/events/rosterConfig';
 import {
   Commitment,
   createEventInputSchema,
@@ -275,6 +276,7 @@ describe('createSeriesEventInputSchema', () => {
       ...DOTA_LOBBY_CONFIG_DEFAULTS,
       ...SIGNUP_OPEN_DEFAULTS,
       ...SIGNUP_WINDOW_DEFAULTS,
+      ...ROSTER_CONFIG_DEFAULTS,
     });
     expect(result.success).toBe(true);
   });
@@ -467,6 +469,7 @@ const LOBBY_KEYS = [
   'dota_lobby_password_saved',
 ];
 const READY_CHECK_KEYS = Object.keys(READY_CHECK_CONFIG_DEFAULTS);
+const ROSTER_KEYS = Object.keys(ROSTER_CONFIG_DEFAULTS);
 
 describe('event form schema key sets', () => {
   const keys = (shape: object) => Object.keys(shape).sort();
@@ -479,6 +482,7 @@ describe('event form schema key sets', () => {
         ...LOBBY_KEYS,
         ...READY_CHECK_KEYS,
         ...SIGNUP_OPEN_KEYS,
+        ...ROSTER_KEYS,
         ...[
           'scheduled_at',
           'organization',
@@ -505,6 +509,7 @@ describe('event form schema key sets', () => {
         ...LOBBY_KEYS,
         ...READY_CHECK_KEYS,
         ...SIGNUP_OPEN_KEYS,
+        ...ROSTER_KEYS,
         ...['scheduled_at', 'tournament_league'],
       ].sort(),
     );
@@ -518,6 +523,7 @@ describe('event form schema key sets', () => {
         ...LOBBY_KEYS,
         ...READY_CHECK_KEYS,
         ...SIGNUP_OPEN_KEYS,
+        ...ROSTER_KEYS,
         ...[
           'scheduled_at',
           'event_ends_at',

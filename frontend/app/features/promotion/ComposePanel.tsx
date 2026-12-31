@@ -237,7 +237,7 @@ export function ComposePanel({
             href={`https://discord.com/users/${candidate.discordId}`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+            className="inline-flex items-center gap-1 text-sm text-primary [text-decoration-line:var(--link-cue)] hover:underline"
             data-testid="promo-discord-profile-link"
           >
             Open Discord profile

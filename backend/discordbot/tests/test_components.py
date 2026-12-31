@@ -30,7 +30,7 @@ from discordbot.components import (
 )
 from discordbot.components.base import STALE_SIGNUP_MESSAGE, ScreenshotUploadModal
 from discordbot.custom_ids import SignupFriendId
-from events.discord.handlers import handle_save_positions
+from events.discord.handlers import FILL_LIST_MAYBE_MESSAGE, handle_save_positions
 from events.schemas import DeadlockModalConfig, DotaModalConfig, SignupInputPatch
 
 
@@ -585,7 +585,7 @@ class SubmitOnceGuardTest(IsolatedAsyncioTestCase):
 
 class UnexpectedModalResultTest(IsolatedAsyncioTestCase):
     """Defensive catch-all: a modal that gets an action it has no branch for
-    (bot/backend protocol drift) still ACKs with a "press Sign Up again"
+    (bot/backend protocol drift) still ACKs with a "sign up again"
     reply. A game change between open and submit is rejected by the backend
     before dispatch, so these mock an action the real backend would not send
     to that modal."""
@@ -911,6 +911,24 @@ class TentativeButtonFriendIdTest(IsolatedAsyncioTestCase):
     async def test_tentative_reply_carries_notice(self) -> None:
         _, respond, _ = await self._press({"action": "tentative", "notice": NOTICE})
         self.assertTrue(respond.await_args.kwargs["content"].endswith(NOTICE))
+
+    async def test_tentative_reply_text_by_maybe_placement(self) -> None:
+        _, respond, _ = await self._press({"action": "tentative"})
+        self.assertEqual(
+            respond.await_args.kwargs["content"],
+            "❓ You're signed up as a Maybe. We'll count you as interested!",
+        )
+        _, respond, _ = await self._press(
+            {
+                "action": "tentative",
+                "fill_list": True,
+                "message": FILL_LIST_MAYBE_MESSAGE,
+            }
+        )
+        self.assertEqual(
+            respond.await_args.kwargs["content"],
+            f"❓ {FILL_LIST_MAYBE_MESSAGE}",
+        )
 
     async def test_not_found_sends_no_reentry_view(self) -> None:
         interaction, respond, _ = await self._press(dict(TENTATIVE_NOT_FOUND))

@@ -14,12 +14,12 @@ from rest_framework.test import APIClient
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
-from discordbot.activity_auth import issue_activity_token
-from discordbot.activity_intent import peek_intent, record_intent
-from discordbot.activity_roles import draft_role
-from discordbot.activity_views import ActivityViewsThrottle
+from discordbot.activity.auth import issue_activity_token
+from discordbot.activity.intent import peek_intent, record_intent
+from discordbot.activity.roles import draft_role
 from discordbot.models import DraftActivityInstance
 from discordbot.tests.activity_helpers import ClearIntentsMixin
+from discordbot.views.activity import ActivityViewsThrottle
 from draft.models import Draft, DraftTeam, HeroDraft, HeroDraftState, TeamDraftState
 from league.models import League
 from org.models import Organization

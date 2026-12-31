@@ -1,17 +1,17 @@
 ---
 name: brand
-description: DraftForge brand/theming review. Flags raw <button> over PrimaryButton/SecondaryButton, raw palette colors over brand/domain tokens, inline styles, missing UserAvatar/EntityBreadcrumb.
+description: DraftForge brand/theming review. Flags raw <button> over PrimaryButton/SecondaryButton, raw palette or fixed colors over theme/domain tokens, inline styles, missing UserAvatar/EntityBreadcrumb.
 ---
 
 # DraftForge Brand & Theming Review
 
-DraftForge's visual identity is "Neon Cyber Esports" — a violet/indigo primary palette with cyan accents, dark-mode first, Dota-style draft UI. The full visual language is canonical in [`docs/THEMING-GUIDE.md`](../../../docs/THEMING-GUIDE.md). This skill is the review entry point that enforces it on every UI change.
+DraftForge is themed: each theme is one CSS file of tokens, and components never name a theme. The default, `neon`, is a violet and cyan esports look. All themes are dark. The full visual language is canonical in [`docs/THEMING-GUIDE.md`](../../../docs/THEMING-GUIDE.md). This skill is the review entry point that enforces it on every UI change.
 
 ## Canonical Sources (priority order)
 
-1. **`docs/THEMING-GUIDE.md`** — single source of truth. Palette, brand button system (`PrimaryButton`/`SecondaryButton`/`ConfirmButton`/`EditButton`), `bg-base-*` scale, status colors, domain colors (Radiant/Dire, pick/ban, positions, roles), gradient utilities, glow effects, mandatory `<UserAvatar>` / `<EntityBreadcrumb>` components, button policy. Read first.
+1. **`docs/THEMING-GUIDE.md`** — single source of truth. Token contract, themes, brand button system (`PrimaryButton`/`SecondaryButton`/`ConfirmButton`/`EditButton`), `bg-base-*` scale, status colors, domain colors (Radiant/Dire, pick/ban, positions, roles), gradients and glow, mandatory `<UserAvatar>` / `<EntityBreadcrumb>` components, button policy. Read first.
 2. **`docs/theming-guide/ai/references/`** — AI-targeted review references (hidden from MkDocs nav, linked from the canonical guide's `## References` section).
-3. **`frontend/app/app.css`** — token SSOT (CSS variables for palette, oklch values, gradients).
+3. **`frontend/app/theme/contract.ts`** (token names), **`frontend/app/styles/`** (values, one file per theme) and **`frontend/app/app.css`** (utilities) — token SSOT.
 4. **`frontend/app/components/ui/buttons/styles.ts`** — exported brand style constants (current class values for `brandGradient`, `brandSecondary`, `brandErrorBg`, `brandSuccessBg`, `brandBg`, `buttonLift`, etc.; do not copy legacy palette recipes).
 5. **`frontend/app/components/ui/buttons/README.md`** — folder convention (root for generic buttons, `icons/` for icon-only, `<domain>/` for domain-specific).
 
@@ -19,7 +19,7 @@ DraftForge's visual identity is "Neon Cyber Esports" — a violet/indigo primary
 
 Activate this skill whenever:
 
-- A diff touches `frontend/app/components/`, `frontend/app/routes/`, `frontend/app/features/`, or `frontend/app/app.css`.
+- A diff touches `frontend/app/components/`, `frontend/app/routes/`, `frontend/app/features/`, `frontend/app/styles/`, `frontend/app/theme/`, or `frontend/app/app.css`.
 - Writing or editing a React component, page, dialog, or button anywhere in the frontend.
 - A `/review` pass runs and the diff includes `.tsx`/`.ts`/`.css` files.
 - Working on UI-adjacent skills (`aesthetic`, `ui-styling`, `frontend-dev-guidelines`) — those skills delegate to this one for brand specifics.
@@ -54,8 +54,9 @@ Activate this skill whenever:
 All of the below live in `docs/theming-guide/ai/references/` (hidden from the MkDocs nav, linked from `THEMING-GUIDE.md` `## References`):
 
 - [scope.md](../../../docs/theming-guide/ai/references/scope.md) — in-scope source trees and special cases.
+- [themes.md](../../../docs/theming-guide/ai/references/themes.md) — theme files, which token fits which job (surface, ink, fill), which gate catches a hard-wired value, theme-change checklist.
 - [component-substitutions.md](../../../docs/theming-guide/ai/references/component-substitutions.md) — raw `<button>` → `<PrimaryButton>` / `<SecondaryButton>` / `<ConfirmButton>` / `<EditButton>` table; `<img>` → `<UserAvatar>`; manual breadcrumbs → `<EntityBreadcrumb>`; bare shadcn `<Select>` → `<BrandSelect>` family; `<input type="radio">` / per-call-site restyles → shared `<RadioGroupItem>`; structural `<Button>` exceptions.
-- [inline-styles.md](../../../docs/theming-guide/ai/references/inline-styles.md) — `style={{}}`, raw violet/slate hex, `bg-slate-*` instead of `bg-base-*`, hardcoded gradients, missing `cn()`, `space-x-*`, w-N h-N, button height overrides.
+- [inline-styles.md](../../../docs/theming-guide/ai/references/inline-styles.md) — `style={{}}`, raw palette classes and literals, white or black text, hardcoded gradients, missing `cn()`, `space-x-*`, w-N h-N, button height overrides.
 - [review-checklist.md](../../../docs/theming-guide/ai/references/review-checklist.md) — single ordered checklist; the spine of a review pass.
 - [grep-recipes.md](../../../docs/theming-guide/ai/references/grep-recipes.md) — copy-paste `rg` recipes for each anti-pattern.
 - [severity-rubric.md](../../../docs/theming-guide/ai/references/severity-rubric.md) — `block` / `warn` / `nit` definitions and output format.

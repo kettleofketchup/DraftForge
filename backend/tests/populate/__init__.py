@@ -69,11 +69,13 @@ from tests.populate.org_delete import populate_org_delete
 from tests.populate.org_features import populate_org_features_data
 from tests.populate.org_navigation import populate_org_navigation_data
 from tests.populate.org_promotion_credit import populate_org_promotion_credit_data
+from tests.populate.org_theme import populate_org_theme_data
 from tests.populate.organizations import (
     populate_discord_name_sync_users,
     populate_organizations_and_leagues,
 )
 from tests.populate.proof_requirements import populate_proof_requirements_data
+from tests.populate.roster_config import populate_roster_config_data
 from tests.populate.rsvp_restrictions import populate_rsvp_restrictions_data
 from tests.populate.seasons import populate_seasons_data
 from tests.populate.shuffle_tie import populate_shuffle_tie_data
@@ -166,12 +168,16 @@ def populate_all(force: bool = False) -> None:
         # Explicit pks (org 97, users 9670-9672), after every auto-pk step.
         ("Staff Placement Data", populate_staff_placement_data),
         ("On-Behalf Signups Data", populate_on_behalf_signups_data),
+        # Explicit pks (org 103, user 9720), after every auto-pk step.
+        ("Roster Config Data", populate_roster_config_data),
         # Explicit pks (org 95, users 9900-9903), after every auto-pk step.
         ("Eligibility UI Data", populate_eligibility_ui_data),
         # Explicit pks (org 93, users 9700-9702), after every auto-pk step.
         ("RSVP Restrictions Data", populate_rsvp_restrictions_data),
         # Explicit pks (org 98, users 9960-9963), after every auto-pk step.
         ("Proof Requirements Data", populate_proof_requirements_data),
+        # Explicit pks (orgs 104-106, users 9730-9731), after every auto-pk step.
+        ("Organization Theme Data", populate_org_theme_data),
         # Explicit pks (orgs 1200-1221, users 12000+), after every auto-pk step.
         ("Survey Data", populate_surveys_data),
         # Explicit pks (orgs 1300-1302, leagues 1300-1305, users 13000-13149).
@@ -238,11 +244,13 @@ __all__ = [
     "populate_notifications_data",
     "populate_org_api_connections_data",
     "populate_org_promotion_credit_data",
+    "populate_org_theme_data",
     "populate_signup_history_data",
     "populate_signup_refusals_data",
     "populate_members_only_signups_data",
     "populate_staff_placement_data",
     "populate_on_behalf_signups_data",
+    "populate_roster_config_data",
     "populate_eligibility_ui_data",
     "populate_rsvp_restrictions_data",
     "populate_proof_requirements_data",

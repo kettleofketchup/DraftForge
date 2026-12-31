@@ -1,6 +1,7 @@
 import type {
   GuildMember,
   GuildMembers,
+  PublicUser,
   UserClassType,
   UserType,
   UsersType,
@@ -24,6 +25,7 @@ export { AvatarUrl, DisplayName, PositionEnum, User, UserAvatar };
 export type {
   GuildMember,
   GuildMembers,
+  PublicUser,
   UserAvatarBorder,
   UserAvatarSize,
   UserClassType,

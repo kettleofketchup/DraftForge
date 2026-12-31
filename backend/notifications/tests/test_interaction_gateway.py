@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import discord
 from django.test import SimpleTestCase
 
-from discordbot.dm_ledger import ClaimResult
+from discordbot.dm.ledger import ClaimResult
 from discordbot.models import DMStatus
 from events.eligibility_contract.schemas import SignupEventPresentation
 from notifications.interaction import ResponseChannel, reply_to_member
@@ -53,7 +53,7 @@ class _LedgerMixin(SimpleTestCase):
         )
 
     def _patch(
-        self, name: str, module: str = "discordbot.gateway_dm", **kwargs: Any
+        self, name: str, module: str = "discordbot.dm.gateway", **kwargs: Any
     ) -> MagicMock:
         patcher = patch(f"{module}.{name}", **kwargs)
         mock = patcher.start()

@@ -124,7 +124,7 @@ class SeasonPopulateTests(TestCase):
         with (
             patch.object(socket.socket, "connect", connect),
             patch("celery.app.task.Task.apply_async") as publish,
-            patch("discordbot.dm.send_dm") as dm,
+            patch("discordbot.dm.send.send_dm") as dm,
             self.captureOnCommitCallbacks(execute=True),
         ):
             populate_seasons_data(force=True)

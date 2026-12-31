@@ -8,9 +8,8 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
-from app.auth import InternalServiceUser
 from app.models import CustomUser
-from app.views.internal import sweep_stale_discord_leases
+from common.internal_api.auth import InternalServiceUser
 from discordbot.models import (
     DiscordEvent,
     DiscordEventDM,
@@ -21,8 +20,9 @@ from discordbot.models import (
     SignupDeliveryStatus,
     SignupPostDeliveryState,
 )
-from discordbot.signup_delivery import BeginOutcome, begin_signup_attempt
+from discordbot.signups.delivery import BeginOutcome, begin_signup_attempt
 from discordbot.utils import DISCORD_API_BASE
+from discordbot.views.internal.message_log import sweep_stale_discord_leases
 from draft.models import HeroDraft
 from events.models import Event, EventRepeater
 from events.signup_post_send import SignupRunOutcome, run_signup_post

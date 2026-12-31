@@ -91,3 +91,27 @@ export const CoreUserSchema = UserSchema.omit({
 }).extend({ pk: z.number() });
 
 export type CoreUserType = z.infer<typeof CoreUserSchema>;
+
+/** Row of the public `GET /api/users/` list and `/api/users/maintainers/` (PublicUserSerializer). */
+export const PublicUserSchema = z.object({
+  pk: z.number(),
+  username: z.string().nullable(),
+  nickname: z.string().nullable(),
+  discordNickname: z.string().nullable(),
+  avatar: z.string().nullable(),
+  avatarUrl: z.string().nullable(),
+  discordId: z.string().nullable(),
+  steam_account_id: z.number().nullable(),
+  positions: z
+    .object({
+      pk: z.number().optional(),
+      carry: z.number(),
+      mid: z.number(),
+      offlane: z.number(),
+      soft_support: z.number(),
+      hard_support: z.number(),
+    })
+    .nullable(),
+});
+
+export type PublicUser = z.infer<typeof PublicUserSchema>;

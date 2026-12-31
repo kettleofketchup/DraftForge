@@ -42,7 +42,7 @@ const TeamMemberRow = memo(
     <TableRow>
       <TableCell>
         <div
-          className="flex items-center gap-2 cursor-pointer hover:text-primary transition-colors"
+          className="flex items-center gap-2 cursor-pointer group/name hover:text-primary transition-colors"
           onMouseEnter={(e) => onPlayerHover(member, e.currentTarget)}
           onMouseLeave={onPlayerLeave}
           onClick={() => onPlayerClick(member)}
@@ -52,7 +52,9 @@ const TeamMemberRow = memo(
             size="md"
             className="hover:ring-2 hover:ring-primary transition-all"
           />
-          <span className="font-medium">{DisplayName(member)}</span>
+          <span className="font-medium group-hover/name:[text-decoration-line:var(--link-cue)]">
+            {DisplayName(member)}
+          </span>
           {isCaptain && <span className="text-xs text-primary">(C)</span>}
         </div>
       </TableCell>

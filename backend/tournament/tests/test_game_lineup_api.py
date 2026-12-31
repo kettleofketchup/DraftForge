@@ -277,8 +277,10 @@ class PinnedGameDisplayTests(TestCase):
             reason="Private correction note",
         )
         detail = self.client.get(f"/api/games/{self.game.pk}/").json()
-        listing = self.client.get("/api/games/").json()
         tournament = self.client.get(f"/api/tournaments/{self.fx.tournament.pk}/")
+        self.client.force_authenticate(self.fx.staff)
+        listing = self.client.get("/api/games/").json()
+        self.client.force_authenticate(None)
         self.assertEqual(tournament.status_code, 200, tournament.content)
         lineups = [
             detail["lineup"],
@@ -344,7 +346,9 @@ class PinnedGameLoaderQueryTests(TestCase):
 
     def test_game_list_and_detail_join_pinned_lineups(self) -> None:
         self.add_games(5)
+        self.client.force_authenticate(self.fx.staff)
         self.assertEqual(self.lineup_queries("/api/games/"), 0)
+        self.client.force_authenticate(None)
         game = Game.objects.order_by("pk").first()
         self.assertEqual(self.lineup_queries(f"/api/games/{game.pk}/"), 0)
 

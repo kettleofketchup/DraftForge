@@ -15,10 +15,10 @@ import { cn } from '~/lib/utils';
 
 import { UserSearchOption } from './UserSearchOption';
 
-// Matches BrandSelectItem's focus highlight instead of the shadcn cyan accent.
+// Matches BrandSelectItem's focus highlight instead of the shadcn accent.
 const pickerItem = cn(
   'min-h-11 sm:min-h-9 cursor-pointer',
-  'data-[selected=true]:bg-transparent data-[selected=true]:bg-gradient-to-r data-[selected=true]:from-selection/30 data-[selected=true]:to-accent/25 data-[selected=true]:text-foreground',
+  'data-[selected=true]:bg-brand-control-hover data-[selected=true]:text-foreground',
 );
 
 export interface UserPickerGroup<T> {

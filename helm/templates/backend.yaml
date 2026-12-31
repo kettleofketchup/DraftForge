@@ -67,6 +67,13 @@ spec:
           env:
             - name: DISABLE_CACHE
               value: "true"
+            # In-memory Celery: each task the seed queues otherwise connects to the
+            # Redis result store, and an unreachable Redis stalls the seed past the
+            # rollout deadline.
+            - name: CELERY_BROKER_URL
+              value: memory://
+            - name: CELERY_RESULT_BACKEND
+              value: cache+memory://
           envFrom:
             {{- include "draftforge.envFrom" . | nindent 12 }}
           volumeMounts:

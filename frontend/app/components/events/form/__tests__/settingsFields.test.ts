@@ -51,8 +51,7 @@ describe('EVENT_SECTION_FIELDS', () => {
       ...Object.keys(createEventInputSchema.shape),
       ...Object.keys(createSeriesEventInputSchema.shape),
       ...Object.keys(editEventFormSchema.shape),
-      // useOrgEventDefaultsSections keeps these in its own local schema.
-      'max_players',
+      // useOrgEventDefaultsSections keeps this in its own local schema.
       'auto_approve',
     ]);
     const stale = Object.values(EVENT_SECTION_FIELDS)

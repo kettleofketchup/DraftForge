@@ -2,7 +2,12 @@ import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
-import { brandGlowLift, brandGradient, buttonLift } from '../styles';
+import {
+  brandGlowLift,
+  brandGradient,
+  buttonLift,
+  iconOnFill,
+} from '../styles';
 
 export type ChevronDirection = 'left' | 'right';
 
@@ -49,7 +54,7 @@ const ChevronNavButton = React.forwardRef<
         brandGradient,
         buttonLift,
         brandGlowLift,
-        '[&_svg]:text-white [&_svg]:drop-shadow-[1px_1px_1px_rgba(0,0,0,0.5)]',
+        iconOnFill,
         className,
       )}
       {...props}

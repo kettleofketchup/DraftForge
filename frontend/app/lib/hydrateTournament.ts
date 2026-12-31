@@ -11,7 +11,7 @@ import type { DraftType } from '~/components/teamdraft/types';
 import type { TournamentType } from '~/components/tournament/types';
 import type { UserType } from '~/components/user/types';
 
-type UsersMap = Record<number, UserType>;
+type UsersMap = Record<number, UserType | Record<string, unknown>>;
 
 function resolve(ref: unknown, map: UsersMap): unknown {
   if (ref == null) return ref;
@@ -24,7 +24,7 @@ function resolveArray(refs: unknown, map: UsersMap): unknown[] {
   return refs.map((r) => resolve(r, map));
 }
 
-function hydrateTeam(team: unknown, map: UsersMap): unknown {
+export function hydrateTeam(team: unknown, map: UsersMap): unknown {
   if (team == null || typeof team !== 'object') return team;
   const t = team as Record<string, unknown>;
   return {
@@ -37,7 +37,22 @@ function hydrateTeam(team: unknown, map: UsersMap): unknown {
   };
 }
 
-function hydrateDraftFields(raw: DraftType, map: UsersMap): DraftType {
+type DraftFields = {
+  users_remaining?: unknown;
+  draft_rounds?:
+    | readonly {
+        pk?: unknown;
+        captain?: unknown;
+        choice?: unknown;
+        team?: unknown;
+      }[]
+    | null;
+};
+
+export function hydrateDraftFields<T extends DraftFields>(
+  raw: T,
+  map: UsersMap,
+): T {
   return {
     ...raw,
     users_remaining: resolveArray(raw.users_remaining, map),
@@ -49,7 +64,7 @@ function hydrateDraftFields(raw: DraftType, map: UsersMap): DraftType {
         ? { team: hydrateTeam(round.team, map) }
         : {}),
     })),
-  } as DraftType;
+  } as T;
 }
 
 /** Hydrate a tournament response (with nested draft, teams, games). */

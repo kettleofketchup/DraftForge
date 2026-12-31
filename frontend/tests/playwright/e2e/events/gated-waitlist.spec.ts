@@ -184,8 +184,8 @@ test.describe('Gated waitlist badges (@cicd)', () => {
     await expect(panel.getByTestId('waitlist-group-heading')).toHaveText([
       'Upper',
       'Lower',
-      'Awaiting sort',
-      'Out of range',
+      'Awaiting roster',
+      'Outside skill range',
     ]);
     const order = await panel
       .locator('[data-testid^="event-signup-row-"]')
@@ -205,8 +205,8 @@ test.describe('Gated waitlist badges (@cicd)', () => {
     await expect(panel.getByTestId(`signup-rank-${id(5008)}`)).toHaveText('#2');
     await expect(panel.getByTestId(`signup-tier-${id(5012)}`)).toHaveCount(0);
     for (const [pk, label] of [
-      [5009, 'Awaiting sort'],
-      [5011, 'Out of range'],
+      [5009, 'Awaiting roster'],
+      [5011, 'Outside skill range'],
     ] as const) {
       await expect(panel.getByTestId(`signup-rank-${id(pk)}`)).toHaveCount(0);
       await expect(

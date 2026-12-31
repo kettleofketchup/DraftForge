@@ -99,10 +99,12 @@ from .test_org_promotion_credit import (
     reset_org_promotion_credit,
     state_org_promotion_credit,
 )
+from .test_org_theme_fixture import org_theme_data, reset_org_theme
 from .test_proof_requirements import (
     proof_requirements_data,
     reset_proof_requirements,
 )
+from .test_roster_config import reset_roster_config
 from .test_rsvp_restrictions import reset_rsvp_restrictions, rsvp_restrictions_data
 from .test_signup_friend_id_fixture import signup_friend_id_setup
 from .test_signup_history import reset_signup_history, signup_history_data
@@ -504,6 +506,8 @@ urlpatterns = [
         reset_signup_history,
         name="test-signup-history-reset",
     ),
+    path("org-theme/data/", org_theme_data, name="test-org-theme-data"),
+    path("org-theme/reset/", reset_org_theme, name="test-org-theme-reset"),
     path(
         "proof-requirements/data/",
         proof_requirements_data,
@@ -538,6 +542,11 @@ urlpatterns = [
         "on-behalf-signups/reset/",
         reset_on_behalf_signups,
         name="test-on-behalf-signups-reset",
+    ),
+    path(
+        "roster-config/reset/",
+        reset_roster_config,
+        name="test-roster-config-reset",
     ),
     path(
         "eligibility-ui/data/",

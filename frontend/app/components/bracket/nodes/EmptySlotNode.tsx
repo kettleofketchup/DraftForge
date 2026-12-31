@@ -13,8 +13,8 @@ export const EmptySlotNode = memo(
     return (
       <BaseNode
         className={cn(
-          'w-52 border-dashed border-white/50',
-          isStaff && 'cursor-pointer hover:border-white/80',
+          'w-52 border-dashed border-node-edge/50',
+          isStaff && 'cursor-pointer hover:border-node-edge/80',
         )}
       >
         <BaseHandle type="target" position={Position.Left} />

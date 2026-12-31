@@ -62,6 +62,8 @@ For Dota 2 the configuration includes the hosted-lobby settings (off, manual or 
 
 Org admins configure default settings per organization in the **New Event Defaults** sections of the [organization settings modal](organization-settings.md#the-settings-modal), opened from the cog in the organization header. Org staff who are not admins cannot edit them. When creating new events, the form pre-fills from these defaults — no need to re-enter Discord channels, tournament config, or approval settings each time.
 
+Max players and the [roster settings](events/rosters.md#configuring-rosters) are copied too, so a new event starts with the default rosters, gates and special seats.
+
 Ready check settings (Mandatory RSVP Confirmation, its timings and the start cull) can be saved as defaults too. The create form copies them, including `roll_call_enabled` and `roll_call_mode`, but never `auto_confirm`. See [Mandatory RSVP Confirmation](events/roll-call.md#mandatory-rsvp-confirmation).
 
 ### Extra Sessions on a Series
@@ -173,7 +175,7 @@ Players RSVP from the event page (web) or via the Discord signup post. The signu
 - **Manual approval** — admin reviews and approves each signup
 - **Waitlist** — when max players is reached, new signups are waitlisted. A signup's waitlist position is its rank among the waitlisted signups in line order, and promotion takes the next waitlisted signup in line
 - **Re-RSVP** — cancelled, declined and rejected signups can sign up again. The same signup is reused, so its history stays in one place
-- **Main/Maybe switch** — switching between RSVP (Main) and tentative (Maybe) changes the same signup. Moving from Main to Maybe frees the seat for the next waitlisted signup
+- **Sign Up/Maybe switch** — switching between **Sign Up** (commitment `main`) and **Maybe** (`maybe`) changes the same signup. Moving from Sign Up to Maybe frees the seat for the next waitlisted signup
 - **Spot transfer** — when the event allows it, a member can give their place in line to another eligible member, or swap places with a member who already holds one. See [Spot transfer](#spot-transfer)
 
 Web and Discord signups share one admission decision. A refused signup lists every unmet rule with a next step, and the event's **ineligible signup handling** decides whether approval rules hold a signup for staff (default) or refuse it: see [Signup Admission and Refusals](events/signup-admission.md).

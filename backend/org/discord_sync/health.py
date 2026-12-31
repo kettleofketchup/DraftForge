@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from discordbot.membership_limits import REPAIR_INTERVAL_S
+from discordbot.membership.limits import REPAIR_INTERVAL_S
 from discordbot.models import DiscordMembershipSource
 from org.discord_sync.sources import is_live
 from org.models import OrgDiscordMembershipSync

@@ -10,13 +10,14 @@ This skill applies to **every** file that renders DraftForge UI in the frontend.
 | `frontend/app/components/ui/buttons/` | Brand button library (`PrimaryButton`, `SecondaryButton`, `SubmitButton`, `ConfirmButton`, `EditButton`, `NavButton`, `DestructiveButton`, `CancelButton`, plus `icons/` and domain folders). Adding a new button MUST follow the README convention. |
 | `frontend/app/routes/` | React Router route components. Top-level page UI. |
 | `frontend/app/features/` | Feature-scoped components and hooks. Page-specific buttons, dialogs, forms. |
-| `frontend/app/app.css` | Token SSOT (CSS variables, `--primary`, `--base-*`, gradients, glows). Token additions must be reflected in `THEMING-GUIDE.md`. |
-| `frontend/tailwind.config.js` | Tailwind theme extension (custom colors, `bg-base-*` scale, `--ring`). Changes here ripple through every component. |
+| `frontend/app/styles/` | Token values: one file per theme in `themes/`, shared formulas in `theme-recipes.css`, fixed-meaning colors in `domain.css`. See [themes.md](themes.md). |
+| `frontend/app/theme/` | Theme registry and default, required tokens and contrast pairs. Token additions must be reflected in `THEMING-GUIDE.md`. |
+| `frontend/app/app.css` | Maps tokens to utilities (`@theme inline`) and holds the named ones (`bg-brand-*`, `card-edge`). No color values. |
 
 ## Out of Scope
 
 - `frontend/app/components/ui/*.tsx` — the bare shadcn primitives (`button.tsx`, `dialog.tsx`, etc.). These define the brand contract; review here is for *callers*. Use the `ui-styling` or `shadcn` skills if changing the primitives themselves.
-- Build tooling: `vite.config.ts`, `tsconfig.*.json`, `eslint.config.js`, `playwright.config.ts`.
+- Build tooling: `vite.config.ts`, `tailwind.config.js` (holds no tokens), `tsconfig.*.json`, `eslint.config.js`, `playwright.config.ts`.
 - Generated bindings, type stubs.
 - E2E tests under `frontend/tests/` — selectors are the contract, not the styling. (Exception: if a test asserts a specific brand class, that's a brand contract; review the assertion.)
 - Backend Python (`backend/`), Django templates, Daphne/Channels routing.
@@ -60,6 +61,6 @@ Long forms inside `DialogContent` MUST scroll via `<ScrollArea>` (from `~/compon
 
 ### Token vs literal
 
-The brand uses **semantic tokens** (`bg-primary`, `bg-base-900`, `text-foreground`, `text-success`) that map to oklch values in `app.css` / `tailwind.config.js`. Raw Tailwind color classes (`bg-violet-500`, `text-slate-100`) bypass the token layer.
+The brand uses **semantic tokens** (`bg-primary`, `bg-base-900`, `text-foreground`, `text-success`) whose values each theme file sets. Raw Tailwind color classes (`bg-violet-500`, `text-slate-100`) bypass the token layer, and so do `text-white`, `from-primary` and color literals: they fit one theme only. See [themes.md](themes.md).
 
-Error containers use `brandErrorBg` / `brandErrorCard` from `ui/buttons/styles.ts`, built from low-opacity `error` / `selection` tokens. Opaque status dialogs use `bg-error-surface` / `bg-warning-surface` / `bg-success-surface` per `THEMING-GUIDE.md` §"Status Colors". Raw `red-900` / `violet-900` recipes are stale, not exceptions.
+Error containers use `brandErrorBg` / `brandErrorCard` from `ui/buttons/styles.ts`, which read `--brand-error-bg` and `--error-strong-bg`. Opaque status dialogs use `bg-error-surface` / `bg-warning-surface` / `bg-success-surface` per `THEMING-GUIDE.md` §"Status Colors". Raw `red-900` / `violet-900` recipes are stale, not exceptions.

@@ -128,14 +128,14 @@ describe('EventSignupsTab waitlist holds', () => {
     expect(screen.getByTestId('signup-tier-2')).toHaveTextContent('Tier 1');
     expect(screen.queryByTestId('signup-rank-1')).toBeNull();
     expect(screen.getByTestId('signup-placement-hold-1')).toHaveTextContent(
-      'Awaiting sort',
+      'Awaiting roster',
     );
     expect(screen.getByTestId('signup-placement-hold-3')).toHaveTextContent(
-      'Out of range',
+      'Outside skill range',
     );
     expect(
       screen.getAllByTestId('waitlist-group-heading').map((h) => h.textContent),
-    ).toEqual(['Upper', 'Lower', 'Awaiting sort', 'Out of range']);
+    ).toEqual(['Upper', 'Lower', 'Awaiting roster', 'Outside skill range']);
     const order = screen
       .getAllByTestId(/^event-signup-row-/)
       .map((el) => el.getAttribute('data-testid'));

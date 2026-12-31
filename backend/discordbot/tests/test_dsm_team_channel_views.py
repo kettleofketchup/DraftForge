@@ -9,8 +9,8 @@ from django.utils import timezone
 from rest_framework.response import Response
 from social_django.models import UserSocialAuth
 
-from app.auth import InternalServiceUser
 from app.models import CustomUser
+from common.internal_api.auth import InternalServiceUser
 from discordbot.models import DiscordManagedChannel, DiscordServerManagement
 from discordbot.server_management import channel_tasks, channels_service, jobs
 from discordbot.server_management.channel_tasks import (

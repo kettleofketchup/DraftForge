@@ -8,6 +8,7 @@ class UserURLHomesTests(SimpleTestCase):
             "/api/users/search/": "search_users",
             "/api/users/bulk/": "bulk_users",
             "/api/users/steam-account-id/1/": "steam_account_id_lookup",
+            "/api/users/maintainers/": "users-maintainers",
             "/api/users/1/": "users-detail",
             "/api/current_user": None,
             "/api/profile_update": "profile_update",

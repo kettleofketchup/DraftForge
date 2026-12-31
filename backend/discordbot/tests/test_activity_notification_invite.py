@@ -10,7 +10,7 @@ from django.utils import timezone as tz
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from discordbot.activity_launch import prepare_notification_invite
+from discordbot.activity.launch import prepare_notification_invite
 from discordbot.models import DraftActivityChannel
 from draft.models import Draft, HeroDraft
 from events.models import Event
@@ -65,7 +65,7 @@ class NotificationInviteTests(TestCase):
             event_voice_channel_id=voice_channel_id,
         )
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_team_draft_uses_event_voice_channel_and_binds_it(
         self, api: MagicMock
     ) -> None:
@@ -87,7 +87,7 @@ class NotificationInviteTests(TestCase):
         self.assertEqual(body["max_uses"], 0)
         self.assertEqual(body["max_age"], 24 * 60 * 60)
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_channel_bound_to_the_draft_wins_over_event_channel(
         self, api: MagicMock
     ) -> None:
@@ -102,7 +102,7 @@ class NotificationInviteTests(TestCase):
         self.assertEqual(result["channel_id"], "40")
         self.assertFalse(DraftActivityChannel.objects.filter(channel_id="30").exists())
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_hero_draft_never_claims_the_shared_event_channel(
         self, api: MagicMock
     ) -> None:
@@ -114,7 +114,7 @@ class NotificationInviteTests(TestCase):
         api.assert_not_called()
         self.assertFalse(DraftActivityChannel.objects.exists())
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_hero_draft_with_its_own_bound_channel_gets_invite(
         self, api: MagicMock
     ) -> None:
@@ -129,7 +129,7 @@ class NotificationInviteTests(TestCase):
             result, {"url": "https://discord.gg/team-room", "channel_id": "50"}
         )
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_several_bound_channels_fall_back_to_per_user_launch(
         self, api: MagicMock
     ) -> None:
@@ -141,14 +141,14 @@ class NotificationInviteTests(TestCase):
         self.assertIsNone(prepare_notification_invite("hero", self.hero.pk)["url"])
         api.assert_not_called()
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_no_known_channel_falls_back(self, api: MagicMock) -> None:
         self.assertIsNone(
             prepare_notification_invite("team", self.team_draft.pk)["url"]
         )
         api.assert_not_called()
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_channel_busy_with_another_tournament_falls_back(
         self, api: MagicMock
     ) -> None:
@@ -169,7 +169,7 @@ class NotificationInviteTests(TestCase):
         )
         self.assertFalse(any(c.args[0] == "POST" for c in api.call_args_list))
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_non_voice_channel_falls_back_without_binding(self, api: MagicMock) -> None:
         self.attach_event("30")
         api.side_effect = fake_discord(channel_type=0)
@@ -179,7 +179,7 @@ class NotificationInviteTests(TestCase):
         )
         self.assertFalse(DraftActivityChannel.objects.exists())
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_finished_draft_gets_no_invite(self, api: MagicMock) -> None:
         self.attach_event("30")
         Draft.objects.filter(pk=self.team_draft.pk).update(state="completed")
@@ -190,7 +190,7 @@ class NotificationInviteTests(TestCase):
         api.assert_not_called()
 
     @override_settings(DISCORD_ACTIVITY_ENABLED=False)
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_disabled_activity_gets_no_invite(self, api: MagicMock) -> None:
         self.attach_event("30")
 
@@ -199,7 +199,7 @@ class NotificationInviteTests(TestCase):
         )
         api.assert_not_called()
 
-    @patch("discordbot.activity_launch.discord_json")
+    @patch("discordbot.activity.launch.discord_json")
     def test_internal_endpoint_requires_service_token(self, api: MagicMock) -> None:
         response = APIClient().post(
             "/api/internal/discord/activity-notification-invite/",

@@ -322,7 +322,7 @@ export function TournamentEditModal({
           render={() => (
             <FormItem className="flex flex-col">
               <FormLabel>Tournament Date & Time</FormLabel>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {/* Date Picker */}
                 <Popover
                   open={calendarOpen}

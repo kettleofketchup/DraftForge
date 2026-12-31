@@ -83,7 +83,7 @@ beforeEach(() => {
   );
 });
 
-describe('EditRepeaterModal preview navigation', { timeout: 15_000 }, () => {
+describe('EditRepeaterModal preview navigation', () => {
   it('Schedule navigation preserves unsaved series and Discord edits', async () => {
     const { onOpenChange } = renderSeries();
     fireEvent.change(screen.getByTestId('edit-series-name-input'), {
@@ -101,9 +101,12 @@ describe('EditRepeaterModal preview navigation', { timeout: 15_000 }, () => {
 
     selectTab('discord');
     fireEvent.click(screen.getByTestId('discord-discord_create_event'));
-    fireEvent.change(screen.getByLabelText('Event title'), {
-      target: { value: 'Unsaved Discord title' },
-    });
+    fireEvent.change(
+      screen.getByPlaceholderText('Leave blank to use event name'),
+      {
+        target: { value: 'Unsaved Discord title' },
+      },
+    );
     fireEvent.click(await openPreview());
 
     await waitFor(() => expect(frequency).toHaveFocus());
@@ -125,9 +128,9 @@ describe('EditRepeaterModal preview navigation', { timeout: 15_000 }, () => {
     );
 
     selectTab('discord');
-    expect(screen.getByLabelText('Event title')).toHaveValue(
-      'Unsaved Discord title',
-    );
+    expect(
+      screen.getByPlaceholderText('Leave blank to use event name'),
+    ).toHaveValue('Unsaved Discord title');
     expect(screen.getByTestId('discord-discord_create_event')).toBeChecked();
     expect(mocks.mutateAsync).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();

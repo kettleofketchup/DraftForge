@@ -1,6 +1,6 @@
 # Theming Guide — AI References
 
-This subtree is the AI-targeted slice of [`docs/THEMING-GUIDE.md`](../../THEMING-GUIDE.md). The canonical brand content (palette, button system, status colors, gradients, glow effects, mandatory components) lives in `THEMING-GUIDE.md` and is human-first.
+This subtree is the AI-targeted slice of [`docs/THEMING-GUIDE.md`](../../THEMING-GUIDE.md). The canonical brand content (token contract, themes, button system, status and domain colors, mandatory components) lives in `THEMING-GUIDE.md` and is human-first.
 
 The pages under [`references/`](#reference-map) are written for review automation: short, grep-friendly, full of concrete file paths and replacement snippets. The companion `brand` skill (`.claude/skills/brand/SKILL.md`) loads them on demand when reviewing or writing UI code.
 
@@ -18,8 +18,9 @@ The skill itself is short — it points back to the pages here. Update content *
 | Page | Purpose |
 |---|---|
 | [`scope.md`](references/scope.md) | Which source trees this skill applies to. Frontend only — Django/Channels backend is out of scope. |
+| [`themes.md`](references/themes.md) | Theme files, which token fits which job (surface, ink, fill), which lint rule or test catches a hard-wired value, and a checklist for theme changes. |
 | [`component-substitutions.md`](references/component-substitutions.md) | Raw HTML / hand-rolled markup → DraftForge component replacement table. `<button>` → `<PrimaryButton>` / `<SecondaryButton>` / `<ConfirmButton>` / `<EditButton>` etc.; `<img>` for avatars → `<UserAvatar>`; manual breadcrumb nav → `<EntityBreadcrumb>`; structural `<Button>` exceptions. |
-| [`inline-styles.md`](references/inline-styles.md) | Inline `style={{}}`, raw violet/indigo/slate Tailwind classes (`bg-violet-500`, `bg-slate-900`) instead of brand tokens (`bg-primary`, `bg-base-900`), hardcoded gradients, missing `cn()`, `space-x-*` / `space-y-*`, `w-N h-N` pairs. |
+| [`inline-styles.md`](references/inline-styles.md) | Inline `style={{}}`, raw Tailwind palette classes (`bg-violet-500`, `bg-slate-900`) instead of tokens (`bg-primary/10`, `bg-base-900`), hardcoded gradients, missing `cn()`, `space-x-*` / `space-y-*`, `w-N h-N` pairs. |
 | [`review-checklist.md`](references/review-checklist.md) | Single ordered checklist to walk a diff. Each item links to the relevant section of `THEMING-GUIDE.md` for the *why*. |
 | [`grep-recipes.md`](references/grep-recipes.md) | Copy-paste `rg` recipes for finding each anti-pattern across `frontend/app/`. |
 | [`severity-rubric.md`](references/severity-rubric.md) | `block` / `warn` / `nit` definitions and review-output format. |
@@ -36,7 +37,7 @@ Run the `/brand-update` slash command (`.claude/commands/brand-update.md`). It w
 ## Backlinks
 
 - Canonical brand guide: [`docs/THEMING-GUIDE.md`](../../THEMING-GUIDE.md)
-- Token SSOT: `frontend/app/app.css`
+- Token SSOT: `frontend/app/theme/contract.ts` (names), `frontend/app/styles/` (values), `frontend/app/app.css` (utilities)
 - Brand style constants: `frontend/app/components/ui/buttons/styles.ts`
 - Buttons folder convention: `frontend/app/components/ui/buttons/README.md`
 - Skill entry point: `.claude/skills/brand/SKILL.md`

@@ -1,5 +1,5 @@
 import type { EventSignupType } from './schemas';
-import { REMOVED_SIGNUP_STATUSES, SignupStatus } from './schemas';
+import { Commitment, REMOVED_SIGNUP_STATUSES, SignupStatus } from './schemas';
 
 export interface SignupPartitions {
   active: EventSignupType[];
@@ -12,6 +12,17 @@ const removedStatuses: ReadonlySet<string> = new Set(REMOVED_SIGNUP_STATUSES);
 
 export function isRemovedSignup(status: string): boolean {
   return removedStatuses.has(status);
+}
+
+/** A Maybe RSVP waiting off a seat: tentative, or on the fill list. */
+export function isWaitingMaybe(
+  signup: Pick<EventSignupType, 'status' | 'commitment'>,
+): boolean {
+  return (
+    signup.status === SignupStatus.TENTATIVE ||
+    (signup.status === SignupStatus.WAITLISTED &&
+      signup.commitment === Commitment.MAYBE)
+  );
 }
 
 const restorableStatuses: ReadonlySet<string> = new Set([

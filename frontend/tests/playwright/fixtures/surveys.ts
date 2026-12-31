@@ -1,4 +1,9 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import {
+  expect,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { z } from 'zod';
 import { QuestionnaireBodySchema } from '../../../app/features/surveys/api.generated';
 import { API_URL } from './base-url';
@@ -70,4 +75,20 @@ export async function selectSurveyResultsEvent(page: Page): Promise<void> {
   await select.click();
   await select.press('Home');
   await select.press('Enter');
+}
+
+/** Opens a listed survey's workspace at `section`; `title` picks the survey. */
+export async function openSurveySection(
+  page: Page,
+  section: 'overview' | 'responses' | 'delivery' | 'manage',
+  title?: string,
+): Promise<Locator> {
+  const rows = page.getByTestId(/^survey-instance-[0-9a-f-]+$/);
+  const row = title ? rows.filter({ hasText: title }) : rows.first();
+  await row.getByTestId(/^survey-open-/).click();
+  const workspace = page.getByTestId('survey-workspace');
+  await expect(workspace).toBeVisible();
+  if (section !== 'overview')
+    await workspace.getByTestId(`survey-workspace-tab-${section}`).click();
+  return workspace;
 }

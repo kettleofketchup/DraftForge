@@ -132,7 +132,7 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
             const indicator =
               isCompleted &&
               (isBan ? (
-                <span className="text-xs sm:text-sm leading-none text-ban font-bold">
+                <span className="text-xs sm:text-sm leading-none text-ban-ink font-bold">
                   ✕
                 </span>
               ) : isPick ? (
@@ -161,10 +161,10 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
                       className={cn(
                         'transition-all',
                         isActive
-                          ? 'drop-shadow-[0_0_6px_color-mix(in_oklab,var(--color-turn)_80%,transparent)]'
+                          ? 'drop-shadow-[0_0_6px_color-mix(in_oklab,var(--turn)_80%,transparent)]'
                           : isCompleted
-                            ? 'drop-shadow-[0_0_6px_color-mix(in_oklab,var(--color-ban)_60%,transparent)]'
-                            : 'drop-shadow-[0_0_4px_color-mix(in_oklab,var(--color-ban)_30%,transparent)]',
+                            ? 'drop-shadow-[0_0_6px_color-mix(in_oklab,var(--ban)_60%,transparent)]'
+                            : 'drop-shadow-[0_0_4px_color-mix(in_oklab,var(--ban)_30%,transparent)]',
                       )}
                     >
                       <div
@@ -199,7 +199,8 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
                               )}
                             </>
                           ) : (
-                            <div className="w-full h-full flex items-center justify-center text-[9px] sm:text-[10px] font-bold bg-ban-surface/60 text-ban [text-shadow:0_0_4px_rgba(0,0,0,0.8)]">
+                            // eslint-disable-next-line draftforge/no-fixed-ink -- domain ink on its own domain surface
+                            <div className="w-full h-full flex items-center justify-center text-[9px] sm:text-[10px] font-bold bg-ban-surface/60 text-ban-ink [text-shadow:0_0_4px_rgba(0,0,0,0.8)]">
                               BAN
                             </div>
                           )}
@@ -230,6 +231,7 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
                           className="w-full h-full text-[9px] sm:text-[10px] lg:text-xs"
                         />
                       ) : (
+                        // eslint-disable-next-line draftforge/no-fixed-ink -- domain ink on its own domain surface
                         <div className="w-full h-full flex items-center justify-center text-[9px] sm:text-[10px] font-bold bg-pick-surface/60 text-pick [text-shadow:0_0_4px_rgba(0,0,0,0.8)]">
                           PICK
                         </div>
@@ -306,7 +308,7 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
                             ? 'bg-ban-surface text-turn'
                             : 'bg-pick-surface text-turn'
                           : isBan
-                            ? 'bg-ban-surface text-ban'
+                            ? 'bg-ban-surface text-ban-ink'
                             : isCompleted
                               ? 'bg-pick-surface text-pick'
                               : 'bg-pick-surface/60 text-pick/80',
