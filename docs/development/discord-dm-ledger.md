@@ -48,8 +48,8 @@ row. `DiscordDM.delete()` and `DiscordDM.objects.delete()` raise
 | `profile_reminder` | `events/tasks.py send_profile_reminder` (and the manual profile-reminder fire) | `profile_reminder:event:{event_id}:user:{user_pk}` | `gaps` |
 | `friend_id_check` | the gateway bot, after a reaction signup whose Friend ID Steam could not find or could not reach | `friend_id_check:event:{event_id}:discord:{discord_id}:req:{uuid}` | `result` (`not_found` or `unconfirmed`) |
 
-Keys are built by one helper per kind in `discordbot/dm_keys.py`, and `context` is
-validated per kind in `discordbot/dm_context.py`; unknown keys are refused. Tournament
+Keys are built by one helper per kind in `discordbot/dm/keys.py`, and `context` is
+validated per kind in `discordbot/dm/context.py`; unknown keys are refused. Tournament
 and lobby keys include the Celery task id, so a manual re-fire DMs again while a
 redelivery of the same task does not.
 
@@ -124,11 +124,11 @@ repairs itself on the first click: the click proves delivery, so it is finalized
 
 There are two places that send DMs:
 
-- `discordbot/dm.py send_dm(DMRequest)` for Celery tasks and Django views (REST).
-- `discordbot/gateway_dm.py send_interaction_dm(interaction, ...)` inside the gateway
+- `discordbot/dm/send.py send_dm(DMRequest)` for Celery tasks and Django views (REST).
+- `discordbot/dm/gateway.py send_interaction_dm(interaction, ...)` inside the gateway
   bot. Its claim token is the interaction id.
 
-`discordbot/dm_ledger.py` is the only code that writes `DiscordDM`.
+`discordbot/dm/ledger.py` is the only code that writes `DiscordDM`.
 
 `discordbot/tests/test_dm_choke_point.py` parses every backend module and fails with
 `path:line` when code outside those modules opens a DM channel, calls `create_dm`,
@@ -143,7 +143,7 @@ Member messages (signup and profile reminders, draft and hero-draft links, lobby
 info) go one level higher, through `notifications.dispatch.send_member_message`, which
 plans them against member preferences before it calls `send_dm`. Guard rule R7 fails
 when any module other than `notifications/dispatch.py` and `notifications/interaction.py`
-names one of those kinds (`notifications/delivery_map.py`, `live_messages.py` and the
+names one of those kinds (`notifications/delivery_map.py`, `discordbot/live/messages.py` and the
 kind definition files may read them), or passes a non-literal `kind` to `DMRequest`,
 `send_user_dm` or `send_interaction_dm`. See
 [Notification message types](notifications.md#sending-member-messages).
@@ -151,8 +151,8 @@ kind definition files may read them), or passes a non-literal `kind` to `DMReque
 `DMOutcome` carries `http_status` and, for `duplicate`, the existing row's status in
 `ledger_status`.
 
-To add a DM: add a `DMKind`, a key helper in `dm_keys.py`, a context model in
-`dm_context.py` and send through `send_dm`, `send_interaction_dm` or, outside an interaction, `send_user_dm`. The coverage test
+To add a DM: add a `DMKind`, a key helper in `dm/keys.py`, a context model in
+`dm/context.py` and send through `send_dm`, `send_interaction_dm` or, outside an interaction, `send_user_dm`. The coverage test
 fails until all three exist.
 
 Successful subscriber reminders carrying the `live_v2` marker also register their Discord receipt for in-place updates. See [Live Discord messages](live-discord-messages.md) for the renderers, tracked changes and worker behavior.
@@ -161,7 +161,7 @@ Successful subscriber reminders carrying the `live_v2` marker also register thei
 
 DM button clicks increment `click_count` and set the click timestamps:
 
-- Gateway: `interaction_router.route_component_interaction` records clicks on DMs
+- Gateway: `discordbot.bot.router.route_component_interaction` records clicks on DMs
   (no `guild_id`) in the background, so the ACK is never delayed.
 - HTTP-interactions mode: `discordbot/views.handle_message_component` records them
   directly.

@@ -1,10 +1,13 @@
 """Lightweight league serializer and view for SSR meta tags."""
 
+from typing import Any
+
 from rest_framework import serializers
 from rest_framework.generics import RetrieveAPIView
 from rest_framework.permissions import AllowAny
 
 from league.models import League
+from org.theme.ssr import org_theme_ssr_fields
 
 
 class LeagueSerializerSSR(serializers.ModelSerializer):
@@ -19,6 +22,12 @@ class LeagueSerializerSSR(serializers.ModelSerializer):
         if obj.organization and obj.organization.logo:
             return obj.organization.logo
         return None
+
+    def to_representation(self, instance: League) -> dict[str, Any]:
+        return {
+            **super().to_representation(instance),
+            **org_theme_ssr_fields(instance.organization),
+        }
 
 
 class LeagueSSRView(RetrieveAPIView):

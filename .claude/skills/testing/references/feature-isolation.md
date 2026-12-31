@@ -153,6 +153,9 @@ await visitAndWait(page, '/organizations/3/');  // Fragile!
 | Users | 9660-9661 | Members-only signups: 9660 host, 9661 non-member |
 | Org | 97 | Staff placement overrides ("Staff Placement Org", `/api/tests/staff-placement/reset/`, #508) |
 | Users | 9670-9672 | Staff placement overrides: 9670 host, 9671 eligible member, 9672 non-member without a Steam ID |
+| Org | 104-106 | Organization themes (`tests.data.org_theme`): 104 themed and 105 without a theme are read-only; 106 is the only one a spec may edit (`/api/tests/org-theme/reset/`) |
+| Users | 9730-9731 | Organization themes: 9730 admin and 9731 staff of orgs 104 and 106 |
+| League | by name (steam=17990-17991) | Organization themes: "Theme Showcase League" / "Theme Plain League", auto pks |
 | Tournament | 950 | Discord Activity bracket ("Activity Bracket Test", DTX League, match ids 9000000601+). Created by the last `populate_all` step; `create_dyn_tournaments` skips it (`OWN_STEP_CONFIG_PKS`) |
 | Org / League / Tournaments | by name | Immutable team history (`immutable-team-history`): "Team History Org" / "Team History League" (steam=17980) and three "Immutable Team History ..." tournaments, all auto pks, users by `th_` username. Last `populate_all` step |
 | Users | 9500-9501 | Immutable team history: the two members deleted and recreated on every reset (fixed pks so resets never walk the pk sequence) |

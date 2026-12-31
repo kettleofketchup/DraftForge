@@ -8,7 +8,7 @@ from unittest.mock import patch
 from django.db import close_old_connections, connection
 from django.test import TransactionTestCase
 
-from discordbot import dm_ledger
+from discordbot.dm import ledger as dm_ledger
 from discordbot.models import DiscordDM, DMKind
 from surveys.delivery import dm as delivery
 from surveys.internal_schemas import SurveyDMPlan

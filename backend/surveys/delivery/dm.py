@@ -9,8 +9,8 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import F, Q
 
-from discordbot.dm_keys import post_event_survey_key
-from discordbot.dm_types import DM_STALE_CLAIM_S
+from discordbot.dm.keys import post_event_survey_key
+from discordbot.dm.types import DM_STALE_CLAIM_S
 from discordbot.models import DiscordDM, DMKind, DMStatus
 from events.models import Event
 from surveys.internal_schemas import (
@@ -25,7 +25,7 @@ from surveys.services.lifecycle import _event_guard
 from surveys.services.transactions import retry_locked
 
 if TYPE_CHECKING:
-    from discordbot.dm_ledger import DMClaim
+    from discordbot.dm.ledger import DMClaim
 
 Result = TypeVar("Result")
 LEASE_SECONDS = 120

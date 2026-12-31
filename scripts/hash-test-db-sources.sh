@@ -85,6 +85,8 @@ populate_imports=(
     backend/org/standing/api.py
     backend/org/standing/ledger.py
     backend/org/standing/registry.py
+    backend/org/theme/schemas.py
+    backend/org/theme/service.py
     backend/seasons/api_schemas.py
     backend/seasons/engine/bracket.py
     backend/seasons/engine/results.py

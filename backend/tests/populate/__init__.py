@@ -69,6 +69,7 @@ from tests.populate.org_delete import populate_org_delete
 from tests.populate.org_features import populate_org_features_data
 from tests.populate.org_navigation import populate_org_navigation_data
 from tests.populate.org_promotion_credit import populate_org_promotion_credit_data
+from tests.populate.org_theme import populate_org_theme_data
 from tests.populate.organizations import (
     populate_discord_name_sync_users,
     populate_organizations_and_leagues,
@@ -175,6 +176,8 @@ def populate_all(force: bool = False) -> None:
         ("RSVP Restrictions Data", populate_rsvp_restrictions_data),
         # Explicit pks (org 98, users 9960-9963), after every auto-pk step.
         ("Proof Requirements Data", populate_proof_requirements_data),
+        # Explicit pks (orgs 104-106, users 9730-9731), after every auto-pk step.
+        ("Organization Theme Data", populate_org_theme_data),
         # Explicit pks (orgs 1200-1221, users 12000+), after every auto-pk step.
         ("Survey Data", populate_surveys_data),
         # Explicit pks (orgs 1300-1302, leagues 1300-1305, users 13000-13149).
@@ -241,6 +244,7 @@ __all__ = [
     "populate_notifications_data",
     "populate_org_api_connections_data",
     "populate_org_promotion_credit_data",
+    "populate_org_theme_data",
     "populate_signup_history_data",
     "populate_signup_refusals_data",
     "populate_members_only_signups_data",

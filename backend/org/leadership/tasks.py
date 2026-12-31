@@ -4,8 +4,8 @@ from collections import Counter
 
 from celery import Task, shared_task
 
-from discordbot.dm import V2_FLAG, DMRequest, send_dm
-from discordbot.dm_keys import leadership_review_key
+from discordbot.dm.keys import leadership_review_key
+from discordbot.dm.send import V2_FLAG, DMRequest, send_dm
 from discordbot.internal_client.leadership_actions import plan_review_dms
 from discordbot.models import DMKind, DMStatus, DMSubject
 from discordbot.schemas import PlannedMessage

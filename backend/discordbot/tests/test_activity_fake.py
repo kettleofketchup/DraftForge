@@ -9,9 +9,9 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient, APIRequestFactory
 
 from app.models import CustomUser
-from discordbot import activity_fake
-from discordbot.activity import discord_json
-from discordbot.activity_intent import intent_key
+from discordbot.activity import fake as activity_fake
+from discordbot.activity.intent import intent_key
+from discordbot.activity.session import discord_json
 from discordbot.models import DraftActivityChannel, DraftActivityInstance
 from discordbot.tests.activity_helpers import ClearIntentsMixin
 from discordbot.utils import redis_client
@@ -58,7 +58,7 @@ class ActivityFakeInertTests(FakeCleanupMixin, TestCase):
         with override_settings(SOCIAL_AUTH_DISCORD_KEY="555"):
             self.assertEqual(activity_fake.client_id(), "555")
 
-    @patch("discordbot.activity.requests.request")
+    @patch("discordbot.activity.session.requests.request")
     def test_discord_json_still_calls_discord_for_fake_codes(
         self, request: MagicMock
     ) -> None:
@@ -111,7 +111,7 @@ class ActivityFakeActiveTests(FakeCleanupMixin, TestCase):
         with override_settings(SOCIAL_AUTH_DISCORD_KEY="555"):
             self.assertEqual(activity_fake.client_id(), "555")
 
-    @patch("discordbot.activity.requests.request")
+    @patch("discordbot.activity.session.requests.request")
     def test_discord_json_short_circuits_fake_calls_only(
         self, request: MagicMock
     ) -> None:
@@ -156,8 +156,8 @@ class ActivityFakeSessionTests(ClearIntentsMixin, FakeCleanupMixin, TestCase):
             guild_id="11", channel_id="22", draft=self.hero
         )
 
-    @patch("discordbot.activity.requests.request")
-    @patch("discordbot.activity._rate_limited_request")
+    @patch("discordbot.activity.session.requests.request")
+    @patch("discordbot.activity.session._rate_limited_request")
     def test_session_verifies_without_reaching_discord(
         self, bot_request: MagicMock, request: MagicMock
     ) -> None:
@@ -178,8 +178,8 @@ class ActivityFakeSessionTests(ClearIntentsMixin, FakeCleanupMixin, TestCase):
         request.assert_not_called()
         bot_request.assert_not_called()
 
-    @patch("discordbot.activity.requests.request")
-    @patch("discordbot.activity._rate_limited_request")
+    @patch("discordbot.activity.session.requests.request")
+    @patch("discordbot.activity.session._rate_limited_request")
     def test_unregistered_fake_instance_fails_without_reaching_discord(
         self, bot_request: MagicMock, request: MagicMock
     ) -> None:
@@ -226,8 +226,8 @@ class ActivitySetupThenResetTests(TestCase):
         )
         self.addCleanup(redis_client.delete, intent_key(DISCORD_ID))
 
-    @patch("discordbot.activity.requests.request")
-    @patch("discordbot.activity._rate_limited_request")
+    @patch("discordbot.activity.session.requests.request")
+    @patch("discordbot.activity.session._rate_limited_request")
     def test_session_verifies_after_a_reset_flushes_the_cache(
         self, bot_request: MagicMock, request: MagicMock
     ) -> None:
@@ -305,8 +305,8 @@ class ConcurrentActivitySetupTests(TestCase):
         )
         self.assertEqual(response.status_code, 200, response.content)
 
-    @patch("discordbot.activity.requests.request")
-    @patch("discordbot.activity._rate_limited_request")
+    @patch("discordbot.activity.session.requests.request")
+    @patch("discordbot.activity.session._rate_limited_request")
     def test_a_second_launch_leaves_the_first_session_alive(
         self, bot_request: MagicMock, request: MagicMock
     ) -> None:

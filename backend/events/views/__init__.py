@@ -57,7 +57,7 @@ from discordbot.services.permissions import (
     DiscordPermissionRefreshThrottle,
     validation_error_details,
 )
-from discordbot.signup_delivery import ResetOutcome, reset_signup_delivery
+from discordbot.signups.delivery import ResetOutcome, reset_signup_delivery
 from draft.models import Draft, HeroDraft
 from events.completion import close_event
 from events.constants import ActorRole, EventState
