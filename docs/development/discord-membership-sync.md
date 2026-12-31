@@ -69,7 +69,7 @@ membership mutations. Compatible claims can share one guild fetch, but configura
 source revision and leases are revalidated before applying each organization's work.
 No database transaction is held open while calling Discord.
 
-Current bounds are defined in `backend/discordbot/membership_limits.py`:
+Current bounds are defined in `backend/discordbot/membership/limits.py`:
 
 | Work | Bound |
 |---|---|

@@ -4,11 +4,10 @@ from zoneinfo import available_timezones
 
 import nh3
 from django.db import IntegrityError, transaction
-from django.db.models import Max
+from django.db.models import Count, Max, Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from app.models import CustomUser
 from league.models import League
 from seasons import errors, types
 from seasons.api_schemas import (
@@ -17,21 +16,28 @@ from seasons.api_schemas import (
     SeasonCreate,
     SeasonUpdate,
 )
+from seasons.engine.swiss import swiss_round_limit
 from seasons.log_actions import SeasonLogAction
 from seasons.models import (
     Division,
     LeagueSeasonSettings,
     Season,
-    SeasonLog,
     SeasonMatch,
     SeasonTeam,
 )
-from seasons.models.choices import SeasonFormat, SeasonStatus, TeamStatus
+from seasons.models.choices import (
+    MatchStage,
+    MatchStatus,
+    SeasonFormat,
+    SeasonStatus,
+    TeamStatus,
+)
+from seasons.services import schedule
+from seasons.services.audit import Actor, actor_id, log_season
+from seasons.services.reschedule import supersede_pending_for
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
-
-Actor = CustomUser | None
 
 DEFAULT_DIVISION_NAME = "Main"
 ALWAYS_EDITABLE: frozenset[str] = frozenset(
@@ -72,34 +78,26 @@ ALLOWED: dict[str, set[str]] = {
     },
     SeasonStatus.REGISTRATION_CLOSED: {
         SeasonStatus.REGISTRATION_OPEN,
+        SeasonStatus.REGULAR_SEASON,
         SeasonStatus.CANCELLED,
     },
+    SeasonStatus.REGULAR_SEASON: {SeasonStatus.COMPLETED, SeasonStatus.CANCELLED},
+    SeasonStatus.PLAYOFFS: {SeasonStatus.CANCELLED},
 }
+PLAYOFF_SIZE_LOWERING_STATUSES: frozenset[str] = frozenset(
+    {SeasonStatus.REGISTRATION_CLOSED, SeasonStatus.REGULAR_SEASON}
+)
+STARTED_STATUSES: frozenset[str] = frozenset(
+    {SeasonStatus.REGULAR_SEASON, SeasonStatus.PLAYOFFS}
+)
+OPEN_MATCH_STATUSES: tuple[str, ...] = (MatchStatus.SCHEDULED, MatchStatus.REPORTED)
+SWISS_DIVISION_MAX = 32
 
 
 def default_tiebreakers(format: str) -> list[str]:
     if format == SeasonFormat.SWISS:
         return list(types.DEFAULT_TIEBREAKERS_SWISS)
     return list(types.DEFAULT_TIEBREAKERS_ROUND_ROBIN)
-
-
-def log_season(
-    season: Season,
-    actor: Actor,
-    action: str,
-    *,
-    team: SeasonTeam | None = None,
-    user: CustomUser | None = None,
-    details: dict[str, Any] | None = None,
-) -> SeasonLog:
-    return SeasonLog.objects.create(
-        season=season,
-        actor=actor,
-        action=action,
-        target_team=team,
-        target_user=user,
-        details=details or {},
-    )
 
 
 def _league_timezone(league: League) -> str:
@@ -139,10 +137,6 @@ def _validate_config(season: Season) -> None:
         )
 
 
-def _actor_id(actor: Actor) -> int | None:
-    return actor.pk if actor is not None else None
-
-
 def create_season(league: League, actor: Actor, data: SeasonCreate) -> Season:
     values = data.model_dump()
     with transaction.atomic():
@@ -176,7 +170,7 @@ def create_season(league: League, actor: Actor, data: SeasonCreate) -> Season:
         season_id=season.pk,
         league_id=league.pk,
         number=number,
-        actor_id=_actor_id(actor),
+        actor_id=actor_id(actor),
     )
     return season
 
@@ -196,7 +190,7 @@ def _check_freeze(season: Season, changes: dict[str, Any]) -> None:
             )
         return
     if (
-        season.status == SeasonStatus.REGISTRATION_CLOSED
+        season.status in PLAYOFF_SIZE_LOWERING_STATUSES
         and config == {"playoff_size"}
         and changes["playoff_size"] < season.playoff_size
     ):
@@ -246,7 +240,7 @@ def update_season(season: Season, actor: Actor, data: SeasonUpdate) -> Season:
             subsystem="lifecycle",
             season_id=locked.pk,
             fields=sorted(changes),
-            actor_id=_actor_id(actor),
+            actor_id=actor_id(actor),
         )
     return locked
 
@@ -268,11 +262,11 @@ def delete_season(season: Season, actor: Actor) -> None:
         season_id=season_id,
         league_id=league_id,
         status=status,
-        actor_id=_actor_id(actor),
+        actor_id=actor_id(actor),
     )
 
 
-def _check_transition(season: Season, to: str) -> None:
+def _check_transition(season: Season, to: str, now: datetime) -> None:
     if season.status == SeasonStatus.DRAFT and to == SeasonStatus.CANCELLED:
         raise errors.season_error(
             errors.BAD_TRANSITION, "Delete the draft instead of cancelling it."
@@ -290,6 +284,117 @@ def _check_transition(season: Season, to: str) -> None:
                 errors.BAD_TRANSITION,
                 "Registration cannot reopen once matches exist.",
             )
+    if to == SeasonStatus.REGULAR_SEASON:
+        _check_start(season)
+    if to == SeasonStatus.COMPLETED and season.status == SeasonStatus.REGULAR_SEASON:
+        if season.playoff_size > 0:
+            raise errors.season_error(
+                errors.BAD_TRANSITION,
+                "This season has playoffs; move it to playoffs instead.",
+            )
+        _check_regular_done(season, now)
+
+
+def _check_regular_done(season: Season, now: datetime) -> None:
+    if SeasonMatch.objects.filter(
+        season=season, stage=MatchStage.REGULAR, status__in=OPEN_MATCH_STATUSES
+    ).exists():
+        raise errors.season_error(
+            errors.MATCHES_OPEN, "Every regular-season match must be finished first."
+        )
+    if season.format != SeasonFormat.SWISS:
+        return
+    for division, _ in schedule.divisions_with_teams(season):
+        if schedule.division_current_round(season, division, now) < (
+            season.swiss_rounds or 0
+        ):
+            raise errors.season_error(
+                errors.ROUNDS_REMAINING, "Every Swiss round must be played first."
+            )
+
+
+def _check_start(season: Season) -> None:
+    if season.season_starts_at is None:
+        raise errors.season_error(
+            errors.START_DATE_REQUIRED, "Set the season start date first."
+        )
+    if season.teams.filter(status=TeamStatus.PENDING).exists():
+        raise errors.season_error(
+            errors.TEAMS_PENDING, "Approve or reject every pending team first."
+        )
+    divisions = schedule.divisions_with_teams(season)
+    if not divisions or any(len(teams) < 2 for _, teams in divisions):
+        raise errors.season_error(
+            errors.NOT_ENOUGH_TEAMS,
+            "Every division with teams needs at least two approved teams.",
+        )
+    approved = [team.pk for _, teams in divisions for team in teams]
+    sizes = dict(
+        SeasonTeam.objects.filter(pk__in=approved)
+        .annotate(size=Count("members", filter=Q(members__active=True)))
+        .values_list("pk", "size")
+    )
+    if any(
+        not season.roster_min <= sizes.get(pk, 0) <= season.roster_max
+        for pk in approved
+    ):
+        raise errors.season_error(
+            errors.ROSTER_SIZE,
+            "Every approved team needs a roster within the season's size limits.",
+        )
+    if season.format == SeasonFormat.SWISS:
+        rounds = season.swiss_rounds or 0
+        for _, teams in divisions:
+            n = len(teams)
+            if n > SWISS_DIVISION_MAX or rounds > swiss_round_limit(n):
+                raise errors.season_error(
+                    errors.SWISS_ROUNDS_TOO_MANY,
+                    "A division has too many teams, or too few for the Swiss rounds.",
+                )
+    if season.playoff_size > 0 and (
+        len(divisions) != 1 or len(divisions[0][1]) < season.playoff_size
+    ):
+        raise errors.season_error(
+            errors.PLAYOFFS_UNBUILDABLE,
+            "Playoffs need exactly one division with teams, holding at least as "
+            "many approved teams as the bracket.",
+        )
+
+
+def _cancel_matches(season: Season, previous: str, now: datetime) -> dict[str, int]:
+    currents: dict[int, int] = {}
+    if previous == SeasonStatus.REGULAR_SEASON:
+        currents = {
+            division.pk: schedule.division_current_round(season, division, now)
+            for division in season.divisions.all()
+        }
+    open_matches = SeasonMatch.objects.filter(
+        season=season, status__in=OPEN_MATCH_STATUSES
+    )
+    supersede_pending_for(open_matches.values_list("pk", flat=True))
+    cancelled = open_matches.update(
+        status=MatchStatus.CANCELLED,
+        reported_games=None,
+        reported_by_team=None,
+        report_response="",
+        report_dispute_reason="",
+    )
+    unopened = 0
+    for division_id, current in currents.items():
+        unopened += (
+            SeasonMatch.objects.filter(
+                division_id=division_id, stage=MatchStage.REGULAR, round__gt=current
+            )
+            .filter(
+                Q(team_b__isnull=True, status=MatchStatus.COMPLETED)
+                | Q(
+                    status=MatchStatus.FORFEIT,
+                    forfeit_by__status=TeamStatus.WITHDRAWN,
+                )
+            )
+            .update(status=MatchStatus.CANCELLED)
+        )
+    return {"cancelled_open": cancelled, "cancelled_unopened": unopened}
 
 
 def transition(
@@ -299,15 +404,15 @@ def transition(
     with transaction.atomic():
         locked = Season.objects.select_for_update().get(pk=season.pk)
         previous = locked.status
-        _check_transition(locked, to)
+        _check_transition(locked, to, now)
+        details: dict[str, Any] = {"from": previous, "to": to, "at": now.isoformat()}
+        if to == SeasonStatus.REGULAR_SEASON:
+            details["matches"] = len(schedule.generate_regular_schedule(locked, actor))
+        elif to == SeasonStatus.CANCELLED and previous in STARTED_STATUSES:
+            details.update(_cancel_matches(locked, previous, now))
         locked.status = to
         locked.save(update_fields=["status", "updated_at"])
-        log_season(
-            locked,
-            actor,
-            SeasonLogAction.SEASON_TRANSITION,
-            details={"from": previous, "to": to, "at": now.isoformat()},
-        )
+        log_season(locked, actor, SeasonLogAction.SEASON_TRANSITION, details=details)
     log.info(
         "season_transition",
         system="seasons",
@@ -315,7 +420,7 @@ def transition(
         season_id=locked.pk,
         from_status=previous,
         to_status=to,
-        actor_id=_actor_id(actor),
+        actor_id=actor_id(actor),
     )
     return locked
 
@@ -388,12 +493,27 @@ def delete_division(division: Division, actor: Actor) -> None:
         raise errors.season_error(
             errors.DEFAULT_DIVISION, "The default division cannot be deleted."
         )
+    if SeasonMatch.objects.filter(division=division).exists():
+        raise errors.season_error(
+            errors.DIVISION_NOT_EMPTY, "Matches have been played in this division."
+        )
     _check_division_status(season)
     with transaction.atomic():
-        if SeasonTeam.objects.filter(division=division).exists():
+        teams = SeasonTeam.objects.filter(division=division)
+        if (
+            teams.filter(status__in=[TeamStatus.PENDING, TeamStatus.APPROVED]).exists()
+            or SeasonMatch.objects.filter(division=division).exists()
+        ):
             raise errors.season_error(
                 errors.DIVISION_NOT_EMPTY, "Move this division's teams out first."
             )
-        details = {"division_id": division.pk, "name": division.name}
+        default = season.divisions.get(is_default=True)
+        moved = list(teams.values_list("pk", flat=True))
+        teams.update(division=default)
+        details = {
+            "division_id": division.pk,
+            "name": division.name,
+            "reassigned_team_ids": moved,
+        }
         division.delete()
         log_season(season, actor, SeasonLogAction.DIVISION_DELETED, details=details)

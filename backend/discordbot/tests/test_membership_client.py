@@ -11,12 +11,12 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from discordbot import membership_schemas as schemas
 from discordbot.internal_client.membership_sync import (
     MembershipSyncClient,
     MembershipTransportError,
 )
-from discordbot.membership_fetch import roster_digest
+from discordbot.membership import schemas
+from discordbot.membership.fetch import roster_digest
 from org.discord_sync import config
 from org.models import (
     Organization,

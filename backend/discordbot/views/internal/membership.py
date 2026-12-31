@@ -13,9 +13,9 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.internal_api.auth import InternalServiceAuth, IsInternalService
-from discordbot import membership_schemas as schemas
-from discordbot.membership_fetch import AccessProof
-from discordbot.membership_limits import MAX_BODY_BYTES
+from discordbot.membership import schemas
+from discordbot.membership.fetch import AccessProof
+from discordbot.membership.limits import MAX_BODY_BYTES
 from org.discord_sync import checks, runs, sources
 from org.discord_sync.fence import FenceBusy, membership_fence
 from org.models import OrgDiscordMembershipRun, OrgDiscordMembershipSync

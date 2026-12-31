@@ -1,7 +1,7 @@
 """Server-side handlers for the Discord bot's gateway-side flows.
 
 These functions encapsulate ORM work for surfaces that used to run in-process
-inside ``discordbot/bot.py``: the ``/event`` slash-command admin check, the
+inside ``discordbot/bot/client.py``: the ``/event`` slash-command admin check, the
 ``/event`` create command, and the legacy ScheduledEvent + RSVP reaction
 flow. They run in the backend (Daphne) container, which is the sole DB
 writer; the bot calls them over HTTP via
@@ -49,9 +49,7 @@ def set_legacy_rsvp(
     reaction was on something else).
     """
     try:
-        event = ScheduledEvent.objects.get(
-            discord_message_id=str(discord_message_id)
-        )
+        event = ScheduledEvent.objects.get(discord_message_id=str(discord_message_id))
     except ScheduledEvent.DoesNotExist:
         return {
             "success": False,
@@ -81,9 +79,7 @@ def remove_legacy_rsvp(
 ) -> dict[str, Any]:
     """Remove a legacy RSVP. No-op when the message isn't a ScheduledEvent."""
     try:
-        event = ScheduledEvent.objects.get(
-            discord_message_id=str(discord_message_id)
-        )
+        event = ScheduledEvent.objects.get(discord_message_id=str(discord_message_id))
     except ScheduledEvent.DoesNotExist:
         return {
             "success": False,

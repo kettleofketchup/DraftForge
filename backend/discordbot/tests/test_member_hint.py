@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 
 import discord
 
-from discordbot.member_hint import member_hint
+from discordbot.membership.hint import member_hint
 from discordbot.schemas import (
     ReactionSignupRequest,
     SignupButtonRequest,

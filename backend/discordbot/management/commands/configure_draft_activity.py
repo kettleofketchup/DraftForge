@@ -6,7 +6,7 @@ from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError
 
-from discordbot.activity import launch_message
+from discordbot.activity.session import launch_message
 from discordbot.models import DraftActivityChannel
 from draft.models import Draft, HeroDraft
 
