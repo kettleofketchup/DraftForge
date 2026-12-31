@@ -16,7 +16,9 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from seasons.types import (
+    CANCEL_REASON_MAX,
     DISCORD_USERNAME_MAX,
+    DISPUTE_REASON_MAX,
     DIVISION_NAME_MAX,
     SEASON_DESCRIPTION_MAX,
     SEASON_NAME_MAX,
@@ -30,6 +32,8 @@ from seasons.types import (
     PlayoffBestOfLiteral,
     PlayoffSizeLiteral,
     PointsModelLiteral,
+    ProposalStatusLiteral,
+    ReportResponseLiteral,
     SeasonFormatLiteral,
     SeasonStatusLiteral,
     TeamStatusLiteral,
@@ -397,9 +401,92 @@ class GameOut(SeasonSchema):
     steam_match_id: int | None
 
 
+STEAM_MATCH_ID_MAX = 2**63 - 1
+
+
 class ReportedGame(SeasonSchema):
     winner_team_id: ObjectId
-    steam_match_id: Annotated[StrictInt, Field(ge=1)] | None = None
+    steam_match_id: Annotated[StrictInt, Field(ge=1, le=STEAM_MATCH_ID_MAX)] | None = (
+        None
+    )
+
+
+MAX_GAMES = 7
+DisputeReason = Annotated[
+    str,
+    StringConstraints(
+        strict=True, strip_whitespace=True, max_length=DISPUTE_REASON_MAX
+    ),
+]
+CancelReason = Annotated[
+    str,
+    StringConstraints(
+        strict=True, strip_whitespace=True, min_length=1, max_length=CANCEL_REASON_MAX
+    ),
+]
+ReportedGames = Annotated[list[ReportedGame], Field(min_length=1, max_length=MAX_GAMES)]
+
+
+class ReportRequest(SeasonSchema):
+    games: ReportedGames
+
+
+class ReportResponseRequest(SeasonSchema):
+    agree: StrictBool
+    reason: DisputeReason = ""
+
+
+class ResultRequest(SeasonSchema):
+    games: Annotated[list[ReportedGame], Field(max_length=MAX_GAMES)] = Field(
+        default_factory=list
+    )
+    forfeit_by: ObjectId | None = None
+    double_forfeit: StrictBool = False
+
+    @model_validator(mode="after")
+    def exactly_one_outcome(self) -> Self:
+        chosen = [bool(self.games), self.forfeit_by is not None, self.double_forfeit]
+        if sum(chosen) != 1:
+            raise PydanticCustomError(
+                "invalid_result",
+                "Give exactly one of games, forfeit_by or double_forfeit.",
+            )
+        return self
+
+
+class CancelRequest(SeasonSchema):
+    reason: CancelReason
+
+
+class RescheduleRequest(SeasonSchema):
+    proposed_at: AwareDatetime
+
+
+class RescheduleRespond(SeasonSchema):
+    accept: StrictBool
+
+
+class ScheduleSet(SeasonSchema):
+    scheduled_at: AwareDatetime
+
+
+class ProposalOut(SeasonSchema):
+    pk: int
+    match_id: int
+    proposed_at: datetime
+    proposed_by_team_id: int
+    status: ProposalStatusLiteral
+    created_at: datetime
+    responded_at: datetime | None
+
+
+class MatchViewerOut(SeasonSchema):
+    can_staff: bool
+    can_report: bool
+    can_respond: bool
+    can_propose_reschedule: bool
+    can_respond_reschedule: bool
+    can_withdraw_reschedule: bool
 
 
 class PendingReschedule(SeasonSchema):
@@ -428,6 +515,10 @@ class SeasonMatchOut(SeasonSchema):
     games: list[GameOut]
     reported_games: list[ReportedGame] | None
     pending_reschedule: PendingReschedule | None
+    reported_by_team_id: int | None
+    report_response: ReportResponseLiteral | None
+    report_dispute_reason: str | None
+    viewer: MatchViewerOut
 
 
 class SeasonErrorOut(SeasonSchema):
@@ -457,4 +548,12 @@ class SeasonApi(SeasonSchema):
     eligible_users: EligibleUsersOut
     schedule_generate: ScheduleGenerate
     season_match: SeasonMatchOut
+    report_request: ReportRequest
+    report_response_request: ReportResponseRequest
+    result_request: ResultRequest
+    cancel_request: CancelRequest
+    reschedule_request: RescheduleRequest
+    reschedule_respond: RescheduleRespond
+    schedule_set: ScheduleSet
+    proposal: ProposalOut
     error: SeasonErrorOut

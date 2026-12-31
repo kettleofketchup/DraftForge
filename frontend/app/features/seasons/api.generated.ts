@@ -3,6 +3,11 @@
 // Regenerate with: just py::gen-seasons-api
 import { z } from 'zod';
 
+export const CancelRequestSchema = z
+  .object({ reason: z.string().min(1).max(500) })
+  .strict();
+export type CancelRequest = z.infer<typeof CancelRequestSchema>;
+
 export const DivisionAssignSchema = z
   .object({ division_id: z.number().int().gte(1) })
   .strict();
@@ -51,6 +56,18 @@ export const LeagueSeasonsViewerSchema = z
   .strict();
 export type LeagueSeasonsViewer = z.infer<typeof LeagueSeasonsViewerSchema>;
 
+export const MatchViewerOutSchema = z
+  .object({
+    can_staff: z.boolean(),
+    can_report: z.boolean(),
+    can_respond: z.boolean(),
+    can_propose_reschedule: z.boolean(),
+    can_respond_reschedule: z.boolean(),
+    can_withdraw_reschedule: z.boolean(),
+  })
+  .strict();
+export type MatchViewerOut = z.infer<typeof MatchViewerOutSchema>;
+
 export const MemberAddSchema = z
   .object({
     user_id: z.union([z.number().int().gte(1), z.null()]),
@@ -92,18 +109,74 @@ export const PendingRescheduleSchema = z
   .strict();
 export type PendingReschedule = z.infer<typeof PendingRescheduleSchema>;
 
+export const ProposalOutSchema = z
+  .object({
+    pk: z.number().int(),
+    match_id: z.number().int(),
+    proposed_at: z.string().datetime({ offset: true }),
+    proposed_by_team_id: z.number().int(),
+    status: z.enum([
+      'pending',
+      'accepted',
+      'declined',
+      'withdrawn',
+      'superseded',
+    ]),
+    created_at: z.string().datetime({ offset: true }),
+    responded_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+  })
+  .strict();
+export type ProposalOut = z.infer<typeof ProposalOutSchema>;
+
+export const ReportResponseRequestSchema = z
+  .object({ agree: z.boolean(), reason: z.string().max(500) })
+  .strict();
+export type ReportResponseRequest = z.infer<typeof ReportResponseRequestSchema>;
+
 export const ReportedGameSchema = z
   .object({
     winner_team_id: z.number().int().gte(1),
-    steam_match_id: z.union([z.number().int().gte(1), z.null()]),
+    steam_match_id: z.union([
+      z.number().int().gte(1).lte(9223372036854776000),
+      z.null(),
+    ]),
   })
   .strict();
 export type ReportedGame = z.infer<typeof ReportedGameSchema>;
+
+export const ReportRequestSchema = z
+  .object({ games: z.array(ReportedGameSchema).min(1).max(7) })
+  .strict();
+export type ReportRequest = z.infer<typeof ReportRequestSchema>;
+
+export const RescheduleRequestSchema = z
+  .object({ proposed_at: z.string().datetime({ offset: true }) })
+  .strict();
+export type RescheduleRequest = z.infer<typeof RescheduleRequestSchema>;
+
+export const RescheduleRespondSchema = z
+  .object({ accept: z.boolean() })
+  .strict();
+export type RescheduleRespond = z.infer<typeof RescheduleRespondSchema>;
+
+export const ResultRequestSchema = z
+  .object({
+    games: z.array(ReportedGameSchema).max(7).optional(),
+    forfeit_by: z.union([z.number().int().gte(1), z.null()]),
+    double_forfeit: z.boolean(),
+  })
+  .strict();
+export type ResultRequest = z.infer<typeof ResultRequestSchema>;
 
 export const ScheduleGenerateSchema = z
   .object({ round: z.union([z.number().int().gte(1).lte(64), z.null()]) })
   .strict();
 export type ScheduleGenerate = z.infer<typeof ScheduleGenerateSchema>;
+
+export const ScheduleSetSchema = z
+  .object({ scheduled_at: z.string().datetime({ offset: true }) })
+  .strict();
+export type ScheduleSet = z.infer<typeof ScheduleSetSchema>;
 
 export const SeasonCreateSchema = z
   .object({
@@ -342,6 +415,13 @@ export const SeasonMatchOutSchema = z
     games: z.array(GameOutSchema),
     reported_games: z.union([z.array(ReportedGameSchema), z.null()]),
     pending_reschedule: z.union([PendingRescheduleSchema, z.null()]),
+    reported_by_team_id: z.union([z.number().int(), z.null()]),
+    report_response: z.union([
+      z.enum(['', 'acknowledged', 'disputed']),
+      z.null(),
+    ]),
+    report_dispute_reason: z.union([z.string(), z.null()]),
+    viewer: MatchViewerOutSchema,
   })
   .strict();
 export type SeasonMatchOut = z.infer<typeof SeasonMatchOutSchema>;
@@ -509,6 +589,14 @@ export const SeasonApiSchema = z
     eligible_users: EligibleUsersOutSchema,
     schedule_generate: ScheduleGenerateSchema,
     season_match: SeasonMatchOutSchema,
+    report_request: ReportRequestSchema,
+    report_response_request: ReportResponseRequestSchema,
+    result_request: ResultRequestSchema,
+    cancel_request: CancelRequestSchema,
+    reschedule_request: RescheduleRequestSchema,
+    reschedule_respond: RescheduleRespondSchema,
+    schedule_set: ScheduleSetSchema,
+    proposal: ProposalOutSchema,
     error: SeasonErrorOutSchema,
   })
   .strict();
