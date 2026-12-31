@@ -21,7 +21,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient, APIRequestFactory
 
 from backend import asgi
-from discordbot.activity_auth import ActivitySocketMiddleware
+from discordbot.activity.auth import ActivitySocketMiddleware
 from draft.consumers.team import DraftConsumer
 from draft.models import Draft, DraftEvent, DraftOptions, TeamDraftState
 from draft.services import team as teamdraft

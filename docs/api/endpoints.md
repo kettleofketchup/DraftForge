@@ -1039,6 +1039,57 @@ authentication error; a denied request never creates the row. An unknown organiz
 unknown body keys are ignored. Stored codes that are no longer defined are left out of
 responses.
 
+### Organization theme
+
+One row per organization that chose a theme; no row means the site or viewer theme.
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/api/organizations/{id}/theme/` | The organization's theme, or `"theme": null`. Never creates a row. `404` for an unknown organization. | No |
+| PUT | `/api/organizations/{id}/theme/` | Replaces the whole theme and returns the GET shape. Logs an `OrgLog` `update` entry (`{"area": "theme", "changed_fields"}`) when something changed. | Org admin |
+| DELETE | `/api/organizations/{id}/theme/` | Clears the theme and returns `"theme": null`. No error when there is none. | Org admin |
+
+```json
+{
+  "organization_pk": 12,
+  "theme": {
+    "base": "aegis",
+    "primary": "#c2410c",
+    "accent": null,
+    "background_tint": null,
+    "radius": "small",
+    "heading_font": null
+  }
+}
+```
+
+The `PUT` body is the `theme` object. Only `base` is required; a field that is `null` or
+missing uses the base theme's own value.
+
+| Field | Values |
+|-------|--------|
+| `base` | `neon`, `slate`, `aegis`, `tidal` |
+| `primary`, `accent`, `background_tint` | `#rrggbb`, stored in lower case |
+| `radius` | `square`, `small`, `medium`, `large`, `round` |
+| `heading_font` | `system`, `inter`, `sofia-sans-extra-condensed`, `nunito` |
+
+An unknown field or value is `400`, without repeating the input:
+
+```json
+{
+  "error": "Some theme settings are not valid.",
+  "code": "invalid_theme",
+  "errors": { "primary": "Use a colour like #1a2b3c." }
+}
+```
+
+An unknown field, or a body that is not an object, is reported under `non_field_errors`.
+
+The public server-rendering payloads (`/ssr/`) of organizations, leagues, events,
+tournaments and hero drafts always carry `org_pk` and `org_theme`, both `null` when there
+is no organization. `org_theme` is the same object as `theme` above. A tournament without
+a league organization uses the organization of its latest source event.
+
 ## Discord Install Tiers and Permission Diagnostics
 
 Discord IDs and permission bitmasks are decimal strings.

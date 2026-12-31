@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 from django.test import override_settings
 
-from discordbot.live_renderers import render_live_message
+from discordbot.live.renderers import render_live_message
 from discordbot.payload_schema import DiscordMessage
 from discordbot.payloads import V2_FLAG
 from events.constants import EventState, SignupStatus

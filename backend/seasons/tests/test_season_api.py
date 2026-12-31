@@ -7,7 +7,14 @@ from structlog.testing import capture_logs
 
 from league.models import League
 from seasons.models import Division, LeagueSeasonSettings, Season, SeasonLog
-from seasons.tests.fixtures import make_org_member, make_season, make_team
+from seasons.services.withdrawal import withdraw_team
+from seasons.tests.fixtures import (
+    make_closed_season,
+    make_org_member,
+    make_season,
+    make_team,
+    start_season,
+)
 from seasons.tests.test_permissions_matrix import (
     MatrixCase,
     division_url,
@@ -26,6 +33,10 @@ VIEWER_FLAGS: dict[str, tuple[bool, bool]] = {
     "org_admin": (True, True),
     "site_admin": (True, True),
 }
+
+ORG_MEMBER_ROLES: frozenset[str] = frozenset(
+    {"member", "staff", "league_admin", "org_admin"}
+)
 
 
 class SeasonApiTest(MatrixCase):
@@ -321,7 +332,7 @@ class SeasonApiTest(MatrixCase):
         self.assert_code(client.delete(division_url(default)), 400, "default_division")
 
         captain = make_org_member(self.org)
-        for status in ("pending", "approved", "rejected", "withdrawn"):
+        for status in ("pending", "approved"):
             with self.subTest(status=status):
                 team = make_team(season, captain, status=status, division=upper)
                 self.assert_code(
@@ -345,6 +356,33 @@ class SeasonApiTest(MatrixCase):
             400,
             "season_frozen",
         )
+
+    def test_division_delete_reassigns_rejected_and_withdrawn_to_default(
+        self,
+    ) -> None:
+        season = make_season(self.league, status="registration_open")
+        client = self.admin()
+        default = season.divisions.get(is_default=True)
+        upper = Division.objects.create(season=season, name="Upper", order=1)
+        rejected = make_team(
+            season, make_org_member(self.org), status="rejected", division=upper
+        )
+        withdrawn = make_team(
+            season, make_org_member(self.org), status="withdrawn", division=upper
+        )
+        pending = make_team(
+            season, make_org_member(self.org), status="pending", division=upper
+        )
+        self.assert_code(client.delete(division_url(upper)), 400, "division_not_empty")
+        rejected.refresh_from_db()
+        self.assertEqual(rejected.division_id, upper.pk)
+        pending.members.all().delete()
+        pending.delete()
+        self.assertEqual(client.delete(division_url(upper)).status_code, 204)
+        for team in (rejected, withdrawn):
+            team.refresh_from_db()
+            self.assertEqual(team.division_id, default.pk)
+        self.assertFalse(Division.objects.filter(pk=upper.pk).exists())
 
     def test_list_item_team_count(self) -> None:
         season = make_season(self.league, status="registration_open")
@@ -387,7 +425,7 @@ class SeasonApiTest(MatrixCase):
                 self.assertEqual(viewer["pk"], user.pk if user else None)
                 self.assertIsNone(viewer["team_id"])
                 self.assertFalse(viewer["is_captain"])
-                self.assertFalse(viewer["can_register"])
+                self.assertEqual(viewer["can_register"], role in ORG_MEMBER_ROLES)
 
     def test_list_envelope_viewer_can_manage(self) -> None:
         for role, (manage, _) in VIEWER_FLAGS.items():
@@ -418,3 +456,21 @@ class SeasonApiTest(MatrixCase):
         self.assertTrue(
             client.get(season_url(season)).json()["viewer"]["roster_locked"]
         )
+
+    def test_division_delete_refused_when_matches_reference_it(self) -> None:
+        season, _ = make_closed_season(self.org, self.league, 2)
+        upper = Division.objects.create(season=season, name="Upper", order=1)
+        upper_teams = [
+            make_team(season, make_org_member(self.org), division=upper)
+            for _ in range(2)
+        ]
+        start_season(season)
+        for team in upper_teams:
+            withdraw_team(team, None)
+        self.assert_code(
+            self.admin().delete(division_url(upper)), 400, "division_not_empty"
+        )
+        self.assertTrue(Division.objects.filter(pk=upper.pk).exists())
+        for team in upper_teams:
+            team.refresh_from_db()
+            self.assertEqual(team.division_id, upper.pk)

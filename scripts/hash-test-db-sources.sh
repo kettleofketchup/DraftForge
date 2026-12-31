@@ -82,6 +82,8 @@ populate_imports=(
     backend/org/standing/api.py
     backend/org/standing/ledger.py
     backend/org/standing/registry.py
+    backend/org/theme/schemas.py
+    backend/org/theme/service.py
     backend/steam/functions/stats_update.py
     backend/steam/mocks/mock_match_generator.py
     backend/surveys/schemas.py

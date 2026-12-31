@@ -2,14 +2,14 @@
 
 No database access: planning and recording go over the internal API
 (``notifications.internal_client``) and every DM goes through
-``discordbot.dm.send_dm``, which owns ledger claims and idempotency.
+``discordbot.dm.send.send_dm``, which owns ledger claims and idempotency.
 """
 
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from discordbot.dm import (
+from discordbot.dm.send import (
     DELIVERED_OUTCOMES,
     DMOutcome,
     DMRequest,

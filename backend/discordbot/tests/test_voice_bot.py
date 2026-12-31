@@ -1,14 +1,18 @@
 import asyncio
+import os
+import subprocess
+import sys
 import threading
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
-from unittest import IsolatedAsyncioTestCase
+from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import discord
 from structlog.testing import capture_logs
 
-from discordbot.bot import KettleBot
+from discordbot.bot.client import KettleBot
 from discordbot.voice_feed import VoiceFeed
 
 GUILD = 1
@@ -518,10 +522,30 @@ class VoiceSnapshotTests(VoiceFeedTestBase):
         self.snapshot.assert_called_once()
 
 
+class RunDiscordBotCommandTests(TestCase):
+    def test_run_discord_bot_command_uses_bot_client(self) -> None:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import django; django.setup(); import discordbot.management.commands.run_discord_bot as c; print(c.run_bot.__module__)",
+            ],
+            cwd=Path(__file__).resolve().parents[2],
+            env={**os.environ, "DJANGO_SETTINGS_MODULE": "backend.settings"},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.strip().splitlines()[-1], "discordbot.bot.client"
+        )
+
+
 class BotIntentsTests(IsolatedAsyncioTestCase):
     async def test_bot_intents_include_voice_states(self) -> None:
         with patch(
-            "discordbot.bot.discord.Intents.default",
+            "discordbot.bot.client.discord.Intents.default",
             return_value=discord.Intents.none(),
         ):
             bot = KettleBot()

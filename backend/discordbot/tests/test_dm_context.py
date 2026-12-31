@@ -1,9 +1,9 @@
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
-from discordbot import dm_ledger
-from discordbot.dm_context import validate_context
-from discordbot.dm_ledger import DMClaim
+from discordbot.dm import ledger as dm_ledger
+from discordbot.dm.context import validate_context
+from discordbot.dm.ledger import DMClaim
 from discordbot.models import DiscordDM, DMKind, DMSubject
 
 KIND = DMKind.SIGNUP_CONFIRMATION

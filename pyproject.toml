@@ -52,6 +52,7 @@ dependencies = [
     "pillow (>=13,<14)",
     "dnspython (>=2.7,<3)",
     "redis (>=6.4.0,<8.0.0)",
+    "networkx (==3.6)",
 ]
 
 
