@@ -6,7 +6,11 @@ import {
 } from '~/components/ui/data-table';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
-import { TEAM_STATUS_LABELS } from '../format';
+import {
+  playerAboveMmrCap,
+  TEAM_STATUS_LABELS,
+  totalMmrOverBy,
+} from '../format';
 import type { SeasonTeamOut } from '../schemas';
 import { DELETED_USER } from './RosterList';
 import { SeasonStatusBadge } from './SeasonStatusBadge';
@@ -15,7 +19,7 @@ export type SeasonTeamColumnId =
   | 'team'
   | 'captain'
   | 'players'
-  | 'average_mmr'
+  | 'total_mmr'
   | 'division'
   | 'status'
   | 'approval'
@@ -25,7 +29,7 @@ export const DEFAULT_SEASON_TEAM_COLUMNS: readonly SeasonTeamColumnId[] = [
   'team',
   'captain',
   'players',
-  'average_mmr',
+  'total_mmr',
   'division',
   'status',
 ];
@@ -45,8 +49,8 @@ export interface MakeSeasonTeamColumnsOptions {
   testIdPrefix: string;
   columns?: readonly SeasonTeamColumnId[];
   divisionNames?: Record<number, string>;
-  /** False drops the Avg MMR column: the payload carries no MMR for this viewer. */
-  showAverageMmr?: boolean;
+  /** False drops the Team MMR column: the payload carries no MMR for this viewer. */
+  showTotalMmr?: boolean;
   actions?: readonly SeasonTeamAction[];
   pending?: boolean;
 }
@@ -61,6 +65,39 @@ export function newLeagueMembers(team: SeasonTeamOut): string[] {
   return (team.members ?? [])
     .filter((m) => m.is_league_member === false)
     .map((m) => (m.user ? DisplayName(m.user) : DELETED_USER));
+}
+
+function ApprovalMmr({
+  team,
+  testId,
+}: {
+  team: SeasonTeamOut;
+  testId: string;
+}) {
+  const overBy = totalMmrOverBy(team);
+  return (
+    <span className="flex flex-wrap gap-x-2 tabular-nums" data-testid={testId}>
+      <span>
+        Total {team.total_mmr ?? '—'}
+        {' / '}
+        {team.team_mmr_total_cap === null
+          ? 'no cap'
+          : `cap ${team.team_mmr_total_cap}`}
+      </span>
+      {overBy !== null && (
+        <span className="font-medium text-destructive">Over by {overBy}</span>
+      )}
+      {team.player_mmr_cap !== null && (
+        <span
+          className={
+            playerAboveMmrCap(team) ? 'font-medium text-destructive' : undefined
+          }
+        >
+          Max {team.max_member_mmr ?? '—'} / {team.player_mmr_cap}
+        </span>
+      )}
+    </span>
+  );
 }
 
 function captainName(team: SeasonTeamOut): string {
@@ -94,7 +131,7 @@ export function makeSeasonTeamColumns({
   testIdPrefix,
   columns = DEFAULT_SEASON_TEAM_COLUMNS,
   divisionNames = {},
-  showAverageMmr = true,
+  showTotalMmr = true,
   actions = [],
   pending = false,
 }: MakeSeasonTeamColumnsOptions): AppColumnDef<SeasonTeamOut>[] {
@@ -159,13 +196,14 @@ export function makeSeasonTeamColumns({
         cellClassName: 'hidden w-20 text-right tabular-nums md:table-cell',
       },
     },
-    average_mmr: showAverageMmr
+    total_mmr: showTotalMmr
       ? {
-          id: 'average_mmr',
-          accessorFn: (t) => t.average_mmr ?? -1,
-          enableSorting: false,
-          header: 'Avg MMR',
-          cell: ({ row }) => row.original.average_mmr ?? '—',
+          id: 'total_mmr',
+          accessorFn: (t) => t.total_mmr ?? -1,
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="Team MMR" />
+          ),
+          cell: ({ row }) => row.original.total_mmr ?? '—',
           meta: {
             headClassName: 'hidden w-24 text-right md:table-cell',
             cellClassName:
@@ -213,13 +251,7 @@ export function makeSeasonTeamColumns({
             className="flex min-w-0 flex-col gap-0.5 text-xs"
             data-testid={`${testIdPrefix}-approval-${t.pk}`}
           >
-            <span data-testid={`${testIdPrefix}-mmr-${t.pk}`}>
-              Avg MMR {t.average_mmr ?? '—'}
-              {' / '}
-              {t.effective_mmr_cap === null
-                ? 'no cap'
-                : `cap ${t.effective_mmr_cap}`}
-            </span>
+            <ApprovalMmr team={t} testId={`${testIdPrefix}-mmr-${t.pk}`} />
             {joining.length > 0 && (
               <span
                 className="text-muted-foreground wrap-anywhere"

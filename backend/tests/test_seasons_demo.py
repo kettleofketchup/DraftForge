@@ -3,27 +3,33 @@ from typing import Any
 
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 
 from app.models import CustomUser
-from league.models import League
+from league.models import League, LeagueUser
+from org.mmr import LEAGUE_GAME, org_mmr_for
 from org.models import Organization, OrgUser
 from seasons.api_schemas import (
-    MemberRefWithRole,
+    MemberRef,
     ReportedGame,
     SeasonCreate,
     TeamDecision,
-    TeamRegistration,
 )
+from seasons.log_actions import SeasonLogAction
 from seasons.models import (
     LeagueSeasonSettings,
     RescheduleProposal,
     Season,
+    SeasonLog,
     SeasonMatch,
     SeasonTeam,
+    SeasonTeamMember,
 )
+from seasons.models.choices import MemberRole
 from seasons.services import reschedule
 from seasons.services.lifecycle import create_season, transition
-from seasons.services.registration import decide, register_team
+from seasons.services.mmr_caps import RosterEntry, roster_mmr
+from seasons.services.registration import add_member, decide, member_mmrs
 from seasons.services.results import report
 from tests.data.seasons import (
     DEMO_LEAGUE_PKS,
@@ -43,13 +49,40 @@ from tests.populate.seasons import (
 
 ORGANIZER = "demo_organizer"
 CAPTAINS = "demo_captains"
+DEMO_CAPS: dict[str, int] = {
+    "roster_min": 5,
+    "roster_max": 7,
+    "team_mmr_total_cap": 25000,
+    "player_mmr_cap": 6500,
+}
+
+
+def _active(team: SeasonTeam) -> list[SeasonTeamMember]:
+    return list(
+        SeasonTeamMember.objects.filter(team=team, active=True, user__isnull=False)
+    )
+
+
+def _staff_total(team: SeasonTeam) -> int:
+    entries = [RosterEntry(user_id=m.user_id, role=m.role) for m in _active(team)]
+    mmrs, _ = member_mmrs(team.season.league, [e.user_id for e in entries], seeded=True)
+    return roster_mmr(entries, mmrs).total
+
+
+def _org_mmr(org_pk: int, user_pk: int) -> int:
+    return org_mmr_for(org_pk, user_pk, LEAGUE_GAME)
+
+
+def _cap_kind(exc: ValidationError) -> str:
+    detail: Any = exc.detail
+    return detail["mmr_cap"]["cap_kind"]
 
 
 @override_settings(TEST=True, DEBUG=True, RELEASE=False, NODE_ENV="test")
 class SeasonDemoDataTests(TestCase):
     def test_demo_pks_are_reserved_range(self) -> None:
         users = DEMO_SEASON_USERS[ORGANIZER]
-        self.assertEqual(len(users), 10)
+        self.assertEqual(len(users), 22)
         for user in users.values():
             assert user.pk is not None and user.username is not None
             self.assertTrue(13150 <= user.pk < 13200)
@@ -171,7 +204,7 @@ def _demo_counts() -> dict[str, int]:
 class SeasonCaptainsDemoTests(TestCase):
     def test_captains_pks_are_reserved_range(self) -> None:
         users = DEMO_SEASON_USERS[CAPTAINS]
-        self.assertEqual(len(users), 12)
+        self.assertEqual(len(users), 27)
         for user in users.values():
             assert user.pk is not None and user.username is not None
             self.assertTrue(13200 <= user.pk < 13250)
@@ -193,11 +226,11 @@ class SeasonCaptainsDemoTests(TestCase):
         )
         self.assertEqual(
             set(data["users"]),
-            {"admin", "staff", "captainA", "captainB", "free_player"},
+            {"admin", "staff", "captainA", "captainB", "free_player", "free_star"},
         )
         captain_a = _user(data, "captainA")
         captain_b = _user(data, "captainB")
-        self.assertEqual(_team(winter.pk, captain_a).members.count(), 3)
+        self.assertEqual(_team(winter.pk, captain_a).members.count(), 5)
         self.assertEqual(captain_a.nickname, "Ember")
         self.assertEqual(captain_b.nickname, "Rook")
         self.assertEqual(
@@ -244,16 +277,77 @@ class SeasonCaptainsDemoTests(TestCase):
         data = reset_season_scenario(CAPTAINS)
         spring = Season.objects.get(pk=data["registration_season_pk"])
         self.assertEqual(spring.status, "registration_open")
-        self.assertEqual(spring.teams.count(), 0)
-        team = register_team(
-            spring,
-            _user(data, "captainA"),
-            TeamRegistration(
-                name="Radiant Rush Academy",
-                members=[MemberRefWithRole(user_id=data["users"]["free_player"]["pk"])],
-            ),
-        )
+        team = SeasonTeam.objects.get(season=spring)
+        self.assertEqual(team.pk, data["spring_team_pk"])
         self.assertEqual(team.status, "pending")
+        self.assertEqual(len(_active(team)), 4)
+        self.assertEqual(_staff_total(team), 19300)
+        captain_a = _user(data, "captainA")
+        add_member(
+            team,
+            captain_a,
+            MemberRef(user_id=data["users"]["free_player"]["pk"]),
+            MemberRole.PLAYER,
+            as_admin=False,
+        )
+        self.assertEqual(_staff_total(team), 21900)
+        with self.assertRaises(ValidationError) as ctx:
+            add_member(
+                team,
+                captain_a,
+                MemberRef(user_id=data["users"]["free_star"]["pk"]),
+                MemberRole.PLAYER,
+                as_admin=False,
+            )
+        detail: Any = ctx.exception.detail
+        self.assertEqual(detail["code"], "mmr_cap_exceeded")
+        self.assertEqual(_cap_kind(ctx.exception), "player_max")
+
+    def test_captains_spring_team_pending_with_four_players(self) -> None:
+        data = reset_season_scenario(CAPTAINS)
+        spring = Season.objects.get(pk=data["registration_season_pk"])
+        for field, value in DEMO_CAPS.items():
+            self.assertEqual(getattr(spring, field), value)
+        team = SeasonTeam.objects.get(pk=data["spring_team_pk"])
+        self.assertEqual(team.season_id, spring.pk)
+        self.assertEqual(team.status, "pending")
+        self.assertEqual(team.captain_id, data["users"]["captainA"]["pk"])
+        self.assertEqual([m.role for m in _active(team)], [MemberRole.PLAYER] * 4)
+        self.assertEqual(_staff_total(team), 19300)
+        self.assertEqual(_org_mmr(1304, data["users"]["free_star"]["pk"]), 6900)
+        self.assertEqual(_org_mmr(1304, data["users"]["free_player"]["pk"]), 2600)
+
+    def test_captains_users_hold_league_users(self) -> None:
+        data = reset_season_scenario(CAPTAINS)
+        rows = dict(
+            LeagueUser.objects.nocache()
+            .filter(league_id=data["league_pk"])
+            .values_list("user_id", "mmr")
+        )
+        for fixture in DEMO_SEASON_USERS[CAPTAINS].values():
+            assert fixture.pk is not None and fixture.mmr is not None
+            self.assertEqual(rows.get(fixture.pk), fixture.mmr)
+
+    def test_demo_teams_have_five_players(self) -> None:
+        data = reset_season_scenario(CAPTAINS)
+        winter = Season.objects.get(pk=data["season_pk"])
+        for field, value in DEMO_CAPS.items():
+            self.assertEqual(getattr(winter, field), value)
+        teams = list(winter.teams.all())
+        self.assertEqual(len(teams), 4)
+        for team in teams:
+            members = _active(team)
+            self.assertEqual([m.role for m in members], [MemberRole.PLAYER] * 5)
+            self.assertLessEqual(_staff_total(team), 25000)
+        self.assertEqual(_staff_total(_team(winter.pk, _user(data, "captainA"))), 23400)
+
+    def test_every_demo_user_has_mmr(self) -> None:
+        for scenario, org_pk in ((ORGANIZER, 1303), (CAPTAINS, 1304)):
+            reset_season_scenario(scenario)
+            for fixture in DEMO_SEASON_USERS[scenario].values():
+                assert fixture.pk is not None and fixture.mmr is not None
+                self.assertGreater(fixture.mmr, 0)
+                self.assertEqual(_org_mmr(org_pk, fixture.pk), fixture.mmr)
 
     def test_other_round_one_match_has_result(self) -> None:
         data = reset_season_scenario(CAPTAINS)
@@ -289,23 +383,23 @@ class SeasonCaptainsDemoTests(TestCase):
             ],
         )
         self.assertEqual(SeasonMatch.objects.get(pk=match.pk).status, "reported")
-        spring = Season.objects.get(pk=data["registration_season_pk"])
-        register_team(
-            spring,
+        add_member(
+            SeasonTeam.objects.get(pk=data["spring_team_pk"]),
             captain_a,
-            TeamRegistration(
-                name="Radiant Rush Academy",
-                members=[MemberRefWithRole(user_id=data["users"]["free_player"]["pk"])],
-            ),
+            MemberRef(user_id=data["users"]["free_player"]["pk"]),
+            MemberRole.PLAYER,
+            as_admin=False,
         )
         again = reset_season_scenario(CAPTAINS)
         self.assertEqual(
             SeasonMatch.objects.get(pk=again["match_pks"]["report"]).status,
             "scheduled",
         )
-        self.assertEqual(
-            Season.objects.get(pk=again["registration_season_pk"]).teams.count(), 0
+        spring_teams = list(
+            Season.objects.get(pk=again["registration_season_pk"]).teams.all()
         )
+        self.assertEqual([t.pk for t in spring_teams], [again["spring_team_pk"]])
+        self.assertEqual(len(_active(spring_teams[0])), 4)
 
     def test_auto_pk_rows_after_populate_do_not_collide(self) -> None:
         populate_seasons_data(force=True)
@@ -353,9 +447,8 @@ def _winter_season(data: dict[str, Any]) -> Season:
                 "name": "Winter Season",
                 "format": "single_round_robin",
                 "match_best_of": 3,
-                "roster_min": 2,
-                "roster_max": 3,
                 "playoff_size": 4,
+                **DEMO_CAPS,
                 **fields,
             }
         ),
@@ -380,8 +473,12 @@ class SeasonDemoStepTests(TestCase):
         teams = [SeasonTeam.objects.get(pk=pk) for pk in team_pks]
         self.assertEqual([t.status for t in teams], ["pending"] * 4)
         self.assertEqual([t.name for t in teams], list(DEMO_TEAM_NAMES))
-        for team in teams:
+        for team in teams[:3]:
             decide(team, admin, TeamDecision(status="approved"))
+        with self.assertRaises(ValidationError) as ctx:
+            decide(teams[3], admin, TeamDecision(status="approved"))
+        self.assertEqual(_cap_kind(ctx.exception), "team_total")
+        decide(teams[3], admin, TeamDecision(status="approved", override_mmr_cap=True))
         season = transition(season, "registration_closed", admin)
         season = transition(season, "regular_season", admin)
 
@@ -420,6 +517,32 @@ class SeasonDemoStepTests(TestCase):
         )
         season = transition(season, "playoffs", admin)
         self.assertEqual(season.status, "playoffs")
+
+    def test_organizer_team4_over_total_after_register_step(self) -> None:
+        data = reset_season_scenario(ORGANIZER)
+        season = transition(
+            _winter_season(data), "registration_open", _user(data, "admin")
+        )
+        team_pks = apply_demo_step(ORGANIZER, "register_teams")["team_pks"]
+        teams = [SeasonTeam.objects.get(pk=pk) for pk in team_pks]
+        for team in teams:
+            self.assertEqual([m.role for m in _active(team)], [MemberRole.PLAYER] * 5)
+        self.assertEqual([_staff_total(t) for t in teams], [22000, 24000, 24300, 27300])
+        self.assertFalse(
+            SeasonLog.objects.filter(
+                season=season, action=SeasonLogAction.TEAM_DECISION
+            ).exists()
+        )
+        self.assertFalse(
+            SeasonLog.objects.filter(
+                season=season, action=SeasonLogAction.MMR_CAP_REFUSED
+            ).exists()
+        )
+        again = reset_season_scenario(ORGANIZER)
+        p5 = DEMO_SEASON_USERS[ORGANIZER]["team4_p5"]
+        assert p5.pk is not None
+        self.assertEqual(_org_mmr(1303, p5.pk), 1500)
+        self.assertIsNone(again["season_pk"])
 
     def test_confirm_report_step(self) -> None:
         data = reset_season_scenario(CAPTAINS)

@@ -18,7 +18,8 @@ SEASON_CONFIG_FIELDS: tuple[str, ...] = (
     "season_starts_at",
     "roster_min",
     "roster_max",
-    "mmr_cap",
+    "team_mmr_total_cap",
+    "player_mmr_cap",
     "format",
     "swiss_rounds",
     "match_best_of",
@@ -36,7 +37,14 @@ SEASON_CONFIG_FIELDS: tuple[str, ...] = (
 class DivisionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Division
-        fields = ("pk", "name", "order", "is_default", "mmr_cap")
+        fields = (
+            "pk",
+            "name",
+            "order",
+            "is_default",
+            "team_mmr_total_cap",
+            "player_mmr_cap",
+        )
         read_only_fields = fields
 
 

@@ -6,7 +6,7 @@ from rest_framework.test import APIClient
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
-from seasons.api_schemas import SeasonUpdate
+from seasons.api_schemas import DivisionCreate, DivisionUpdate, SeasonUpdate
 from seasons.engine.swiss import pair_round_one
 from seasons.models import (
     Division,
@@ -17,7 +17,12 @@ from seasons.models import (
     SeasonTeam,
     SeasonTeamMember,
 )
-from seasons.services.lifecycle import transition, update_season
+from seasons.services.lifecycle import (
+    create_division,
+    transition,
+    update_division,
+    update_season,
+)
 from seasons.services.schedule import (
     division_current_round,
     generate_next_swiss_round,
@@ -128,6 +133,36 @@ class LifecycleTest(TestCase):
         self.assertEqual(events[0]["system"], "seasons")
         self.assertEqual(events[0]["subsystem"], "lifecycle")
         self.assertEqual(events[0]["season_id"], season.pk)
+
+    def test_create_division_stores_both_caps(self) -> None:
+        season = make_season(self.league, status="registration_open")
+        division = create_division(
+            season,
+            self.admin,
+            DivisionCreate(name="Upper", team_mmr_total_cap=24000, player_mmr_cap=6000),
+        )
+        division.refresh_from_db()
+        self.assertEqual(division.team_mmr_total_cap, 24000)
+        self.assertEqual(division.player_mmr_cap, 6000)
+
+    def _assert_division_cap_frozen(self, field: str) -> None:
+        season = make_season(self.league, status="registration_open")
+        division = Division.objects.create(season=season, name="Upper", order=1)
+        update_division(division, self.admin, DivisionUpdate(**{field: 5000}))
+        Season.objects.filter(pk=season.pk).update(status="registration_closed")
+        division = Division.objects.select_related("season").get(pk=division.pk)
+        with self.assertRaises(ValidationError) as ctx:
+            update_division(division, self.admin, DivisionUpdate(**{field: 4000}))
+        self.assertEqual(ctx.exception.detail["code"], "season_frozen")
+        division.refresh_from_db()
+        self.assertEqual(getattr(division, field), 5000)
+        update_division(division, self.admin, DivisionUpdate(name="Premier"))
+
+    def test_division_total_cap_frozen_after_registration_closed(self) -> None:
+        self._assert_division_cap_frozen("team_mmr_total_cap")
+
+    def test_division_player_cap_frozen_after_registration_closed(self) -> None:
+        self._assert_division_cap_frozen("player_mmr_cap")
 
 
 class SeasonStartTest(TestCase):

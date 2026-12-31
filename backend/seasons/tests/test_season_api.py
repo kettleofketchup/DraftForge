@@ -178,6 +178,31 @@ class SeasonApiTest(MatrixCase):
         response = self.patch(season, description="<img src=x onerror=alert(1)>")
         self.assertNotIn("onerror", response.json()["description"])
 
+    def test_mmr_caps_round_trip_and_bounds(self) -> None:
+        data = self.create(team_mmr_total_cap=500000, player_mmr_cap=20000)
+        self.assertEqual(data["team_mmr_total_cap"], 500000)
+        self.assertEqual(data["player_mmr_cap"], 20000)
+        self.assertIsNone(self.create()["team_mmr_total_cap"])
+        season = Season.objects.get(pk=data["pk"])
+        cleared = self.patch(season, team_mmr_total_cap=None, player_mmr_cap=5000)
+        self.assertEqual(cleared.status_code, 200, cleared.content)
+        self.assertIsNone(cleared.json()["team_mmr_total_cap"])
+        self.assertEqual(cleared.json()["player_mmr_cap"], 5000)
+        for body in (
+            {"team_mmr_total_cap": 500001},
+            {"team_mmr_total_cap": 0},
+            {"player_mmr_cap": 20001},
+            {"player_mmr_cap": 0},
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(self.patch(season, **body).status_code, 400)
+                response = self.admin().post(
+                    seasons_url(self.league), body, format="json"
+                )
+                self.assertEqual(response.status_code, 400, response.content)
+        season.refresh_from_db()
+        self.assertEqual(season.player_mmr_cap, 5000)
+
     def test_freeze_rules(self) -> None:
         season = make_season(self.league)
         response = self.patch(season, format="double_round_robin", roster_max=6)
@@ -193,7 +218,10 @@ class SeasonApiTest(MatrixCase):
             self.patch(season, format="single_round_robin"), 400, "season_frozen"
         )
         self.assertEqual(self.patch(season, format="swiss").status_code, 200)
-        self.assertEqual(self.patch(season, mmr_cap=4000).status_code, 200)
+        capped = self.patch(season, team_mmr_total_cap=25000, player_mmr_cap=6500)
+        self.assertEqual(capped.status_code, 200, capped.content)
+        self.assertEqual(capped.json()["team_mmr_total_cap"], 25000)
+        self.assertEqual(capped.json()["player_mmr_cap"], 6500)
 
         Season.objects.filter(pk=season.pk).update(
             status="registration_closed", playoff_size=4
@@ -202,6 +230,8 @@ class SeasonApiTest(MatrixCase):
             {"format": "double_round_robin"},
             {"roster_max": 9},
             {"match_best_of": 3},
+            {"team_mmr_total_cap": 20000},
+            {"player_mmr_cap": 6000},
         ):
             with self.subTest(body=body):
                 self.assert_code(self.patch(season, **body), 400, "season_frozen")
@@ -317,11 +347,14 @@ class SeasonApiTest(MatrixCase):
         )
         upper = Division.objects.get(pk=created.json()["pk"])
         patched = client.patch(
-            division_url(upper), {"name": "Premier", "mmr_cap": 5000}, format="json"
+            division_url(upper),
+            {"name": "Premier", "team_mmr_total_cap": 24000, "player_mmr_cap": 6000},
+            format="json",
         )
         self.assertEqual(patched.status_code, 200, patched.content)
         self.assertEqual(patched.json()["name"], "Premier")
-        self.assertEqual(patched.json()["mmr_cap"], 5000)
+        self.assertEqual(patched.json()["team_mmr_total_cap"], 24000)
+        self.assertEqual(patched.json()["player_mmr_cap"], 6000)
         self.assert_code(
             client.patch(division_url(upper), {"name": "Main"}, format="json"),
             400,
@@ -345,11 +378,13 @@ class SeasonApiTest(MatrixCase):
 
         Season.objects.filter(pk=season.pk).update(status="registration_closed")
         lower = Division.objects.create(season=season, name="Lower", order=4)
-        self.assert_code(
-            client.patch(division_url(lower), {"mmr_cap": 3000}, format="json"),
-            400,
-            "season_frozen",
-        )
+        for body in ({"team_mmr_total_cap": 15000}, {"player_mmr_cap": 3000}):
+            with self.subTest(body=body):
+                self.assert_code(
+                    client.patch(division_url(lower), body, format="json"),
+                    400,
+                    "season_frozen",
+                )
         Season.objects.filter(pk=season.pk).update(status="regular_season")
         self.assert_code(
             client.post(divisions_url(season), {"name": "Late"}, format="json"),

@@ -3,8 +3,10 @@
  *
  * A league admin runs a Bo3 season end to end:
  *   1. Enable seasons in Edit League
- *   2. Create a Bo3 season with a weekly Wednesday slot
- *   3. Open registration, approve the registered teams
+ *   2. Create a Bo3 season with a weekly Wednesday slot, 5-7 player rosters,
+ *      a team MMR total cap and a maximum player MMR
+ *   3. Open registration, approve the registered teams; one team is over the
+ *      total cap, so its roster is checked and it is approved anyway
  *   4. Close registration and start the regular season (schedule generated)
  *   5. Review a captain-reported 2-1 game by game, then confirm it
  *   6. Correct a disputed result game by game
@@ -48,6 +50,8 @@ const WEDNESDAY = '3';
 const REPORTED_STEAM_IDS = ['7712345678', '7712345679', '7712345680'];
 const REPORTED_SIDES = ['a', 'b', 'a'] as const;
 const CORRECTION_STEAM_ID = '7712345682';
+const TEAM_MMR_TOTAL_CAP = '25000';
+const PLAYER_MMR_CAP = '6500';
 
 /** Smoothly scroll an element to the middle of its scroll container. */
 async function reveal(page: Page, locator: Locator): Promise<void> {
@@ -202,8 +206,11 @@ test.describe('Season Organizer Demo', () => {
     ).toHaveText(/UTC/);
     await demoFill(page, startsInput, startsAtInput);
 
-    await typeNumber(page, 'roster_min', '2');
-    await typeNumber(page, 'roster_max', '3');
+    await typeNumber(page, 'roster_min', '5');
+    await typeNumber(page, 'roster_max', '7');
+    await typeNumber(page, 'team_mmr_total_cap', TEAM_MMR_TOTAL_CAP);
+    await typeNumber(page, 'player_mmr_cap', PLAYER_MMR_CAP);
+    await page.waitForTimeout(800);
 
     await pickOption(page, 'format', 'single_round_robin');
     await pickOption(page, 'match_best_of', '3');
@@ -257,14 +264,86 @@ test.describe('Season Organizer Demo', () => {
       await expect(
         page.getByTestId(`season-approval-approve-${pk}`),
       ).toBeVisible();
+      await expect(page.getByTestId(`season-approval-mmr-${pk}`)).toContainText(
+        `/ cap ${TEAM_MMR_TOTAL_CAP}`,
+      );
     }
-    await page.waitForTimeout(1500);
+    const overTeamPk = teamPks[3];
+    const fitTeamPks = teamPks.slice(0, 3);
+    for (const pk of fitTeamPks) {
+      await expect(
+        page.getByTestId(`season-approval-mmr-${pk}`),
+      ).not.toContainText('Over by');
+    }
+    const overMmr = page.getByTestId(`season-approval-mmr-${overTeamPk}`);
+    await expect(overMmr).toContainText(
+      `Total 27300 / cap ${TEAM_MMR_TOTAL_CAP}`,
+    );
+    await expect(overMmr).toContainText('Over by 2300');
+    await expect(overMmr).toContainText(`/ ${PLAYER_MMR_CAP}`);
+    await page.waitForTimeout(1000);
     for (const pk of teamPks) {
+      await moveTo(page, page.getByTestId(`season-approval-mmr-${pk}`), 400);
+      await page.waitForTimeout(500);
+    }
+    await page.waitForTimeout(1000);
+
+    // The over-cap team's roster, with each player's MMR
+    await demoClick(
+      page,
+      page
+        .getByTestId(`season-approval-row-${overTeamPk}`)
+        .locator('td')
+        .first(),
+      400,
+    );
+    const rosterDialog = page.getByTestId('season-team-roster-dialog');
+    await expect(rosterDialog).toBeVisible();
+    const rosterRows = rosterDialog
+      .getByTestId('season-roster-list')
+      .locator('li');
+    await expect(rosterRows).toHaveCount(5);
+    await expect(
+      rosterDialog.getByTestId(/^season-roster-member-mmr-\d+$/),
+    ).toHaveCount(5);
+    const rosterSummary = rosterDialog.getByTestId('season-roster-mmr-summary');
+    await expect(rosterSummary).toContainText(
+      `Team MMR 27300 / ${TEAM_MMR_TOTAL_CAP}`,
+    );
+    await expect(rosterSummary).toContainText('Over by 2300');
+    await page.waitForTimeout(800);
+    for (let i = 0; i < 5; i++) {
+      await moveTo(page, rosterRows.nth(i), 300);
+      await page.waitForTimeout(350);
+    }
+    await moveTo(page, rosterSummary, 400);
+    await page.waitForTimeout(2000);
+    await page.keyboard.press('Escape');
+    await expect(rosterDialog).toHaveCount(0);
+    await page.waitForTimeout(600);
+
+    for (const pk of fitTeamPks) {
       const approve = page.getByTestId(`season-approval-approve-${pk}`);
       await demoClick(page, approve, 400);
       await expect(approve).toHaveCount(0);
       await page.waitForTimeout(600);
     }
+
+    // Over the total cap: approve, read the warning, approve anyway
+    await demoClick(
+      page,
+      page.getByTestId(`season-approval-approve-${overTeamPk}`),
+      400,
+    );
+    const anywayDialog = page.getByTestId('season-approve-anyway-dialog');
+    await expect(anywayDialog).toBeVisible();
+    await expect(anywayDialog).toContainText(
+      `total 27300 MMR, above the team cap of ${TEAM_MMR_TOTAL_CAP}.`,
+    );
+    await page.waitForTimeout(2500);
+    await demoClick(page, page.getByTestId('season-approve-anyway'), 400);
+    await expect(anywayDialog).toHaveCount(0);
+    await expect(page.getByText(/ approved$/).last()).toBeVisible();
     await expect(approvals).toHaveCount(0);
     await page.waitForTimeout(800);
 

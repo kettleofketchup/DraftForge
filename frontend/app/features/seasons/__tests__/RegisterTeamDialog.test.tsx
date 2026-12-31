@@ -14,7 +14,7 @@ import { USER_SEARCH_DEBOUNCE_MS } from '~/lib/userSearch';
 import { useUserStore } from '~/store/userStore';
 import { getEligibleUsers, getSeason, registerTeam } from '../api';
 import { RegisterTeamDialog } from '../components/RegisterTeamDialog';
-import { seasonDetail, seasonTeam, userSlim } from './fixtures';
+import { eligibleUser, seasonDetail, seasonTeam, userSlim } from './fixtures';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('../api', () => ({
@@ -24,7 +24,7 @@ vi.mock('../api', () => ({
 }));
 
 const ME = userSlim(5, { username: 'captainme', nickname: 'Cap Me' });
-const ALICE = userSlim(30, { username: 'alice', nickname: 'Alice' });
+const ALICE = eligibleUser(30, { username: 'alice', nickname: 'Alice' });
 
 function renderDialog() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -83,7 +83,33 @@ describe('RegisterTeamDialog', () => {
     ).toBeInTheDocument();
   });
 
-  it('search mode sends user_id references and shows no MMR', async () => {
+  it('shows MMR for a result that has it, in the option and the picked row', async () => {
+    const BIRCH = eligibleUser(31, { nickname: 'Birch', league_mmr: 4500 });
+    vi.mocked(getEligibleUsers).mockResolvedValue({
+      mode: 'search',
+      results: [BIRCH, ALICE],
+    });
+    renderDialog();
+    await typeIntoPicker('bir');
+    expect(
+      await screen.findByTestId('season-register-picker-option-31'),
+    ).toHaveTextContent('4500 MMR');
+    expect(
+      screen.getByTestId('season-register-picker-option-30'),
+    ).not.toHaveTextContent(/mmr/i);
+    fireEvent.click(screen.getByTestId('season-register-picker-option-31'));
+    expect(screen.getByTestId('season-register-member-31')).toHaveTextContent(
+      '4500 MMR',
+    );
+    expect(screen.getByTestId('season-register-captain')).not.toHaveTextContent(
+      /mmr/i,
+    );
+    expect(screen.getByTestId('season-register-roster')).not.toHaveTextContent(
+      /total/i,
+    );
+  });
+
+  it('search mode sends user_id references and shows no MMR when it is null', async () => {
     vi.mocked(getEligibleUsers).mockResolvedValue({
       mode: 'search',
       results: [ALICE],

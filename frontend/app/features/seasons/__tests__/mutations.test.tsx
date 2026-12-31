@@ -237,7 +237,8 @@ describe('season admin mutations', () => {
       result.current.create.mutateAsync({
         name: 'B',
         order: null,
-        mmr_cap: null,
+        team_mmr_total_cap: null,
+        player_mmr_cap: null,
       }),
     );
     expect(run.invalidated()).toEqual(expected);
@@ -262,6 +263,50 @@ describe('season admin mutations', () => {
     );
     expect(seasonErrorMessage(new Error('x'), 'fallback')).toBe('fallback');
   });
+
+  it('seasonErrorMessage keeps non-cap errors', () => {
+    const err = {
+      response: { data: { detail: 'Roster is full.', code: 'roster_full' } },
+    };
+    expect(seasonErrorMessage(err, 'fallback')).toBe(
+      'Roster is full. (roster_full)',
+    );
+  });
+
+  it('falls back to the detail for a malformed mmr_cap', () => {
+    const err = {
+      response: {
+        data: {
+          detail: 'Over the cap.',
+          code: 'mmr_cap_exceeded',
+          mmr_cap: { cap_kind: 'x' },
+        },
+      },
+    };
+    expect(seasonErrorMessage(err, 'fallback')).toBe(
+      'Over the cap. (mmr_cap_exceeded)',
+    );
+  });
+
+  it('formats a valid mmr_cap payload as the cap message', () => {
+    const err = {
+      response: {
+        data: {
+          detail: 'Over the cap.',
+          code: 'mmr_cap_exceeded',
+          mmr_cap: {
+            cap_kind: 'team_total',
+            limit: 25000,
+            actual: 25400,
+            member_user_id: null,
+          },
+        },
+      },
+    };
+    expect(seasonErrorMessage(err, 'fallback')).toBe(
+      'Team MMR would be 25400, over the cap of 25000 by 400.',
+    );
+  });
 });
 
 describe('season captain mutations', () => {
@@ -283,6 +328,20 @@ describe('season captain mutations', () => {
       seasonKeys.teams(V, 7),
       seasonKeys.list(V, 3),
     ]);
+  });
+
+  it('useChangeRole sends override_mmr_cap false', async () => {
+    const run = setup();
+    const { result } = renderHook(() => useChangeRole(season), {
+      wrapper: run.wrapper,
+    });
+    await act(() =>
+      result.current.mutateAsync({ teamId: 4, userId: 2, role: 'player' }),
+    );
+    expect(vi.mocked(changeMemberRole).mock.calls[0][3]).toEqual({
+      role: 'player',
+      override_mmr_cap: false,
+    });
   });
 
   it('roster edits invalidate the season and its teams', async () => {
@@ -314,7 +373,10 @@ describe('season captain mutations', () => {
     await act(() =>
       result.current.role.mutateAsync({ teamId: 4, userId: 2, role: 'player' }),
     );
-    expect(changeMemberRole).toHaveBeenCalledWith(7, 4, 2, { role: 'player' });
+    expect(changeMemberRole).toHaveBeenCalledWith(7, 4, 2, {
+      role: 'player',
+      override_mmr_cap: false,
+    });
     const renameBody = { name: 'New', captain_user_id: null };
     await act(() =>
       result.current.rename.mutateAsync({ teamId: 4, body: renameBody }),

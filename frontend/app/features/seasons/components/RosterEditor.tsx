@@ -18,15 +18,16 @@ import {
 import { canPickMembers } from '../permissions';
 import {
   TEAM_NAME_MAX,
+  type EligibleUserOut,
   type MemberRef,
   type MemberRole,
   type SeasonDetail,
   type SeasonTeamOut,
-  type UserSlimOut,
 } from '../schemas';
 import { EligibleUserPicker } from './EligibleUserPicker';
+import { MmrCapSummary } from './MmrCapSummary';
 import { RoleSelect } from './RoleSelect';
-import { DELETED_USER, RosterList } from './RosterList';
+import { DELETED_USER, MemberMmr, RosterList } from './RosterList';
 import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 export const REAPPROVAL_WARNING =
@@ -80,6 +81,7 @@ export function RosterEditor({ season, team }: Props) {
           members={team.members}
           captainPk={captainPk}
           testIdPrefix="season-viewer-roster"
+          team={team}
         />
       </div>
     );
@@ -90,17 +92,28 @@ export function RosterEditor({ season, team }: Props) {
     else void run();
   };
 
+  const rosterName = (userId: number): string | null => {
+    const found = members.find((m) => m.user?.pk === userId)?.user;
+    return found ? DisplayName(found) : null;
+  };
+
   const guarded =
-    (fallback: string, fn: () => Promise<unknown>, ok: string) => async () => {
+    (
+      fallback: string,
+      fn: () => Promise<unknown>,
+      ok: string,
+      nameOf: (userId: number) => string | null = rosterName,
+    ) =>
+    async () => {
       try {
         await fn();
         toast.success(ok);
       } catch (err) {
-        toastSeasonError(err, fallback);
+        toastSeasonError(err, fallback, nameOf);
       }
     };
 
-  const onAdd = (user: UserSlimOut, ref: MemberRef) => {
+  const onAdd = (user: EligibleUserOut, ref: MemberRef) => {
     const label = DisplayName(user);
     change(
       `Add ${label}?`,
@@ -112,6 +125,7 @@ export function RosterEditor({ season, team }: Props) {
             body: { ...ref, role: newRole, override_mmr_cap: false },
           }),
         `${label} added`,
+        (userId) => (userId === user.pk ? label : rosterName(userId)),
       ),
     );
   };
@@ -181,6 +195,11 @@ export function RosterEditor({ season, team }: Props) {
                 />
                 <span className="min-w-0 truncate">{label}</span>
                 {isCaptain && <RosterStatusBadge status="captain" />}
+                <MemberMmr
+                  member={member}
+                  playerCap={team.player_mmr_cap}
+                  testIdPrefix="season-roster-edit"
+                />
               </span>
               {user && !isCaptain && (
                 <span className="flex items-center gap-2">
@@ -230,6 +249,7 @@ export function RosterEditor({ season, team }: Props) {
           );
         })}
       </ul>
+      <MmrCapSummary team={team} testIdPrefix="season-roster-editor" />
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-medium">Add a member</span>

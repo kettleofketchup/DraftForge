@@ -40,7 +40,7 @@ DEMO_VIDEO_NAMES = [
 # Per-video GIF start time overrides (seconds). Overrides start_from_middle.
 GIF_START_OVERRIDES: dict[str, float] = {
     "csv_import.webm": 22,
-    "season_organizer.webm": 80,
+    "season_organizer.webm": 115,
 }
 
 DEMO_RESET_KEYS = {

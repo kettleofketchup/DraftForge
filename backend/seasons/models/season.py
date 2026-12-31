@@ -42,7 +42,8 @@ class Season(models.Model):
 
     roster_min = models.PositiveSmallIntegerField(default=5)
     roster_max = models.PositiveSmallIntegerField(default=7)
-    mmr_cap = models.PositiveIntegerField(null=True, blank=True)
+    team_mmr_total_cap = models.PositiveIntegerField(null=True, blank=True)
+    player_mmr_cap = models.PositiveIntegerField(null=True, blank=True)
 
     format = models.CharField(
         max_length=32,
@@ -102,7 +103,8 @@ class Division(models.Model):
     )
     name = models.CharField(max_length=types.DIVISION_NAME_MAX)
     order = models.PositiveSmallIntegerField(default=0)
-    mmr_cap = models.PositiveIntegerField(null=True, blank=True)
+    team_mmr_total_cap = models.PositiveIntegerField(null=True, blank=True)
+    player_mmr_cap = models.PositiveIntegerField(null=True, blank=True)
     is_default = models.BooleanField(default=False)
 
     class Meta:

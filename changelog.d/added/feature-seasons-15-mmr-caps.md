@@ -1,0 +1,1 @@
+- Seasons can cap a team's total MMR and each player's MMR, with per-division overrides; rosters show MMR and the team total.

@@ -63,7 +63,7 @@ function TeamsPanel({ season }: { season: SeasonDetail }) {
         columns={
           season.divisions.length > 1
             ? undefined
-            : ['team', 'captain', 'players', 'average_mmr', 'status']
+            : ['team', 'captain', 'players', 'total_mmr', 'status']
         }
         actions={canManage ? decisions.actions : undefined}
         pending={decisions.pending}

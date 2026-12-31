@@ -39,6 +39,7 @@ export function ViewerTeamCard({
           members={team.members}
           captainPk={team.captain?.pk}
           testIdPrefix="season-viewer-roster"
+          team={team}
         />
       )}
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

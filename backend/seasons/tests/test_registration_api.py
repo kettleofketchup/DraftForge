@@ -11,7 +11,15 @@ from structlog.testing import capture_logs
 from app.models import CustomUser
 from league.models import League, LeagueUser
 from org.models import OrgUser
-from seasons.models import LeagueSeasonSettings, Season, SeasonLog, SeasonTeam
+from seasons.models import (
+    LeagueSeasonSettings,
+    Season,
+    SeasonLog,
+    SeasonTeam,
+    SeasonTeamMember,
+)
+from seasons.services.mmr_caps import RosterEntry, roster_mmr
+from seasons.services.registration import member_mmrs
 from seasons.tests.fixtures import (
     make_org_league,
     make_org_member,
@@ -64,8 +72,14 @@ class RegistrationBase(TestCase):
 
     def assert_code(self, response: Any, status: int, code: str) -> None:
         self.assertEqual(response.status_code, status, response.content)
-        self.assertEqual(set(response.json()), {"detail", "code"})
+        extra = {"mmr_cap"} if code == "mmr_cap_exceeded" else set()
+        self.assertEqual(set(response.json()), {"detail", "code"} | extra)
         self.assertEqual(response.json()["code"], code)
+
+    def set_caps(self, total: int | None = None, player: int | None = None) -> None:
+        Season.objects.filter(pk=self.season.pk).update(
+            team_mmr_total_cap=total, player_mmr_cap=player
+        )
 
 
 class RegistrationApiTest(RegistrationBase):
@@ -201,6 +215,34 @@ class RegistrationApiTest(RegistrationBase):
         self.assertEqual(response.json()["mode"], "search")
         self.assertEqual([u["pk"] for u in response.json()["results"]], [target.pk])
 
+    def eligible_mmrs(self, user: CustomUser, query: str) -> dict[int, int | None]:
+        response = client_for(user).get(eligible_url(self.season, query))
+        self.assertEqual(response.status_code, 200, response.content)
+        return {u["pk"]: u["league_mmr"] for u in response.json()["results"]}
+
+    def test_eligible_league_mmr_staff_seeded(self) -> None:
+        staff = make_org_member(self.org)
+        self.league.staff.add(staff)
+        league_mate = make_org_member(
+            self.org, self.league, mmr=3100, league_member=True
+        )
+        outsider = make_org_member(self.org, mmr=4400)
+        unknown = make_org_member(self.org)
+        found = self.eligible_mmrs(staff, "season_user_")
+        self.assertEqual(found[league_mate.pk], 3100)
+        self.assertEqual(found[outsider.pk], 4400)
+        self.assertIsNone(found[unknown.pk])
+
+    def test_eligible_league_mmr_league_viewer_only_for_league_members(self) -> None:
+        viewer = make_org_member(self.org)
+        league_mate = make_org_member(
+            self.org, self.league, mmr=3100, league_member=True
+        )
+        outsider = make_org_member(self.org, mmr=4400)
+        found = self.eligible_mmrs(viewer, "season_user_")
+        self.assertEqual(found[league_mate.pk], 3100)
+        self.assertIsNone(found[outsider.pk])
+
     def test_eligible_users_404_when_disabled(self) -> None:
         LeagueSeasonSettings.objects.filter(league=self.league).update(enabled=False)
         response = client_for(make_org_member(self.org)).get(eligible_url(self.season))
@@ -221,6 +263,110 @@ class RegistrationApiTest(RegistrationBase):
             403,
             "not_league_eligible",
         )
+
+
+class RegistrationMmrCapTest(RegistrationBase):
+    def over_cap(self) -> tuple[CustomUser, list[dict[str, Any]]]:
+        self.set_caps(total=6000)
+        captain = make_org_member(self.org, mmr=3000)
+        mate = make_org_member(self.org, mmr=3500)
+        return captain, [{"user_id": mate.pk}]
+
+    def test_register_refused_writes_teamless_refusal_row(self) -> None:
+        cases: list[tuple[str, dict[str, int], int]] = [
+            ("team_total", {"total": 6000}, 3500),
+            ("player_max", {"player": 6500}, 6900),
+        ]
+        for kind, caps, mate_mmr in cases:
+            with self.subTest(kind=kind):
+                self.set_caps(**caps)
+                captain = make_org_member(self.org, mmr=3000)
+                mate = make_org_member(self.org, mmr=mate_mmr)
+                teams = SeasonTeam.objects.count()
+                members = SeasonTeamMember.objects.count()
+                name = f"Probe {kind}"
+                response = self.register(captain, [{"user_id": mate.pk}], name=name)
+                self.assert_code(response, 400, "mmr_cap_exceeded")
+                self.assertEqual(response.json()["mmr_cap"]["cap_kind"], kind)
+                self.assertEqual(SeasonTeam.objects.count(), teams)
+                self.assertEqual(SeasonTeamMember.objects.count(), members)
+                row = SeasonLog.objects.get(
+                    season=self.season, action="mmr_cap_refused", actor=captain
+                )
+                self.assertIsNone(row.target_team_id)
+                self.assertEqual(
+                    row.target_user_id, mate.pk if kind == "player_max" else None
+                )
+                self.assertEqual(
+                    set(row.details), {"cap_kind", "team_name", "user_ids"}
+                )
+                self.assertEqual(row.details["cap_kind"], kind)
+                self.assertEqual(row.details["team_name"], name)
+                self.assertEqual(set(row.details["user_ids"]), {captain.pk, mate.pk})
+
+    def test_register_at_total_cap_allowed(self) -> None:
+        self.set_caps(total=25000, player=6500)
+        captain = make_org_member(self.org, mmr=5000)
+        mates = [make_org_member(self.org, mmr=5000) for _ in range(4)]
+        response = self.register(captain, [{"user_id": m.pk} for m in mates])
+        self.assertEqual(response.status_code, 201, response.content)
+
+    def test_register_substitute_excluded_from_total(self) -> None:
+        self.set_caps(total=6000)
+        captain = make_org_member(self.org, mmr=3000)
+        mate = make_org_member(self.org, mmr=3000)
+        sub = make_org_member(self.org, mmr=5000)
+        response = self.register(
+            captain,
+            [{"user_id": mate.pk}, {"user_id": sub.pk, "role": "substitute"}],
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+
+    def test_no_mmr_member_counts_zero(self) -> None:
+        self.set_caps(total=6000, player=6500)
+        captain = make_org_member(self.org, mmr=3000)
+        mate = make_org_member(self.org, mmr=3000)
+        nobody = make_org_member(self.org)
+        response = self.register(
+            captain, [{"user_id": mate.pk}, {"user_id": nobody.pk}]
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        ids = [captain.pk, mate.pk, nobody.pk]
+        mmrs, _ = member_mmrs(self.league, ids, seeded=True)
+        summary = roster_mmr([RosterEntry(uid, "player") for uid in ids], mmrs)
+        self.assertEqual(summary.total, 6000)
+        self.assertEqual(summary.unknown_user_ids, {nobody.pk})
+
+    def test_search_mode_refusal_records_one_lookup(self) -> None:
+        captain, members = self.over_cap()
+        with patch.object(
+            SeasonsMemberLookupThrottle, "allow_request", autospec=True
+        ) as allow:
+            allow.return_value = True
+            response = self.register(captain, members)
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertEqual(allow.call_count, 1)
+
+    def test_refusal_with_spent_budget_still_400(self) -> None:
+        captain, members = self.over_cap()
+        with patch.object(
+            SeasonsMemberLookupThrottle, "allow_request", autospec=True
+        ) as allow:
+            allow.return_value = False
+            response = self.register(captain, members)
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertEqual(allow.call_count, 1)
+
+    def test_staff_refusal_records_no_lookup(self) -> None:
+        captain, members = self.over_cap()
+        self.league.admins.add(captain)
+        with patch.object(
+            SeasonsMemberLookupThrottle, "allow_request", autospec=True
+        ) as allow:
+            allow.return_value = True
+            response = self.register(captain, members)
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertEqual(allow.call_count, 0)
 
 
 class PrivateOrgRegistrationTest(RegistrationBase):
@@ -287,6 +433,21 @@ class PrivateOrgRegistrationTest(RegistrationBase):
         )
         self.assert_code(response, 429, "throttled")
 
+    def test_exact_mode_refusal_records_no_extra_lookup(self) -> None:
+        self.set_caps(total=6000)
+        captain = make_org_member(self.org, mmr=3000)
+        mates = [make_org_member(self.org, mmr=2000) for _ in range(2)]
+        with patch.object(
+            SeasonsMemberLookupThrottle, "allow_request", autospec=True
+        ) as allow:
+            allow.return_value = True
+            response = self.register(
+                captain, [{"discord_username": m.username} for m in mates]
+            )
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertIsNone(response.json()["mmr_cap"]["actual"])
+        self.assertEqual(allow.call_count, 2)
+
     def test_eligible_users_exact_mode_private_org(self) -> None:
         viewer = make_org_member(self.org)
         target = make_org_member(self.org)
@@ -300,6 +461,27 @@ class PrivateOrgRegistrationTest(RegistrationBase):
         self.assertEqual([u["pk"] for u in exact.json()["results"]], [target.pk])
         none = client.get(eligible_url(self.season, stranger.username))
         self.assertEqual(none.json()["results"], [])
+
+    def test_eligible_league_mmr_null_for_exact_mode_outsider(self) -> None:
+        viewer = make_org_member(self.org)
+        target = make_org_member(self.org, self.league, mmr=3100, league_member=True)
+        response = client_for(viewer).get(eligible_url(self.season, target.username))
+        self.assertEqual(response.json()["mode"], "exact")
+        self.assertEqual(
+            [(u["pk"], u["league_mmr"]) for u in response.json()["results"]],
+            [(target.pk, None)],
+        )
+
+    def test_eligible_league_mmr_exact_mode_league_member_viewer(self) -> None:
+        viewer = make_org_member(self.org, self.league, league_member=True)
+        target = make_org_member(self.org, self.league, mmr=3100, league_member=True)
+        outsider = make_org_member(self.org, mmr=4400)
+        client = client_for(viewer)
+        found = client.get(eligible_url(self.season, target.username)).json()
+        self.assertEqual(found["mode"], "exact")
+        self.assertEqual(found["results"][0]["league_mmr"], 3100)
+        hidden = client.get(eligible_url(self.season, outsider.username)).json()
+        self.assertIsNone(hidden["results"][0]["league_mmr"])
 
     def test_eligible_users_403_outsider_no_lookup_logged(self) -> None:
         outsider = CustomUser.objects.create_user(username="peeker", password="x")

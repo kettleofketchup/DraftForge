@@ -21,14 +21,14 @@ function headers(): string[] {
 afterEach(cleanup);
 
 describe('SeasonTeamsTable', () => {
-  it('shows the default columns, without Avg MMR when the payload has none', () => {
+  it('shows the default columns, without Team MMR when the payload has none', () => {
     render(
       <SeasonTeamsTable
         teams={[seasonTeam(1)]}
         divisionNames={{ 11: 'Main' }}
       />,
     );
-    expect(DEFAULT_SEASON_TEAM_COLUMNS).toContain('average_mmr');
+    expect(DEFAULT_SEASON_TEAM_COLUMNS).toContain('total_mmr');
     expect(headers()).toEqual([
       'Team',
       'Captain',
@@ -38,10 +38,15 @@ describe('SeasonTeamsTable', () => {
     ]);
   });
 
-  it('shows Avg MMR when the payload carries it', () => {
-    render(<SeasonTeamsTable teams={[seasonTeam(1, { average_mmr: 3500 })]} />);
-    expect(headers()).toContain('Avg MMR');
-    expect(screen.getByTestId('season-team-row-1')).toHaveTextContent('3500');
+  it('shows Team MMR when some team carries a total', () => {
+    render(
+      <SeasonTeamsTable
+        teams={[seasonTeam(1, { total_mmr: 23400 }), seasonTeam(2)]}
+      />,
+    );
+    expect(headers()).toContain('Team MMR');
+    expect(headers()).not.toContain('Avg MMR');
+    expect(screen.getByTestId('season-team-row-1')).toHaveTextContent('23400');
   });
 
   it('honours a custom column list and test-id prefix', () => {

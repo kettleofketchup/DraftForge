@@ -213,4 +213,4 @@ def test_trim_reencodes_so_the_cut_lands_between_keyframes(
 
 
 def test_season_organizer_gif_starts_on_the_confirm_act() -> None:
-    assert demo.GIF_START_OVERRIDES["season_organizer.webm"] == 80
+    assert demo.GIF_START_OVERRIDES["season_organizer.webm"] == 115

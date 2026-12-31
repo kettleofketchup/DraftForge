@@ -364,10 +364,18 @@ export function SeasonFormDialog({ open, onOpenChange, mode, onSaved }: Props) {
           />
           <NumberField
             control={control}
-            name="mmr_cap"
-            label="MMR cap (team average)"
-            locked={lockHint('mmr_cap')}
-            hint="Leave blank for no cap."
+            name="team_mmr_total_cap"
+            label="Team MMR total cap"
+            locked={lockHint('team_mmr_total_cap')}
+            hint="Sum of the players' MMR. Substitutes don't count. Leave blank for no cap."
+            nullable
+          />
+          <NumberField
+            control={control}
+            name="player_mmr_cap"
+            label="Maximum player MMR"
+            locked={lockHint('player_mmr_cap')}
+            hint="No rostered player or substitute may be above this. Leave blank for no cap."
             nullable
           />
         </Group>

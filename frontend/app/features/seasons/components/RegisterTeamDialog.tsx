@@ -13,16 +13,16 @@ import { canPickMembers } from '../permissions';
 import { useSeason } from '../queries';
 import {
   TEAM_NAME_MAX,
+  type EligibleUserOut,
   type MemberRef,
   type MemberRole,
   type SeasonTeamOut,
-  type UserSlimOut,
 } from '../schemas';
 import { EligibleUserPicker } from './EligibleUserPicker';
 import { RoleSelect } from './RoleSelect';
 
 interface Picked {
-  user: UserSlimOut;
+  user: EligibleUserOut;
   ref: MemberRef;
   role: MemberRole;
 }
@@ -52,7 +52,7 @@ export function RegisterTeamDialog({
   const canPick = season ? canPickMembers(season.viewer) : false;
   const excludePks = [me.pk ?? 0, ...picked.map((p) => p.user.pk)];
 
-  const add = (user: UserSlimOut, ref: MemberRef) => {
+  const add = (user: EligibleUserOut, ref: MemberRef) => {
     if (excludePks.includes(user.pk)) return;
     setPicked((list) => [...list, { user, ref, role: 'player' }]);
   };
@@ -72,7 +72,10 @@ export function RegisterTeamDialog({
       onOpenChange(false);
       onRegistered?.(team);
     } catch (err) {
-      toastSeasonError(err, 'Could not register the team');
+      toastSeasonError(err, 'Could not register the team', (userId) => {
+        const found = picked.find((p) => p.user.pk === userId)?.user;
+        return found ? DisplayName(found) : null;
+      });
     }
   };
 
@@ -141,6 +144,11 @@ export function RegisterTeamDialog({
                   <span className="min-w-0 truncate">
                     {DisplayName(p.user)}
                   </span>
+                  {p.user.league_mmr !== null && (
+                    <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
+                      {p.user.league_mmr} MMR
+                    </span>
+                  )}
                 </span>
                 <span className="flex items-center gap-2">
                   <RoleSelect
