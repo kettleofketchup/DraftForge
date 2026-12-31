@@ -10,10 +10,20 @@ from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from common.site_scope import site_organization_id
 from org.feature_errors import require_org_admin
 from org.feature_keys import FeatureKey
 from org.models import Organization
-from orgsites.api_schemas import HeldLabel, SubdomainSettings, SubdomainWrite
+from org.permissions import can_view_org_members
+from orgsites.api_schemas import (
+    HeldLabel,
+    SiteContext,
+    SiteOrganization,
+    SiteViewer,
+    SubdomainSettings,
+    SubdomainWrite,
+)
+from orgsites.hosts import site_canonical_url, site_replacement_url
 from orgsites.labels import LabelError
 from orgsites.services import active_label, held_labels, release_label, set_label
 from orgsites.site_urls import site_root_url
@@ -66,3 +76,36 @@ def org_subdomain(request: Request, org_id: int) -> Response:
         release_label(org, actor=request.user)
 
     return Response(_settings_payload(org))
+
+
+def site_context(request: Request) -> dict[str, Any]:
+    current = request.org_site
+    org_id = site_organization_id(request)
+    org = None
+    if org_id is not None:
+        org = Organization.objects.nocache().get(pk=org_id)
+    return SiteContext(
+        kind=current.kind.value,
+        label=current.label,
+        organization=org
+        and SiteOrganization(
+            pk=org.pk,
+            name=org.name,
+            logo=org.logo,
+            description=org.description,
+            members_private=org.members_private,
+        ),
+        canonical_url=site_canonical_url(current),
+        replacement_url=site_replacement_url(current),
+        viewer=SiteViewer(
+            can_view_members=org is not None and can_view_org_members(request.user, org)
+        ),
+    ).model_dump(mode="json")
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def site(request: Request) -> Response:
+    response = Response(site_context(request))
+    response["Cache-Control"] = "private, no-store"
+    return response
