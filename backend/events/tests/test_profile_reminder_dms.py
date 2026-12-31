@@ -7,10 +7,10 @@ import requests
 from django.test import override_settings
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from app.auth import InternalServiceUser
 from app.models import CustomUser
+from common.internal_api.auth import InternalServiceUser
 from common.internal_client import transport
-from discordbot.dm_keys import profile_reminder_key
+from discordbot.dm.keys import profile_reminder_key
 from discordbot.models import (
     DiscordDM,
     DiscordMessageLog,
@@ -70,7 +70,7 @@ class ProfileReminderDMTest(_DiscordTaskTestCase):
         self.enterContext(ledger_bridge())
         self.discord = RecordingDiscord()
         self.enterContext(
-            patch("discordbot.dm._rate_limited_request", side_effect=self.discord)
+            patch("discordbot.dm.send._rate_limited_request", side_effect=self.discord)
         )
         self.channel_http = self.enterContext(
             patch(

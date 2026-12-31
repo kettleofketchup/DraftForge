@@ -221,7 +221,7 @@ describe('diffPartText', () => {
   it('describes commitment, waitlist place and sign-up time', () => {
     expect(
       diffPartText({ field: 'commitment', from: 'main', to: 'maybe' }, 'x'),
-    ).toBe('Main → Maybe');
+    ).toBe('Signed up → Maybe');
     expect(
       diffPartText({ field: 'waitlist_position', from: null, to: 2 }, 'x'),
     ).toBe('#2 on the waitlist');
@@ -299,7 +299,7 @@ describe('causePhrase', () => {
     ['withdrew', 'after Dane withdrew'],
     ['rejected', 'after Dane was rejected'],
     ['declined', 'after Dane declined'],
-    ['switched_commitment', 'after Dane went tentative'],
+    ['switched_commitment', 'after Dane switched to Maybe'],
     ['event_cancelled', 'after Dane: Event cancelled'],
   ])('%s', (action, text) => {
     expect(causePhrase(promoted, cause(action))).toBe(text);
@@ -349,8 +349,8 @@ describe('meansLabel', () => {
 });
 
 describe('action labels', () => {
-  it('cover all 22 ledger actions', () => {
-    expect(SIGNUP_LEDGER_ACTIONS).toHaveLength(22);
+  it('cover all 24 ledger actions', () => {
+    expect(SIGNUP_LEDGER_ACTIONS).toHaveLength(24);
     expect(Object.keys(SIGNUP_ACTION_LABELS).sort()).toEqual(
       [...SIGNUP_LEDGER_ACTIONS].sort(),
     );

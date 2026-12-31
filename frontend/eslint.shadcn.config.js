@@ -68,6 +68,11 @@ export default defineConfig([
       'draftforge/no-raw-color-strings': 'error',
       // Colour literals inside arbitrary values: shadow-[..rgba(..)], bg-[#..].
       'draftforge/no-arbitrary-color-literals': 'error',
+      // Classes that only suit one theme: white or black ink, gradients built from
+      // theme colours, surface tokens used as text or under a label.
+      'draftforge/no-fixed-ink': 'error',
+      'draftforge/no-inline-theme-gradient': 'error',
+      'draftforge/no-surface-as-ink': 'error',
       // Button height and vertical padding come from the size variants.
       'draftforge/no-button-size-override': 'error',
       'draftforge/icon-only-button-size': 'error',
@@ -107,6 +112,9 @@ export default defineConfig([
       'draftforge/no-direct-name-resolver': 'off',
       'draftforge/no-raw-color-strings': 'off',
       'draftforge/no-arbitrary-color-literals': 'off',
+      'draftforge/no-fixed-ink': 'off',
+      'draftforge/no-inline-theme-gradient': 'off',
+      'draftforge/no-surface-as-ink': 'off',
     },
   },
 ]);

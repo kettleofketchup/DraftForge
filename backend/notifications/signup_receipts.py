@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from django.db import transaction
 
-from events.constants import SignupMeans, SignupStatus
+from events.constants import Commitment, SignupMeans, SignupStatus
 from events.models import EventSignup
 from events.signups.ledger import SignupActor
 from notifications.renderers.rsvp import (
@@ -29,7 +29,11 @@ def enqueue_web_signup_receipt(signup: EventSignup, *, actor: SignupActor) -> No
     if actor.means != SignupMeans.WEB:
         return
     event = signup.event
-    tentative = signup.status == SignupStatus.TENTATIVE
+    on_fill_list = (
+        signup.commitment == Commitment.MAYBE
+        and signup.status == SignupStatus.WAITLISTED
+    )
+    tentative = signup.status == SignupStatus.TENTATIVE or on_fill_list
     content = (
         on_behalf_receipt(
             event,
@@ -37,7 +41,7 @@ def enqueue_web_signup_receipt(signup: EventSignup, *, actor: SignupActor) -> No
             org_display_name(actor_user, event.organization_id),
         )
         if actor_user is not None and on_behalf
-        else signup_receipt(event, signup.status)
+        else signup_receipt(event, signup.status, maybe=on_fill_list)
     )
     kwargs = {
         "message_key": str(signup_message_key(event, signed_up=not tentative)),

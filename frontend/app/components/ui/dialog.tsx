@@ -3,6 +3,7 @@ import { XIcon } from 'lucide-react';
 import * as React from 'react';
 
 import { brandBg } from '~/components/ui/buttons/styles';
+import { usePortalContainer } from '~/components/ui/portal-container';
 import { cn } from '~/lib/utils';
 
 function Dialog({
@@ -18,9 +19,16 @@ function DialogTrigger({
 }
 
 function DialogPortal({
+  container,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
+  return (
+    <DialogPrimitive.Portal
+      data-slot="dialog-portal"
+      container={usePortalContainer(container)}
+      {...props}
+    />
+  );
 }
 
 function DialogClose({
@@ -61,7 +69,7 @@ function DialogContent({
 }) {
   const closeButtonStyles =
     closeButtonVariant === 'destructive'
-      ? 'bg-gradient-to-r from-destructive/75 to-selection/50 hover:from-destructive/90 hover:to-selection/65 text-white outline-none rounded-md p-1.5 opacity-100 shadow-lg transition-none'
+      ? 'bg-brand-close hover:bg-brand-close-hover text-fill-foreground outline-none rounded-md p-1.5 opacity-100 shadow-lg transition-none'
       : 'ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none';
 
   return (

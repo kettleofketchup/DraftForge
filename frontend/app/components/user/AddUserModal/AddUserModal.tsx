@@ -252,7 +252,9 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
             <h3
               className={cn(
                 'mb-2 text-sm font-medium',
-                activeColumn === 'site' ? 'text-primary' : 'text-foreground',
+                activeColumn === 'site'
+                  ? 'text-primary [text-decoration-line:var(--link-cue)]'
+                  : 'text-foreground',
               )}
             >
               Site Users
@@ -270,7 +272,9 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
             <h3
               className={cn(
                 'mb-2 text-sm font-medium',
-                activeColumn === 'discord' ? 'text-primary' : 'text-foreground',
+                activeColumn === 'discord'
+                  ? 'text-primary [text-decoration-line:var(--link-cue)]'
+                  : 'text-foreground',
               )}
             >
               Discord Members

@@ -27,8 +27,8 @@ from typing import Any
 from celery import Task, shared_task
 from django.conf import settings
 
-from discordbot.dm import task_run_id
-from discordbot.dm_keys import lobby_info_key
+from discordbot.dm.keys import lobby_info_key
+from discordbot.dm.send import task_run_id
 from discordbot.internal_client.discord_state import (
     create_tournament_log,
     update_tournament_log,

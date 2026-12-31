@@ -4,7 +4,7 @@ This file owns:
   * Schemas validating data returned by internal API endpoints the bot reads
     (``SyncDiscordStateSchema``, ``MessageLogSchema``, ``DiscordEventStateSchema``).
   * Request-body validators for the bot's signup-flow endpoints
-    (``discordbot/internal_signup_views.py``) — they validate Discord-button
+    (``discordbot/views/internal/signups.py``) — they validate Discord-button
     transport payloads so they belong here with the bot.
 
 RESPONSE schemas for those signup endpoints (``SignupActionResponse``,
@@ -45,7 +45,7 @@ DiscordId = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,20}$")]
 
 
 class SyncDiscordStateSchema(BaseModel):
-    """Validates: get_sync_discord_state() (app/views/internal.py)"""
+    """Validates: get_sync_discord_state() (discordbot/views/internal/events.py)"""
 
     active_events: list[dict]
     existing_logs: list[list]  # [[source, source_id], ...]
@@ -58,7 +58,7 @@ class SyncDiscordStateSchema(BaseModel):
 
 
 class MessageLogSchema(BaseModel):
-    """Validates: search_message_logs() (discordbot/internal_message_log_views.py)"""
+    """Validates: search_message_logs() (discordbot/views/internal/message_log.py)"""
 
     id: int
     channel_id: str = ""
@@ -74,7 +74,7 @@ class MessageLogSchema(BaseModel):
 
 
 class DiscordEventStateSchema(BaseModel):
-    """Validates: get_discord_event_state() (app/views/internal.py).
+    """Validates: get_discord_event_state() (discordbot/views/internal/events.py).
 
     Channel-routing fields determine how the embed-edit PATCH is addressed:
 
@@ -108,7 +108,7 @@ class DiscordEventStateSchema(BaseModel):
 
 # ---------------------------------------------------------------------------
 # Internal signup-API request schemas (validated server-side in
-# discordbot/internal_signup_views.py).
+# discordbot/views/internal/signups.py).
 # ---------------------------------------------------------------------------
 
 
@@ -213,7 +213,7 @@ class RankFlowStateRequest(BaseModel):
 
 # ---------------------------------------------------------------------------
 # Bot-control internal-API request schemas (validated server-side in
-# discordbot/internal_signup_views.py). These cover the legacy ScheduledEvent
+# discordbot/views/internal/signups.py). These cover the legacy ScheduledEvent
 # / RSVP flow and the /event slash command admin check.
 # ---------------------------------------------------------------------------
 
@@ -304,7 +304,7 @@ class LegacyEventCreateResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Voice presence feed (``discordbot/internal_voice_views.py``).
+# Voice presence feed (``discordbot/views/internal/voice.py``).
 # ---------------------------------------------------------------------------
 
 
@@ -367,7 +367,7 @@ class VoicePresenceResponse(BaseModel):
     model_config = {"extra": "ignore"}
 
 
-# --- DM ledger (discordbot/internal_dm_views.py) -----------------------------
+# --- DM ledger (discordbot/views/internal/dm.py) -----------------------------
 # Imported before the app registry is ready, so the DiscordDM enums are mirrored
 # as Literals; test_internal_dm_views checks they match.
 
@@ -500,7 +500,7 @@ class ClickResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Signup delivery reservations (``discordbot/internal_signup_delivery_views.py``).
+# Signup delivery reservations (``discordbot/views/internal/signup_delivery.py``).
 # ---------------------------------------------------------------------------
 
 PositiveId = Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]

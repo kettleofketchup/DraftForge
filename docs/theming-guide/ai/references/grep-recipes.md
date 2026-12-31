@@ -16,7 +16,6 @@ Most recipes glob `--glob '!**/components/ui/**'` to skip the bare shadcn primit
 rg -n '<button[^>]*onClick' "$SCOPE" --glob '!**/components/ui/buttons/**' --glob '!**/components/ui/button.tsx'
 rg -nB1 -A2 '<Button[^>]*onClick' "$SCOPE" --glob '!**/components/ui/**' \
   | rg -B1 -A2 -v 'DropdownMenu|Popover|Command|Combobox'
-rg -n 'from-violet-[0-9]+\s+to-blue-[0-9]+' "$SCOPE" --glob '!**/components/ui/buttons/**'
 rg -nB0 -A0 '<button[^>]*bg-primary|<Button[^>]*bg-primary' "$SCOPE"
 rg -n '<Button[^>]*type=["\x27]submit' "$SCOPE" --glob '!**/components/ui/**'
 
@@ -56,18 +55,19 @@ rg -n "from '~/components/ui/select'" "$SCOPE" \
 rg -n '<SelectTrigger[^>]*className="[^"]*\b(bg-(slate|gray|zinc|neutral|stone)-|text-(black|white)\b)' "$SCOPE"
 ```
 
-## Tokens vs Literals
+## Tokens and theme fit
+
+`just frontend::lint-shadcn` catches most of these. Fixes: [themes.md](themes.md#pick-the-token-by-its-job).
 
 ```bash
-rg -n 'bg-violet-[0-9]+|bg-indigo-[0-9]+|text-violet-[0-9]+' "$SCOPE" \
-  --glob '!**/components/ui/buttons/**' --glob '!**/app.css'
-rg -n 'bg-slate-[0-9]+|border-slate-[0-9]+' "$SCOPE" \
-  --glob '!**/components/ui/**' --glob '!**/app.css' --glob '!**/tailwind.config.js'
-rg -n 'text-(gray|slate|zinc)-[0-9]+' "$SCOPE" \
-  --glob '!**/components/ui/**' --glob '!**/app.css'
-rg -n 'bg-\[#|text-\[#|border-\[#|ring-\[#' "$SCOPE"
-rg -n '\[oklch\(' "$SCOPE"
-rg -n 'from-violet-500\s+to-blue-500' "$SCOPE" --glob '!**/components/ui/buttons/styles.ts'
+rg -nP '(?<![\w-])(bg|text|border|ring|from|to)-(violet|indigo|slate|gray|zinc|sky|cyan|red|green)-\d' "$SCOPE" -g '*.ts*'
+rg -nP '\[(#|rgba?\(|oklch\()' "$SCOPE" -g '*.ts*'
+rg -nP '(?<![\w-])(text|fill|stroke)-(white|black)(?![\w-])' "$SCOPE" -g '*.ts*'
+rg -nP '(?<![\w-])(from|via|to)-(primary|secondary|accent|selection|interactive|success|warning|error|info|destructive)\b' "$SCOPE" -g '*.ts*'
+rg -nP '(?<![\w-])text-(accent|secondary)(?![\w-])' "$SCOPE" -g '*.ts*'
+rg -n 'var\(--color-(primary|accent|border|ring|base)' "$SCOPE"
+# Not linted: literal radius, font family
+rg -n 'rounded-\[[0-9.]+(px|rem)\]|font-\[' "$SCOPE" -g '*.ts*'
 ```
 
 ## Inline styles

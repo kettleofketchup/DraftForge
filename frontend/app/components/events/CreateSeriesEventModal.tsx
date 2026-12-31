@@ -28,8 +28,11 @@ import {
   TimezoneField,
   type EventFormDialogHandle,
 } from './form';
+import { applyRosterTemplateErrors } from './form/applyRosterTemplateErrors';
 import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
+import { rosterConfigFrom, withDerivedMaxPlayers } from './rosterConfig';
+import { RosterConfigSection } from './RosterConfigSection';
 import {
   createSeriesEventInputSchema,
   localToUTC,
@@ -123,6 +126,7 @@ export function CreateSeriesEventModal({
       ...discordResetValues(repeater),
       ...signupRulesFrom(repeater),
       ...signupLineFrom(repeater),
+      ...rosterConfigFrom(repeater),
       ...signupOpenFrom(repeater),
       ...signupWindowFrom(repeater),
       ...dotaLobbyResetValues(repeater, { savedFromMode: false }),
@@ -152,7 +156,7 @@ export function CreateSeriesEventModal({
         ...rest
       } = data;
       await createSeriesOneOffEvent(repeater.id, {
-        ...rest,
+        ...withDerivedMaxPlayers(rest),
         ...lobbyPasswordPayload({
           game_type: data.game_type,
           dota_lobby_password_mode,
@@ -186,6 +190,9 @@ export function CreateSeriesEventModal({
         form.setError('tournament_league', { type: 'server', message });
         tabs.current?.selectTab('tournament');
         toast.error(message);
+      } else if (applyRosterTemplateErrors(form, err)) {
+        tabs.current?.selectTab('rosters');
+        toast.error('Failed to create one-off event');
       } else {
         toast.error('Failed to create one-off event');
       }
@@ -256,6 +263,15 @@ export function CreateSeriesEventModal({
                 organizationId={repeater.organization}
               />
             </div>
+          ),
+        },
+        {
+          value: 'rosters',
+          content: (
+            <RosterConfigSection
+              control={form.control}
+              organizationId={repeater.organization}
+            />
           ),
         },
         {

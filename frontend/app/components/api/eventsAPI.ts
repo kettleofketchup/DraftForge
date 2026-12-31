@@ -38,8 +38,21 @@ import {
   type SignupRecordsResponse,
 } from '~/components/events/signupRecordsSchemas';
 
+import {
+  EventRosterSeatOutSchema,
+  GrantSeatInSchema,
+  HoldSeatInSchema,
+  ReleaseSeatInSchema,
+  RosterSeatViewSchema,
+  type EventRosterSeatOut,
+  type GrantSeatIn,
+  type HoldSeatIn,
+  type ReleaseSeatIn,
+} from '~/components/events/rosters.generated';
+
 import { getLogger } from '~/lib/logger';
 
+import type { RosterSettings } from '~/components/events/rosterConfig';
 import axios from './axios';
 import type { ReadyCheckSettings } from './eventRepeatersAPI';
 
@@ -394,6 +407,73 @@ export async function demoteSignup(
   return eventSignupSchema.parse(data);
 }
 
+const rosterSeatChangeSchema = z.object({
+  seat: EventRosterSeatOutSchema,
+  signup: eventSignupSchema.nullable(),
+});
+export type RosterSeatChange = z.infer<typeof rosterSeatChangeSchema>;
+
+const staffRosterSeatsSchema = z.object({
+  rosters: z.array(
+    z.object({
+      id: z.number(),
+      key: z.string(),
+      name: z.string(),
+      open_seats: z.number().nullable(),
+      seats: z.array(RosterSeatViewSchema),
+      held: z.array(RosterSeatViewSchema),
+    }),
+  ),
+});
+export type StaffRosterSeats = z.infer<typeof staffRosterSeatsSchema>;
+
+/** Staff roster view: every special seat, with who a held seat is kept for. */
+export async function getStaffRosterSeats(
+  eventId: number,
+): Promise<StaffRosterSeats> {
+  const { data } = await axios.get(`/events/${eventId}/rosters/`);
+  return staffRosterSeatsSchema.parse(data);
+}
+
+export async function holdRosterSeat(
+  eventId: number,
+  rosterKey: string,
+  body: { discord_id: string | null; note: string },
+): Promise<EventRosterSeatOut> {
+  const payload: HoldSeatIn = HoldSeatInSchema.parse(body);
+  const { data } = await axios.post(
+    `/events/${eventId}/rosters/${rosterKey}/seats/`,
+    payload,
+  );
+  return EventRosterSeatOutSchema.parse(data);
+}
+
+export async function grantRosterSeat(
+  seatId: number,
+  body: GrantSeatIn,
+): Promise<RosterSeatChange> {
+  const { data } = await axios.post(
+    `/events/roster-seats/${seatId}/grant/`,
+    GrantSeatInSchema.parse(body),
+  );
+  return rosterSeatChangeSchema.parse(data);
+}
+
+export async function releaseRosterSeat(
+  seatId: number,
+  body: ReleaseSeatIn,
+): Promise<RosterSeatChange> {
+  const { data } = await axios.post(
+    `/events/roster-seats/${seatId}/release/`,
+    ReleaseSeatInSchema.parse(body),
+  );
+  return rosterSeatChangeSchema.parse(data);
+}
+
+export async function cancelRosterSeatHold(seatId: number): Promise<void> {
+  await axios.delete(`/events/roster-seats/${seatId}/`);
+}
+
 /** Staff re-evaluate a held signup's reasons; the status is not re-decided. */
 export async function recheckSignup(
   signupId: number,
@@ -476,9 +556,23 @@ export function getSpotTransferRefusal(
   return parsed.success ? parsed.data : null;
 }
 
+// backend/events/views EventViewSet.gate_metrics
+export const gateMetricSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  default_unit: z.string(),
+});
+export type GateMetric = z.infer<typeof gateMetricSchema>;
+
+export async function getGateMetrics(): Promise<GateMetric[]> {
+  const { data } = await axios.get('/events/gate-metrics/');
+  return z.array(gateMetricSchema).parse(data);
+}
+
 // --- OrgEventDefaults ---
 
-export interface OrgEventDefaultsType extends ReadyCheckSettings {
+export interface OrgEventDefaultsType
+  extends ReadyCheckSettings, RosterSettings {
   id: number;
   organization: number;
   tournament_name: string;

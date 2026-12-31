@@ -147,17 +147,25 @@ export const TeamTable: React.FC<TeamTableProps> = memo(
             <TableRow key={`TeamTableRow-${user.pk}`}>
               <TableCell>
                 <PlayerPopover player={user}>
-                  <div className="flex items-center gap-2 hover:text-primary transition-colors">
+                  <div className="flex items-center gap-2 group/name hover:text-primary transition-colors">
                     <UserAvatar
                       user={user}
                       size="md"
                       className="hover:ring-2 hover:ring-primary transition-all"
                     />
-                    <span className={compact ? 'hidden' : 'hidden 2xl:inline'}>
+                    <span
+                      className={cn(
+                        'group-hover/name:[text-decoration-line:var(--link-cue)]',
+                        compact ? 'hidden' : 'hidden 2xl:inline',
+                      )}
+                    >
                       {DisplayName(user)}
                     </span>
                     <span
-                      className={compact ? 'inline' : 'inline 2xl:hidden'}
+                      className={cn(
+                        'group-hover/name:[text-decoration-line:var(--link-cue)]',
+                        compact ? 'inline' : 'inline 2xl:hidden',
+                      )}
                       title={DisplayName(user)}
                     >
                       {DisplayName(user, compact ? 6 : 12)}

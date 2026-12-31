@@ -67,6 +67,20 @@ class MissingMuslBinariesTests(unittest.TestCase):
             musl_binaries(self.frontend), [("@x/bin-linux-x64-musl@1.0.0", False)]
         )
 
+    def test_name_locked_at_two_depths_installs_the_top_level_version(self) -> None:
+        write_lock(
+            self.frontend,
+            {
+                "node_modules/a/node_modules/@x/bin-linux-x64-musl": MUSL
+                | {"version": "2.0.0"},
+                "node_modules/@x/bin-linux-x64-musl": MUSL | {"version": "1.0.0"},
+            },
+        )
+        (self.frontend / "node_modules/@x/bin-linux-x64-musl").mkdir(parents=True)
+        self.assertEqual(
+            musl_binaries(self.frontend), [("@x/bin-linux-x64-musl@1.0.0", True)]
+        )
+
     def test_no_node_modules_is_a_no_op(self) -> None:
         write_lock(
             self.frontend,

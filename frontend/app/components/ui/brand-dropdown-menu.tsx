@@ -54,18 +54,18 @@ const variantStyles = {
   default: 'text-foreground hover:bg-selection/20 focus:bg-selection/20',
   primary:
     'text-primary font-medium [&_svg]:text-primary hover:bg-selection/20 focus:bg-selection/20',
-  edit: 'text-success font-medium [&_svg]:text-success hover:bg-success/20 focus:bg-success/20',
+  edit: 'text-success focus:text-success font-medium [&_svg]:text-success hover:bg-success/20 focus:bg-success/20',
   success:
-    'text-success font-medium [&_svg]:text-success hover:bg-success/20 focus:bg-success/20',
+    'text-success focus:text-success font-medium [&_svg]:text-success hover:bg-success/20 focus:bg-success/20',
   destructive:
-    'text-error font-medium [&_svg]:text-error hover:bg-error/20 focus:bg-error/20',
+    'text-error focus:text-error font-medium [&_svg]:text-error hover:bg-error/20 focus:bg-error/20',
 } as const;
 
 // Reuse shared button lift recipes so trigger matches its sibling standalone button at rest.
 const triggerVariants = {
-  primary: `${buttonLift} ${buttonDisabled} ${brandGradient} ${brandGlowLift} ${brandLabelOnGradient} border-0`,
+  primary: `${buttonLift} ${buttonDisabled} ${brandGradient} ${brandGlowLift} ${brandLabelOnGradient} disabled:[&_svg]:text-disabled-icon border-0`,
   secondary: `${buttonLift} ${buttonDisabled} ${brandSecondary}`,
-  admin: `${buttonLift} ${buttonDisabled} ${brandErrorBg} text-foreground hover:brightness-110 shadow-error/10`,
+  admin: `${buttonLift} ${buttonDisabled} ${brandErrorBg} hover:bg-brand-error-hover text-foreground hover:[filter:var(--primary-fill-hover-filter)] shadow-error/10`,
 } as const;
 
 /**

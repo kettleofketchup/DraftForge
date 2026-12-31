@@ -6,8 +6,8 @@ import requests
 from celery.exceptions import Retry
 from django.test import SimpleTestCase, override_settings
 
-from discordbot.dm import V2_FLAG, DMOutcome
-from discordbot.dm_ledger import ClaimResult
+from discordbot.dm.ledger import ClaimResult
+from discordbot.dm.send import V2_FLAG, DMOutcome
 from discordbot.models import DMKind, DMStatus, DMSubject
 from discordbot.schemas import PlannedMessage
 from org.leadership.tasks import send_leadership_review_dms
@@ -164,9 +164,9 @@ def _discord_response(body: dict[str, Any]) -> requests.Response:
 
 
 @override_settings(TEST=False)
-@patch("discordbot.dm.finalize_dm", return_value=True)
-@patch("discordbot.dm.mark_dm_sending", return_value=True)
-@patch("discordbot.dm.claim_dm")
+@patch("discordbot.dm.send.finalize_dm", return_value=True)
+@patch("discordbot.dm.send.mark_dm_sending", return_value=True)
+@patch("discordbot.dm.send.claim_dm")
 @patch("discordbot.utils._acquire_rate_limit_token", return_value=True)
 @patch("discordbot.utils.requests.request")
 @patch("org.leadership.tasks.plan_review_dms")

@@ -37,6 +37,23 @@ are not searches and stay as they are.
 - `league_id`: with `org_id`, marks league members.
 - Returns at most 20 `TournamentUserSerializer` rows.
 
+## Public roster
+
+`GET /api/users/` (list) and `GET /api/users/maintainers/` are open to anyone and
+serialize with `PublicUserSerializer` (`user/serializers.py`), selected by
+`UserView.PUBLIC_ACTIONS`. Do not add privileged fields to it (`is_staff`,
+`is_superuser`, `email`, org/league role ids, Steam verification state): those
+belong on `UserSerializer`, served by `current_user` and the detail endpoint. The
+list is cached under a constant key, so a new field needs a bumped `user_list:vN`.
+
+`GET /api/users/<pk>/` (retrieve) also uses `PublicUserSerializer` unless the
+caller is that user (`str(user.pk) == pk`) or `is_staff`/`is_superuser`
+(`UserView._retrieve_audience()`); org and league admins get the public shape
+too. Its `@cached_as` `extra` is `user_detail:{pk}:{audience}` (`public` or
+`full`), so a full payload never reaches a public viewer. The rule covers GET only:
+`update`/`partial_update` still answer org-staff editors with `UserSerializer` (#1335).
+Any new privileged field goes on `UserSerializer` only, never on the public serializer.
+
 ## `/api/discord/search-discord-members/`
 
 `discordbot/services/users.py: search_discord_members`, behind

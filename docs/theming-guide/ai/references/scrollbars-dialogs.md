@@ -67,9 +67,9 @@ A scroll container (`<ScrollArea>` viewport, `overflow-y-auto`, `overflow-hidden
 
 ```tsx
 // ✗ border lost on the side touching the scroller
-<button className="ring-1 ring-primary/70">…</button>
+<button className="ring-1 ring-secondary-edge">…</button>
 // ✓
-<button className="inset-ring inset-ring-primary/70">…</button>
+<button className="inset-ring inset-ring-secondary-edge">…</button>
 
 <div className="scroll-gutter min-h-0 flex-1 overflow-y-auto">…</div>
 ```

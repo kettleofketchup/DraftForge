@@ -8,8 +8,8 @@ from django.db.models.signals import post_save
 from django.test import override_settings
 from django.utils import timezone
 
-from discordbot.live_messages import track_message
-from discordbot.live_signals import connect_live_signals
+from discordbot.live.messages import track_message
+from discordbot.live.signals import connect_live_signals
 from discordbot.models import LiveDiscordMessage, LiveMessageState
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
@@ -130,9 +130,7 @@ class LiveSignalTests(EventTestCase):
         self.assertEqual(self.row().expires_at, later + timedelta(hours=48))
 
     def test_unrelated_raw_and_create_saves_skip_recompute(self):
-        with patch(
-            "discordbot.live_signals.reschedule_live_subject", create=True
-        ) as recompute:
+        with patch("discordbot.live.signals.reschedule_live_subject") as recompute:
             self.event.name = "Renamed"
             self.event.save(update_fields=["name"])
             post_save.send(

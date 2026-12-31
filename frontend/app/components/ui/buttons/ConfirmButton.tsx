@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react';
 import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
-import { brandButtonVariants, brandGradient } from './styles';
+import { brandButtonVariants } from './styles';
 
 export type ConfirmButtonVariant =
   | 'default'
@@ -18,8 +18,6 @@ export interface ConfirmButtonProps extends Omit<
   loading?: boolean;
   /** Visual variant */
   variant?: ConfirmButtonVariant;
-  /** Whether to apply the soft-shadow lift (default: true) */
-  depth?: boolean;
   /** Overrides the variant's default loading label (e.g. "Applying..."). */
   loadingText?: string;
 }
@@ -57,7 +55,6 @@ const ConfirmButton = React.forwardRef<HTMLButtonElement, ConfirmButtonProps>(
       children,
       className,
       variant = 'default',
-      depth = true,
       loadingText,
       touch = true,
       ...props
@@ -65,14 +62,10 @@ const ConfirmButton = React.forwardRef<HTMLButtonElement, ConfirmButtonProps>(
     ref,
   ) => {
     const variantStyles = {
-      default: depth ? brandButtonVariants.success : brandGradient,
-      destructive: depth
-        ? brandButtonVariants.destructive
-        : 'bg-destructive text-white hover:bg-destructive/90',
-      warning: depth
-        ? brandButtonVariants.warning
-        : 'bg-warning text-warning-foreground hover:bg-warning/90',
-      success: depth ? brandButtonVariants.success : brandGradient,
+      default: brandButtonVariants.success,
+      destructive: brandButtonVariants.destructive,
+      warning: brandButtonVariants.warning,
+      success: brandButtonVariants.success,
     };
 
     const defaultLoadingText = {

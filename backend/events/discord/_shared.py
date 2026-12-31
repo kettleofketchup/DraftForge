@@ -306,25 +306,6 @@ def _get_org_user(
     return resolve_or_create_org_user(user, event.organization), user
 
 
-def _existing_active_signup(event: Event, user: CustomUser) -> EventSignup | None:
-    """Return a non-cancelled/rejected/tentative signup for this user, if any.
-
-    Tentative can upgrade to a full signup, so it is excluded from the dedupe
-    guard alongside cancelled/rejected.
-    """
-    return (
-        EventSignup.objects.filter(event=event, user=user)
-        .exclude(
-            status__in=[
-                SignupStatus.CANCELLED,
-                SignupStatus.REJECTED,
-                SignupStatus.TENTATIVE,
-            ]
-        )
-        .first()
-    )
-
-
 def _direct_signup(event: Event, user: CustomUser) -> dict[str, Any]:
     """process_rsvp happy path: persist + log signup_persisted, return dict.
 

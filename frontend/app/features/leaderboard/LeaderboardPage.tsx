@@ -46,7 +46,9 @@ export function LeaderboardPage() {
 
   return (
     <div className="container mx-auto py-8">
-      <h1 className="mb-6 text-3xl font-bold text-white">League Leaderboard</h1>
+      <h1 className="mb-6 text-3xl font-bold text-foreground-strong">
+        League Leaderboard
+      </h1>
 
       <div className="rounded-lg border border-border bg-card">
         <LeaderboardTable

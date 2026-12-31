@@ -8,6 +8,7 @@ import {
 import type {
   GuildMember,
   GuildMembers,
+  PublicUser,
   UserClassType,
   UserType,
   UsersType,
@@ -35,6 +36,7 @@ export type {
   ActiveDraftType,
   GuildMember,
   GuildMembers,
+  PublicUser,
   UserClassType,
   UserType,
   UsersType,

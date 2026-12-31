@@ -1,0 +1,1 @@
+- Removed the `discordbot.signup_responses` re-export shim, deprecated since #512. Import from `notifications.interaction` and `notifications.signup_replies` instead.

@@ -135,6 +135,40 @@ class CelerySettingsBootTest(SimpleTestCase):
             )
             self.assertEqual((soft, hard), (300, 360))
 
+    def test_membership_task_keeps_legacy_name_in_new_module(self) -> None:
+        legacy = "discordbot.membership_tasks.dispatch_membership_sync"
+        for module in ("config.celery", "config.celery_light"):
+            env = {
+                **os.environ,
+                "DJANGO_SETTINGS_MODULE": "config.settings_celery"
+                if module.endswith("_light")
+                else "backend.settings",
+            }
+            code = (
+                f"from {module} import app\n"
+                "import json\n"
+                "app.loader.import_default_modules()\n"
+                f"t = app.tasks[{legacy!r}]\n"
+                "print('LEGACY_NAME_RESULT=' + json.dumps([t.name, t.run.__module__]))\n"
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", code],
+                cwd=BACKEND_DIR,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+            payload = next(
+                line.removeprefix("LEGACY_NAME_RESULT=")
+                for line in result.stdout.splitlines()
+                if line.startswith("LEGACY_NAME_RESULT=")
+            )
+            name, run_module = json.loads(payload)
+            self.assertEqual(name, legacy, module)
+            self.assertEqual(run_module, "discordbot.membership.tasks", module)
+
     def test_celery_light_imports_under_settings_celery(self) -> None:
         env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings_celery"}
         result = subprocess.run(
@@ -325,7 +359,9 @@ class CelerySettingsBootTest(SimpleTestCase):
             " 'org.internal_client.org_api_sync',"
             " 'opsnotices.internal_client', 'steam.internal_client',"
             " 'events.internal_client',"
-            " 'discordbot.internal_client.discord_state']\n"
+            " 'discordbot.internal_client.discord_state',"
+            " 'common.internal_api.auth', 'events.views.internal',"
+            " 'discordbot.views.internal.events']\n"
             "print(json.dumps({n: n in sys.modules for n in names}))"
         )
         result = subprocess.run(
@@ -358,6 +394,9 @@ class CelerySettingsBootTest(SimpleTestCase):
                 "steam.internal_client": True,
                 "events.internal_client": True,
                 "discordbot.internal_client.discord_state": True,
+                "common.internal_api.auth": False,
+                "events.views.internal": False,
+                "discordbot.views.internal.events": False,
             },
         )
 

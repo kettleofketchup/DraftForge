@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from cacheops import cached_as
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import QuerySet
+from django.http import Http404
 from rest_framework import generics, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import (
@@ -42,20 +44,22 @@ from user.cache import serialize_user_core
 # response. See backend/user/tests/test_cacheops.py for the grep guardrail.
 from user.models import BaseUserProfile, DotaUserProfile, ProfileClaimRequest
 from user.querysets import with_user_profiles
-from user.serializers import UserSerializer
+from user.serializers import PublicUserSerializer, UserSerializer
 from user.steam_accounts import steam_account_id_holder, steam_account_id_identity
 
 log = get_logger(__name__)
+
+MAINTAINER_USERNAMES: tuple[str, ...] = ("kettleofketchup",)
 
 
 @permission_classes((IsStaff,))
 class UserView(viewsets.ModelViewSet):
     serializer_class = UserSerializer
-    # Prefetch the M2M reverse relations that UserSerializer exposes as
-    # role-membership lists. Without these the four SerializerMethodFields
-    # on the list endpoint fire 4·N extra queries on a cold cacheops key.
-    # base_profile is required because nickname/avatar resolve via the
-    # @property on CustomUser, which reads self.base_profile.*.
+    PUBLIC_ACTIONS: frozenset[str] = frozenset({"list", "maintainers"})
+    # Full-shape views: prefetch the M2M reverse relations that
+    # UserSerializer exposes as role-membership lists, else its four
+    # SerializerMethodFields fire 4·N extra queries. base_profile is required
+    # because nickname/avatar resolve via the @property on CustomUser.
     queryset = (
         with_user_profiles(CustomUser.objects.all(), dota=True)
         .prefetch_related(
@@ -78,9 +82,32 @@ class UserView(viewsets.ModelViewSet):
         "trace",
     ]
 
-    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        cache_key = f"user_list:{request.get_full_path()}"
+    def _retrieve_audience(self) -> Literal["public", "full"]:
+        user = self.request.user
+        if not user.is_authenticated:
+            return "public"
+        if user.is_staff or user.is_superuser:
+            return "full"
+        return "full" if str(user.pk) == str(self.kwargs.get("pk")) else "public"
 
+    def _is_public_view(self) -> bool:
+        return self.action in self.PUBLIC_ACTIONS or (
+            self.action == "retrieve" and self._retrieve_audience() == "public"
+        )
+
+    def get_serializer_class(self) -> type[BaseSerializer]:
+        if self._is_public_view():
+            return PublicUserSerializer
+        return super().get_serializer_class()
+
+    def get_queryset(self) -> QuerySet[CustomUser]:
+        if self._is_public_view():
+            return with_user_profiles(CustomUser.objects.all(), dota=True).order_by(
+                "pk"
+            )
+        return super().get_queryset()
+
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         @cached_as(
             CustomUser.objects.all(),
             BaseUserProfile,
@@ -88,7 +115,7 @@ class UserView(viewsets.ModelViewSet):
             # No keep_fresh: it defeats predictable eviction after a profile
             # edit, so nickname/avatar/positions edits would serve stale until
             # TTL. Strict eviction is correct for user payloads.
-            extra=cache_key,
+            extra="user_list:v2",
             timeout=60 * 60,
         )
         def get_data() -> Any:
@@ -99,18 +126,24 @@ class UserView(viewsets.ModelViewSet):
         data = get_data()
         return Response(data)
 
+    @action(detail=False, methods=["get"], url_path="maintainers")
+    def maintainers(self, request: Request) -> Response:
+        queryset = self.get_queryset().filter(username__in=MAINTAINER_USERNAMES)
+        return Response(self.get_serializer(queryset, many=True).data)
+
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         pk = kwargs["pk"]
-        cache_key = f"user_detail:{pk}"
+        if not str(pk).isdecimal():
+            raise Http404
+        cache_key = f"user_detail:{pk}:{self._retrieve_audience()}"
 
         @cached_as(
             CustomUser.objects.filter(pk=pk),
             BaseUserProfile,
             DotaUserProfile,
             # No keep_fresh: its deferred eviction served a stale nickname/avatar
-            # after a profile edit. This is the `/api/users/<pk>/` payload the
-            # profile header reads — strict eviction makes edits reflect without
-            # a manual refresh.
+            # after a profile edit. Keyed by audience so a full payload never
+            # reaches a public viewer.
             extra=cache_key,
             timeout=60 * 60,
         )

@@ -1,11 +1,7 @@
 import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
-import {
-  brandButtonVariants,
-  brandNeutralOpaque,
-  brandNeutralOpaqueLift,
-} from './styles';
+import { brandButtonVariants, brandNeutralOpaqueLift } from './styles';
 
 export type CancelButtonVariant = 'default' | 'success' | 'destructive';
 
@@ -13,21 +9,19 @@ export interface CancelButtonProps extends Omit<
   React.ComponentProps<typeof Button>,
   'variant'
 > {
-  /** Whether to apply the soft-shadow lift (default: true) */
-  depth?: boolean;
-  /** Color variant - 'success' for green cancel (e.g., in warning dialogs) */
+  /** Color variant - 'success' uses the main action gradient (e.g., in warning dialogs) */
   variant?: CancelButtonVariant;
 }
 
 /**
- * A cancel button with outline styling and an optional soft-shadow lift.
+ * A cancel button with outline styling and a soft-shadow lift.
  * Can be wrapped with DialogClose for dialog dismissal.
  *
  * @example
  * ```tsx
  * <CancelButton onClick={handleCancel}>Cancel</CancelButton>
  *
- * // Green cancel button for warning dialogs
+ * // Main action gradient, for warning dialogs
  * <CancelButton variant="success">Cancel</CancelButton>
  *
  * // Red cancel button for destructive emphasis
@@ -44,7 +38,6 @@ const CancelButton = React.forwardRef<HTMLButtonElement, CancelButtonProps>(
     {
       children = 'Cancel',
       className,
-      depth = true,
       variant = 'default',
       touch = true,
       ...props
@@ -52,13 +45,9 @@ const CancelButton = React.forwardRef<HTMLButtonElement, CancelButtonProps>(
     ref,
   ) => {
     const variantStyles = {
-      default: depth ? brandNeutralOpaqueLift : brandNeutralOpaque,
-      success: depth
-        ? brandButtonVariants.success
-        : 'bg-success/80 text-white hover:bg-success/95',
-      destructive: depth
-        ? brandButtonVariants.destructive
-        : 'bg-destructive text-white hover:bg-destructive/90',
+      default: brandNeutralOpaqueLift,
+      success: brandButtonVariants.success,
+      destructive: brandButtonVariants.destructive,
     };
 
     return (

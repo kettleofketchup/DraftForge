@@ -25,11 +25,6 @@ export type TournamentWritePayload = Partial<
 
 const log = getLogger('api');
 
-export async function getTournamentsBasic(): Promise<TournamentsType> {
-  const response = await axios.get<TournamentsType>(`/tournaments-basic/`);
-  return response.data as TournamentsType;
-}
-
 export interface TournamentListFilters {
   organizationId?: number;
   /** The viewer's organizations (`organizations=mine`), resolved by the server. */

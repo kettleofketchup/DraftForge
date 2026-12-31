@@ -46,6 +46,7 @@ import {
   TimezoneField,
   type EventFormDialogHandle,
 } from './form';
+import { applyRosterTemplateErrors } from './form/applyRosterTemplateErrors';
 import {
   applyServerFieldErrors,
   HERO_DRAFT_CONFIG_ERROR_PATHS,
@@ -56,6 +57,12 @@ import {
 } from './form/heroDraftPresetDefaults';
 import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
+import {
+  ROSTER_CONFIG_DEFAULTS,
+  rosterConfigFrom,
+  withDerivedMaxPlayers,
+} from './rosterConfig';
+import { RosterConfigSection } from './RosterConfigSection';
 import {
   createEventInputSchema,
   DISCORD_CONFIG_DEFAULTS,
@@ -152,6 +159,7 @@ export function CreateEventModal({
       ...READY_CHECK_CONFIG_DEFAULTS,
       ...SIGNUP_OPEN_DEFAULTS,
       ...SIGNUP_WINDOW_DEFAULTS,
+      ...ROSTER_CONFIG_DEFAULTS,
       is_recurring: false,
       frequency: Frequency.WEEKLY,
       generate_days_ahead: 7,
@@ -185,6 +193,7 @@ export function CreateEventModal({
         ...discordResetValues(orgDefaults),
         ...signupRulesFrom(orgDefaults),
         ...signupLineFrom(orgDefaults),
+        ...rosterConfigFrom(orgDefaults),
         is_recurring: false,
         frequency: Frequency.WEEKLY,
         generate_days_ahead: 7,
@@ -241,7 +250,7 @@ export function CreateEventModal({
         ...rest
       } = data;
       const shared = {
-        ...rest,
+        ...withDerivedMaxPlayers(rest),
         ...draftSettingsFormToEventFields(
           {
             draft_timer_enabled,
@@ -311,6 +320,8 @@ export function CreateEventModal({
     } catch (error) {
       if (applyServerFieldErrors(form, error, HERO_DRAFT_CONFIG_ERROR_PATHS)) {
         tabs.current?.selectTab('tournament');
+      } else if (applyRosterTemplateErrors(form, error)) {
+        tabs.current?.selectTab('rosters');
       }
       toast.error('Failed to create event');
     } finally {
@@ -450,6 +461,15 @@ export function CreateEventModal({
                 organizationId={organizationId}
               />
             </div>
+          ),
+        },
+        {
+          value: 'rosters',
+          content: (
+            <RosterConfigSection
+              control={form.control}
+              organizationId={organizationId}
+            />
           ),
         },
         {

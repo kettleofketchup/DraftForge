@@ -96,7 +96,7 @@ export const InitDraftButton: React.FC = () => {
             </Button>
           </motion.div>
         </TooltipTrigger>
-        <TooltipContent className="bg-destructive text-white">
+        <TooltipContent className="bg-destructive-fill text-fill-foreground">
           <p>This clears the picks and resets every team to its captain.</p>
         </TooltipContent>
       </Tooltip>

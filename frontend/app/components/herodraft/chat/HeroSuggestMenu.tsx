@@ -111,7 +111,7 @@ export function HeroSuggestMenu({
               onSelect={() => onUnsuggest?.('suggest_ban', target.heroId)}
               data-testid="herodraft-hero-unsuggest-ban"
             >
-              <X className="size-4 text-ban" />
+              <X className="size-4 text-ban-ink" />
               Remove ban suggestion
             </ContextMenuItem>
           ) : (
@@ -120,7 +120,7 @@ export function HeroSuggestMenu({
               onSelect={() => onSuggest('suggest_ban', target.heroId)}
               data-testid="herodraft-hero-suggest-ban"
             >
-              <Ban className="size-4 text-ban" />
+              <Ban className="size-4 text-ban-ink" />
               Suggest ban
             </ContextMenuItem>
           )}

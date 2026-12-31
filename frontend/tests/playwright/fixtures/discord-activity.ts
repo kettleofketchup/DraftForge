@@ -4,7 +4,7 @@
  * protocol (handshake, READY, AUTHORIZE, AUTHENTICATE). The backend half is
  * POST /api/tests/discord-activity/setup/, which binds a voice channel to a
  * hero draft in "Activity Bracket Test" and registers a fake instance with
- * discordbot/activity_fake.py.
+ * discordbot/activity/fake.py.
  */
 
 import type { BrowserContext, FrameLocator, Page } from '@playwright/test';

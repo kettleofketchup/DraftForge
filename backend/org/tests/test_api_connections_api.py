@@ -348,6 +348,10 @@ class ConnectionApiTests(ApiTokenBase):
         self.assertIn("disable_api_connection", actions)
 
     def test_administrative_budget_is_org_scoped(self) -> None:
+        now = timezone.now().replace(second=0, microsecond=0)
+        self.enterContext(
+            patch("org.api_connections.views.timezone.now", return_value=now)
+        )
         for index in range(30):
             self.create(name=f"Connection {index}")
         self.client.force_authenticate(self.admin2)

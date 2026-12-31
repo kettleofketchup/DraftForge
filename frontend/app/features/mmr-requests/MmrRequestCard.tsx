@@ -208,7 +208,7 @@ export function MmrRequestCard({ request, scope }: MmrRequestCardProps) {
 
   return (
     <div
-      className="card-3d rounded-[1.25rem] bg-base-300 p-4 transition-colors hover:bg-base-200 md:p-6"
+      className="card-3d rounded-card bg-base-300 p-4 transition-colors hover:bg-base-200 md:p-6"
       data-testid={`mmr-card-${request.id}`}
     >
       <div className="flex flex-col gap-4 md:flex-row">

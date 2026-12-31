@@ -70,7 +70,7 @@ export function LeaguePopover({ league, children }: LeaguePopoverProps) {
 
           <Link
             to={`/leagues/${league.pk}`}
-            className="flex items-center justify-between text-sm text-primary hover:underline"
+            className="flex items-center justify-between text-sm text-primary [text-decoration-line:var(--link-cue)] hover:underline"
           >
             View League
             <ChevronRight className="w-4 h-4" />

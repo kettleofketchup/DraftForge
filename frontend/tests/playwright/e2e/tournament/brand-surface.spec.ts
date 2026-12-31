@@ -1,6 +1,7 @@
 /** brandBg surfaces (--brand-bg) render their gradient instead of resolving to none. */
 
 import { expect, getTournamentByKey, test } from '../../fixtures';
+import { setThemeCookies } from '../../fixtures/theme';
 
 test.describe('Brand surface background', () => {
   let tournamentPk: number;
@@ -13,10 +14,13 @@ test.describe('Brand surface background', () => {
   });
 
   test('@cicd admin actions dropdown paints the brand gradient', async ({
+    context,
     loginAdmin,
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    // Only a gradient theme paints one here.
+    await setThemeCookies(context, { theme: 'neon' });
     await loginAdmin();
     await page.goto(`/tournament/${tournamentPk}/players`);
     await page

@@ -14,6 +14,12 @@ import {
   HeroDraftConfigStatusSchema,
   HeroDraftSelectionSchema,
 } from '~/components/teamdraft/schemas';
+import {
+  MAYBE_PLACEMENTS,
+  MULTI_ROSTER_FITS,
+  PRE_CULL_PROMOTIONS,
+  rosterConfigSchema,
+} from './rosterConfig';
 
 export const EventState = {
   UPCOMING: 'upcoming',
@@ -61,7 +67,7 @@ export const READY_CHECK_SCOPES = ['main_only', 'main_and_fill'] as const;
 export type ReadyCheckScope = (typeof READY_CHECK_SCOPES)[number];
 export const READY_CHECK_SCOPE_LABELS: Record<ReadyCheckScope, string> = {
   main_only: 'Main roster only',
-  main_and_fill: 'Main roster and fill list',
+  main_and_fill: 'Main roster and waitlist',
 };
 
 export const LOW_COMPLETION_ACTIONS = [
@@ -457,6 +463,11 @@ export const eventSchema = z
     manage_viewer_pk: z.number().int().nullable().optional(),
     user_is_event_operator: z.boolean().default(false),
     can_manage_discord_channels: z.boolean().optional(),
+    roster_template: RosterTemplateSchema.nullable().optional(),
+    maybe_placement: z.enum(MAYBE_PLACEMENTS).optional(),
+    multi_roster_fit: z.enum(MULTI_ROSTER_FITS).optional(),
+    pre_cull_promotion: z.enum(PRE_CULL_PROMOTIONS).optional(),
+    allow_single_game_signups: z.boolean().optional(),
     rosters: z.array(EventRosterOutSchema).optional(),
     _warning: z.string().optional(),
   })
@@ -477,7 +488,7 @@ export const eventSchema = z
 export type EventType = z.infer<typeof eventSchema>;
 
 // backend/events/serializers.py EventSerializer, plus the viewer fields events/views.py adds.
-// backend/events/constants.py RosterPlacement, MaybePlacement, MultiRosterFit, PreCullPromotion.
+// backend/events/constants.py RosterPlacement.
 export const ROSTER_PLACEMENTS = [
   'main',
   'fill',
@@ -485,9 +496,6 @@ export const ROSTER_PLACEMENTS = [
   'out_of_range',
   'none',
 ] as const;
-export const MAYBE_PLACEMENTS = ['separate', 'fill_list'] as const;
-export const MULTI_ROSTER_FITS = ['awaiting_sort', 'first_roster'] as const;
-export const PRE_CULL_PROMOTIONS = ['line_order', 'main_tier0_only'] as const;
 
 export const eventResponseSchema = z.object({
   id: z.number(),
@@ -830,7 +838,7 @@ export const eventSignupSchema = z.object({
   rsvp_class: z.string().default('standard'),
   first_signed_up_at: z.string().nullable().default(null),
   line_rank: z.number().int().nullable().default(null),
-  // Stored by the roster model; not kept current until the placement engine lands.
+  // Kept current by the placement engine.
   roster: z.number().int().nullable().default(null),
   placement: z.enum(ROSTER_PLACEMENTS).default('none'),
   fill_tier: z.number().int().nullable().default(null),
@@ -1371,7 +1379,8 @@ export const createEventInputSchema = eventIdentitySchema
   .merge(dotaLobbyConfigSchema)
   .merge(readyCheckConfigSchema)
   .merge(signupOpenSchema)
-  .merge(signupWindowSchema);
+  .merge(signupWindowSchema)
+  .merge(rosterConfigSchema);
 
 export type CreateEventInput = z.infer<typeof createEventInputSchema>;
 
@@ -1411,6 +1420,7 @@ export const editEventFormSchema = eventIdentitySchema
   .merge(readyCheckConfigSchema)
   .merge(signupOpenSchema)
   .merge(signupWindowSchema)
+  .merge(rosterConfigSchema)
   .superRefine((values, ctx) => {
     refineLobbyPassword(values, ctx);
     refineEventEnd(values, ctx);
@@ -1429,4 +1439,9 @@ export {
 } from './schemas/discordState';
 export type { DiscordEventState } from './schemas/discordState';
 
+export {
+  MAYBE_PLACEMENTS,
+  MULTI_ROSTER_FITS,
+  PRE_CULL_PROMOTIONS,
+} from './rosterConfig';
 export * from './signupHistorySchemas';

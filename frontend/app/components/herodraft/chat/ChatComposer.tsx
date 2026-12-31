@@ -67,7 +67,7 @@ export function ChatComposer({
           aria-keyshortcuts={showHint ? 'Enter' : undefined}
           autoComplete="off"
           className={cn(
-            'peer w-full bg-input border-border placeholder:text-muted-foreground',
+            'peer w-full bg-input border-field placeholder:text-muted-foreground',
             showHint && 'pr-16',
           )}
           data-testid="herodraft-chat-input"

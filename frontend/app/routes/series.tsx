@@ -223,7 +223,7 @@ export default function SeriesPage() {
           <h1 className="text-2xl font-bold">{repeater.name}</h1>
           <Link
             to={`/organizations/${repeater.organization}`}
-            className="text-sm text-muted-foreground hover:text-primary"
+            className="text-sm text-muted-foreground hover:text-primary hover:[text-decoration-line:var(--link-cue)]"
           >
             {repeater.organization_name}
           </Link>

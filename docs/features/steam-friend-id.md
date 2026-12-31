@@ -88,10 +88,10 @@ rather than letting the flagged ID through.
 
 | Entry point | Not found | Unconfirmed |
 |-------------|-----------|-------------|
-| Web **RSVP** / **Tentative** | The signup modal opens with the Friend ID field and "Steam couldn't find N" under it | A warning toast with the notice |
+| Web **Sign Up** / **Maybe** | The signup modal opens with the Friend ID field and "Steam couldn't find N" under it | A warning toast with the notice |
 | Discord **Sign Up** button | A refusal with a **Re-enter Friend ID** button, which reopens the signup modal with the Friend ID field emptied. The bot acknowledges the click before asking Steam, so Discord does not time out | The notice is added to the reply |
 | Discord signup modal | Same as the Sign Up button | Same |
-| Discord **Tentative** button | A refusal asking the member to update the ID on their DraftForge profile, then press Tentative again | Same |
+| Discord **Maybe** button | A refusal asking the member to update the ID on their DraftForge profile, then press Maybe again | Same |
 | ✅ reaction on a signup post | The refusal and the **Re-enter Friend ID** button come by DM | The notice comes by DM |
 
 A member with closed DMs gets nothing for a reaction signup; the outcome is only logged.

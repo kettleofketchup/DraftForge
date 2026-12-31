@@ -9,8 +9,8 @@ from django.conf import settings
 from common.internal_client import transport
 from common.internal_client.transport import InternalAPIUnavailable
 from discordbot.delivery_types import SendOutcome, SendResult
-from discordbot.dm import DMOutcome
-from discordbot.dm_keys import profile_reminder_key, signup_reminder_key
+from discordbot.dm.keys import profile_reminder_key, signup_reminder_key
+from discordbot.dm.send import DMOutcome
 from discordbot.internal_client.discord_state import (
     check_message_log_exists,
     claim_discord_message_log_result,
