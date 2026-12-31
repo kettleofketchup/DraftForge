@@ -5,8 +5,8 @@ from django.utils import timezone
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
-from discordbot import dm_ledger
-from discordbot.dm_ledger import (
+from discordbot.dm import ledger as dm_ledger
+from discordbot.dm.ledger import (
     DM_STALE_CLAIM_S,
     PERMANENT_DM_ERROR_CODES,
     ClaimResult,

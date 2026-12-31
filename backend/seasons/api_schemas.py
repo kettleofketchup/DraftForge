@@ -1,5 +1,5 @@
 from datetime import datetime, time
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from zoneinfo import available_timezones
 
 from pydantic import (
@@ -16,16 +16,27 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from seasons.types import (
+    CANCEL_REASON_MAX,
+    DISCORD_USERNAME_MAX,
+    DISPUTE_REASON_MAX,
     DIVISION_NAME_MAX,
     SEASON_DESCRIPTION_MAX,
     SEASON_NAME_MAX,
+    TEAM_NAME_MAX,
+    TEAM_STATUS_REASON_MAX,
     TIMEZONE_MAX,
     MatchBestOfLiteral,
+    MatchStageLiteral,
+    MatchStatusLiteral,
+    MemberRoleLiteral,
     PlayoffBestOfLiteral,
     PlayoffSizeLiteral,
     PointsModelLiteral,
+    ProposalStatusLiteral,
+    ReportResponseLiteral,
     SeasonFormatLiteral,
     SeasonStatusLiteral,
+    TeamStatusLiteral,
     TiebreakerLiteral,
 )
 
@@ -231,6 +242,7 @@ class SeasonDetail(SeasonSchema):
     playoff_best_of: PlayoffBestOfLiteral
     divisions: list[DivisionOut]
     team_count: int
+    current_round: int | None
     viewer: ViewerBlock
 
 
@@ -243,6 +255,8 @@ class SeasonListItem(SeasonSchema):
     season_starts_at: datetime | None
     format: SeasonFormatLiteral
     team_count: int
+    current_round: int | None
+    total_regular_rounds: int | None
     viewer_can_register: bool
 
 
@@ -253,6 +267,258 @@ class LeagueSeasonsViewer(SeasonSchema):
 class SeasonListOut(SeasonSchema):
     viewer: LeagueSeasonsViewer
     results: list[SeasonListItem]
+
+
+TeamName = Annotated[
+    str,
+    StringConstraints(
+        strict=True, strip_whitespace=True, min_length=1, max_length=TEAM_NAME_MAX
+    ),
+]
+DiscordUsername = Annotated[
+    str,
+    StringConstraints(
+        strict=True,
+        strip_whitespace=True,
+        min_length=1,
+        max_length=DISCORD_USERNAME_MAX,
+    ),
+]
+DecisionReason = Annotated[
+    str,
+    StringConstraints(
+        strict=True, strip_whitespace=True, max_length=TEAM_STATUS_REASON_MAX
+    ),
+]
+ObjectId = Annotated[StrictInt, Field(ge=1)]
+
+
+class MemberRef(SeasonSchema):
+    user_id: ObjectId | None = None
+    discord_username: DiscordUsername | None = None
+
+    @model_validator(mode="after")
+    def exactly_one(self) -> Self:
+        if (self.user_id is None) == (self.discord_username is None):
+            raise PydanticCustomError(
+                "invalid_request",
+                "Give exactly one of user_id or discord_username.",
+            )
+        return self
+
+
+class MemberRefWithRole(MemberRef):
+    role: MemberRoleLiteral = "player"
+
+
+class TeamRegistration(SeasonSchema):
+    name: TeamName
+    members: list[MemberRefWithRole] = Field(default_factory=list, max_length=50)
+
+
+class MemberAdd(MemberRef):
+    role: MemberRoleLiteral = "player"
+    override_mmr_cap: StrictBool = False
+
+
+class MemberRoleChange(SeasonSchema):
+    role: MemberRoleLiteral
+
+
+class TeamRename(SeasonSchema):
+    name: TeamName | None = None
+    captain_user_id: ObjectId | None = None
+
+    @model_validator(mode="after")
+    def something_to_change(self) -> Self:
+        if self.name is None and self.captain_user_id is None:
+            raise PydanticCustomError(
+                "invalid_request", "Give a new name or a new captain."
+            )
+        return self
+
+
+class TeamDecision(SeasonSchema):
+    status: Literal["approved", "rejected"]
+    reason: DecisionReason = ""
+    division_id: ObjectId | None = None
+    override_mmr_cap: StrictBool = False
+
+
+class DivisionAssign(SeasonSchema):
+    division_id: ObjectId
+
+
+class UserSlimOut(SeasonSchema):
+    pk: int
+    username: str
+    nickname: str | None
+    avatar: str | None
+    avatarUrl: str | None
+    discordId: str | None
+    discordNickname: str | None
+
+
+class MemberOut(SeasonSchema):
+    user: UserSlimOut | None
+    role: MemberRoleLiteral
+    league_mmr: int | None
+    is_league_member: bool | None
+
+
+class SeasonTeamOut(SeasonSchema):
+    pk: int
+    name: str
+    status: TeamStatusLiteral
+    status_reason: str
+    division_id: int | None
+    seed: int | None
+    captain: UserSlimOut | None
+    members: list[MemberOut] | None
+    average_mmr: int | None
+    effective_mmr_cap: int | None
+    registered_at: datetime
+
+
+class EligibleUsersOut(SeasonSchema):
+    mode: Literal["search", "exact"]
+    results: list[UserSlimOut]
+
+
+class ScheduleGenerate(SeasonSchema):
+    round: Annotated[StrictInt, Field(ge=1, le=64)] | None = None
+
+
+class TeamSlimOut(SeasonSchema):
+    pk: int
+    name: str
+    status: TeamStatusLiteral
+
+
+class GameOut(SeasonSchema):
+    number: int
+    winner_id: int
+    steam_match_id: int | None
+
+
+STEAM_MATCH_ID_MAX = 2**63 - 1
+
+
+class ReportedGame(SeasonSchema):
+    winner_team_id: ObjectId
+    steam_match_id: Annotated[StrictInt, Field(ge=1, le=STEAM_MATCH_ID_MAX)] | None = (
+        None
+    )
+
+
+MAX_GAMES = 7
+DisputeReason = Annotated[
+    str,
+    StringConstraints(
+        strict=True, strip_whitespace=True, max_length=DISPUTE_REASON_MAX
+    ),
+]
+CancelReason = Annotated[
+    str,
+    StringConstraints(
+        strict=True, strip_whitespace=True, min_length=1, max_length=CANCEL_REASON_MAX
+    ),
+]
+ReportedGames = Annotated[list[ReportedGame], Field(min_length=1, max_length=MAX_GAMES)]
+
+
+class ReportRequest(SeasonSchema):
+    games: ReportedGames
+
+
+class ReportResponseRequest(SeasonSchema):
+    agree: StrictBool
+    reason: DisputeReason = ""
+
+
+class ResultRequest(SeasonSchema):
+    games: Annotated[list[ReportedGame], Field(max_length=MAX_GAMES)] = Field(
+        default_factory=list
+    )
+    forfeit_by: ObjectId | None = None
+    double_forfeit: StrictBool = False
+
+    @model_validator(mode="after")
+    def exactly_one_outcome(self) -> Self:
+        chosen = [bool(self.games), self.forfeit_by is not None, self.double_forfeit]
+        if sum(chosen) != 1:
+            raise PydanticCustomError(
+                "invalid_result",
+                "Give exactly one of games, forfeit_by or double_forfeit.",
+            )
+        return self
+
+
+class CancelRequest(SeasonSchema):
+    reason: CancelReason
+
+
+class RescheduleRequest(SeasonSchema):
+    proposed_at: AwareDatetime
+
+
+class RescheduleRespond(SeasonSchema):
+    accept: StrictBool
+
+
+class ScheduleSet(SeasonSchema):
+    scheduled_at: AwareDatetime
+
+
+class ProposalOut(SeasonSchema):
+    pk: int
+    match_id: int
+    proposed_at: datetime
+    proposed_by_team_id: int
+    status: ProposalStatusLiteral
+    created_at: datetime
+    responded_at: datetime | None
+
+
+class MatchViewerOut(SeasonSchema):
+    can_staff: bool
+    can_report: bool
+    can_respond: bool
+    can_propose_reschedule: bool
+    can_respond_reschedule: bool
+    can_withdraw_reschedule: bool
+
+
+class PendingReschedule(SeasonSchema):
+    pk: int
+    proposed_at: datetime
+    proposed_by_team_id: int
+
+
+class SeasonMatchOut(SeasonSchema):
+    pk: int
+    stage: MatchStageLiteral
+    round: int
+    position: int
+    division_id: int
+    best_of: int
+    team_a: TeamSlimOut | None
+    team_b: TeamSlimOut | None
+    scheduled_at: datetime | None
+    default_slot_at: datetime | None
+    status: MatchStatusLiteral
+    team_a_wins: int
+    team_b_wins: int
+    winner_id: int | None
+    forfeit_by_id: int | None
+    double_forfeit: bool
+    games: list[GameOut]
+    reported_games: list[ReportedGame] | None
+    pending_reschedule: PendingReschedule | None
+    reported_by_team_id: int | None
+    report_response: ReportResponseLiteral | None
+    report_dispute_reason: str | None
+    viewer: MatchViewerOut
 
 
 class SeasonErrorOut(SeasonSchema):
@@ -271,4 +537,23 @@ class SeasonApi(SeasonSchema):
     division: DivisionOut
     season_detail: SeasonDetail
     season_list: SeasonListOut
+    member_ref: MemberRef
+    team_registration: TeamRegistration
+    member_add: MemberAdd
+    member_role_change: MemberRoleChange
+    team_rename: TeamRename
+    team_decision: TeamDecision
+    division_assign: DivisionAssign
+    season_team: SeasonTeamOut
+    eligible_users: EligibleUsersOut
+    schedule_generate: ScheduleGenerate
+    season_match: SeasonMatchOut
+    report_request: ReportRequest
+    report_response_request: ReportResponseRequest
+    result_request: ResultRequest
+    cancel_request: CancelRequest
+    reschedule_request: RescheduleRequest
+    reschedule_respond: RescheduleRespond
+    schedule_set: ScheduleSet
+    proposal: ProposalOut
     error: SeasonErrorOut

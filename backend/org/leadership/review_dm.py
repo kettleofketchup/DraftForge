@@ -9,7 +9,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
-from discordbot import dm_ledger
+from discordbot.dm import ledger as dm_ledger
 from discordbot.models import DMStatus
 from discordbot.schemas import ClickResult, PlannedMessage
 from org.feature_keys import FeatureKey

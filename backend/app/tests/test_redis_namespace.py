@@ -26,7 +26,7 @@ from backend.test_runner import SharedRedisFlush, block_redis_flushes
 from common.cache_reset import reset_stack_cache
 from common.redis_keys import namespaced_key
 from config.celery import app as celery_app
-from discordbot.activity_intent import intent_key
+from discordbot.activity.intent import intent_key
 from discordbot.rate_limit import _acquire_rate_limit_token, rate_limit_key
 from draft.consumers.hero import HeroDraftConsumer
 from draft.consumers.team import DraftConsumer
