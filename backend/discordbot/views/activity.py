@@ -15,16 +15,16 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
-from discordbot.activity_auth import (
+from discordbot.activity.auth import (
     MAX_DATABASE_ID,
     OUT_OF_SCOPE,
     ActivityAuthentication,
     ActivityIdentity,
     scope_allows,
 )
-from discordbot.activity_intent import consume_intent
-from discordbot.activity_menu import external_path, list_drafts
-from discordbot.activity_roles import Role, draft_role
+from discordbot.activity.intent import consume_intent
+from discordbot.activity.menu import external_path, list_drafts
+from discordbot.activity.roles import Role, draft_role
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)

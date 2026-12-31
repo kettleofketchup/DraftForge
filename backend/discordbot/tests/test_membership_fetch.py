@@ -11,7 +11,7 @@ import requests
 from django.conf import settings
 from django.test import SimpleTestCase
 
-from discordbot import membership_fetch as fetch
+from discordbot.membership import fetch
 
 GUILD = "900000000000000070"
 BOT = "900000000000000001"
@@ -33,10 +33,10 @@ def response(status: int, body: Any) -> MagicMock:
 
 class MembershipFetchTests(SimpleTestCase):
     def setUp(self) -> None:
-        self.get_patch = patch("discordbot.membership_fetch.requests.get")
+        self.get_patch = patch("discordbot.membership.fetch.requests.get")
         self.get = self.get_patch.start()
         self.addCleanup(self.get_patch.stop)
-        self.sleep_patch = patch("discordbot.membership_fetch.time.sleep")
+        self.sleep_patch = patch("discordbot.membership.fetch.time.sleep")
         self.sleep = self.sleep_patch.start()
         self.addCleanup(self.sleep_patch.stop)
 
@@ -298,7 +298,7 @@ class MembershipFetchTests(SimpleTestCase):
                 sys.executable,
                 "-I",
                 "-c",
-                "import sys; sys.path.insert(0, '.'); import discordbot.membership_fetch; assert not any(n == 'django' or n.startswith('django.') for n in sys.modules)",
+                "import sys; sys.path.insert(0, '.'); import discordbot.membership.fetch; assert not any(n == 'django' or n.startswith('django.') for n in sys.modules)",
             ],
             cwd=backend,
             capture_output=True,

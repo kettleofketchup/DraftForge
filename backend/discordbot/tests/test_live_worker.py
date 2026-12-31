@@ -18,9 +18,9 @@ from discordbot.internal_client.live_messages import (
     expire_edits,
     finish_edit,
 )
-from discordbot.live_messages import CLAIM_SCAN_LIMIT, track_message
-from discordbot.live_renderers import render_live_message
-from discordbot.live_worker import (
+from discordbot.live.messages import CLAIM_SCAN_LIMIT, track_message
+from discordbot.live.renderers import render_live_message
+from discordbot.live.worker import (
     BATCH_SIZE,
     apply_edit,
     cooldown_remaining,
@@ -56,7 +56,7 @@ def response(status: int, body: object = None) -> requests.Response:
 @override_settings(TEST=False, DISCORD_BOT_TOKEN="test-bot-token")
 class LiveWorkerTests(SimpleTestCase):
     def setUp(self) -> None:
-        client = self.enterContext(patch("discordbot.live_worker.get_redis_client"))
+        client = self.enterContext(patch("discordbot.live.worker.get_redis_client"))
         client.return_value.pttl.return_value = -2
 
     @patch(ACQUIRE)
@@ -250,7 +250,7 @@ class LiveQueueScanTests(EventTestCase):
         other_event.save(update_fields=["name"])
         with (
             ledger_bridge(),
-            patch("discordbot.live_worker.cooldown_remaining", return_value=0),
+            patch("discordbot.live.worker.cooldown_remaining", return_value=0),
             patch(ACQUIRE),
             patch(
                 HTTP, return_value=response(200, {"id": "2000", "channel_id": "102"})

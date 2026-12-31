@@ -36,8 +36,8 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from common.utils import isTestEnvironment
-from discordbot.membership_fetch import AccessProof, roster_digest
-from discordbot.membership_schemas import DiscordMemberPayload, Snowflake
+from discordbot.membership.fetch import AccessProof, roster_digest
+from discordbot.membership.schemas import DiscordMemberPayload, Snowflake
 from discordbot.models import DiscordMembershipSource
 from org.discord_sync import checks, config, runs, sources
 from org.discord_sync.gates import request_member_check
