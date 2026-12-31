@@ -336,3 +336,4 @@ docker/.env.slot
 
 # just ci::timing output
 /.ci-timing/
+frontend/tests/playwright/e2e/visual/*-snapshots/

@@ -127,7 +127,7 @@ function MmrRow({
               href={mmrScreenshotUrl(pending.id)}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+              className="inline-flex items-center gap-1 text-primary underline-offset-4 [text-decoration-line:var(--link-cue)] hover:underline"
               data-testid={`mmr-pending-screenshot-${pending.id}`}
             >
               View screenshot

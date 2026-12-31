@@ -6,9 +6,9 @@ from typing import Any
 from pydantic import ValidationError
 from rest_framework import serializers
 
-from app.auth import InternalServiceUser
 from app.models import CustomUser
 from common.game import GameType
+from common.internal_api.auth import InternalServiceUser
 from events.constants import LINE_EXCLUDED_STATUSES, SignupStatus
 from events.eligibility.fixes import resolve_reason
 from events.eligibility.steam import event_requires_friend_id

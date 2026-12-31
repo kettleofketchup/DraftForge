@@ -50,7 +50,7 @@ function SuggestionBody({
       <Badge
         className={cn(
           'border-transparent px-1.5 text-[10px] font-semibold',
-          isPick ? 'bg-pick-surface text-pick' : 'bg-ban-surface text-ban',
+          isPick ? 'bg-pick-surface text-pick' : 'bg-ban-surface text-ban-ink',
         )}
       >
         {isPick ? 'PICK' : 'BAN'}
@@ -82,7 +82,7 @@ function WithdrawalBody({
       <Badge
         className={cn(
           'border-transparent px-1.5 text-[10px] font-semibold opacity-70',
-          isPick ? 'bg-pick-surface text-pick' : 'bg-ban-surface text-ban',
+          isPick ? 'bg-pick-surface text-pick' : 'bg-ban-surface text-ban-ink',
         )}
       >
         {isPick ? 'PICK' : 'BAN'}

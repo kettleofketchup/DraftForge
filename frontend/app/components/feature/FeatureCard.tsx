@@ -262,7 +262,7 @@ export const FeatureCard = ({
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay }}
-        className={`bg-base-200/50 backdrop-blur border border-primary/10 hover:border-primary/30 transition-all duration-300 hover:shadow-lg hover:shadow-primary/5 relative ${comingSoon ? 'opacity-75' : ''} p-8`}
+        className={`bg-base-200/50 backdrop-blur border border-primary/10 hover:border-primary/30 transition-all duration-300 hover:shadow-lg hover:shadow-primary/5 relative rounded-section card-edge ${comingSoon ? 'opacity-75' : ''} p-8`}
         onMouseEnter={handlePrefetchVideos}
       >
         {/* Status Badge - Top Right of Card */}
@@ -337,7 +337,7 @@ export const FeatureCard = ({
                     </div>
                   </div>
                   <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-2">
-                    <span className="text-xs text-white/80">
+                    <span className="text-xs text-on-media/80">
                       Click to view
                       {hasBothTabs && ' (GIF & Video)'}
                     </span>
@@ -397,12 +397,18 @@ export const FeatureCard = ({
         {/* Tabbed content if we have both quick preview and full video */}
         {hasBothTabs ? (
           <Tabs defaultValue="quick">
-            <TabsList className="grid w-full grid-cols-2 mb-4">
-              <TabsTrigger value="quick" className="flex items-center gap-2">
+            <TabsList className="grid w-full grid-cols-2 items-stretch mb-4">
+              <TabsTrigger
+                value="quick"
+                className="flex items-center gap-2 whitespace-normal px-0 sm:px-4"
+              >
                 <ImageIcon className="w-4 h-4" />
                 Quick Preview
               </TabsTrigger>
-              <TabsTrigger value="full" className="flex items-center gap-2">
+              <TabsTrigger
+                value="full"
+                className="flex items-center gap-2 whitespace-normal px-0 sm:px-4"
+              >
                 <Film className="w-4 h-4" />
                 Full Video
               </TabsTrigger>
@@ -431,7 +437,7 @@ export const FeatureCard = ({
               href={docsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-sm text-primary hover:text-primary/80 transition-colors"
+              className="inline-flex items-center gap-1 text-sm text-primary [text-decoration-line:var(--link-cue)] hover:text-primary/80 transition-colors"
             >
               <BookOpen className="w-4 h-4" />
               View documentation

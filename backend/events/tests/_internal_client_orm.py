@@ -35,10 +35,8 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from app.auth import InternalServiceUser
-from app.views import internal as internal_views
+from common.internal_api.auth import InternalServiceUser
 from common.internal_client import transport
-from discordbot import internal_signup_delivery_views as delivery_views
 from discordbot.delivery_types import ClaimResult
 from discordbot.internal_client import discord_state
 from discordbot.internal_client.discord_state import (
@@ -58,6 +56,8 @@ from discordbot.models import (
     DiscordMessageLog,
 )
 from discordbot.schemas import DiscordEventStateSchema, MessageLogSchema
+from discordbot.views.internal import events as internal_event_views
+from discordbot.views.internal import signup_delivery as delivery_views
 from events import internal_client as events_internal_client
 from events.models import Event, EventSignup, RepeaterSubscription
 from events.ready_check import (
@@ -78,7 +78,7 @@ _INTERNAL_VIEWS: dict[str, Callable[..., Any]] = {
     "/discord/signup-delivery/sending/": delivery_views.mark_signup_delivery_sending,
     "/discord/signup-delivery/complete/": delivery_views.complete_signup_delivery,
     "/discord/signup-delivery/blocked/": delivery_views.signup_delivery_blocked,
-    "/discord/signup-message/clear/": internal_views.clear_event_signup_state,
+    "/discord/signup-message/clear/": internal_event_views.clear_event_signup_state,
 }
 
 
@@ -453,7 +453,7 @@ def _create_or_update_announcement_orm(**data):
 def _get_repeater_subscribers_orm(repeater_id):
     """Read RepeaterSubscriptions from the ORM and return RepeaterSubscriberSchema list.
 
-    Mirrors what app/views/internal.py exposes — only subscribers with a
+    Mirrors what events/views/internal.py exposes — only subscribers with a
     non-empty discord_id are returned (DM target has to exist).
     """
 

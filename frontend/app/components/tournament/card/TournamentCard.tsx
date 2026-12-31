@@ -326,9 +326,9 @@ export const TournamentCard: React.FC<Props> = React.memo(
             <Item size="sm" variant="muted" className="!p-1.5 min-w-0">
               <ItemMedia
                 variant="icon"
-                className="!size-6 bg-secondary/20 border-secondary/30"
+                className="!size-6 bg-secondary-ink/20 border-secondary-ink/30"
               >
-                <Swords className="size-3 text-secondary" aria-hidden />
+                <Swords className="size-3 text-secondary-ink" aria-hidden />
               </ItemMedia>
               <ItemContent className="!gap-0 min-w-0">
                 <ItemTitle className="!text-xs text-muted-foreground">
@@ -388,9 +388,9 @@ export const TournamentCard: React.FC<Props> = React.memo(
             <Item size="sm" variant="muted" className="!p-1.5 min-w-0">
               <ItemMedia
                 variant="icon"
-                className="!size-6 bg-accent/20 border-accent/30"
+                className="!size-6 bg-accent-ink/20 border-accent-ink/30"
               >
-                <Users className="size-3 text-accent" aria-hidden />
+                <Users className="size-3 text-accent-ink" aria-hidden />
               </ItemMedia>
               <ItemContent className="!gap-0 min-w-0">
                 <ItemTitle className="!text-xs text-muted-foreground">

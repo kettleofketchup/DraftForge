@@ -1,33 +1,18 @@
+import { Tooltip } from '@radix-ui/react-tooltip';
+import { motion } from 'framer-motion';
 import { Beer, Binary, Code, Gamepad2, HeartPlus } from 'lucide-react';
 import { Badge } from '~/components/ui/badge';
 import { PrimaryButton } from '~/components/ui/buttons';
-import { UserAvatar } from '~/components/user/UserAvatar';
-import { useResolvedUsers } from '~/hooks/useResolvedUsers';
-import { getLogger } from '~/lib/logger';
-import { useUserStore } from '~/store/userStore';
-
 import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from '~/components/ui/tooltip';
-const log = getLogger('MaintainerSection');
+import { UserAvatar } from '~/components/user/UserAvatar';
+import { useMaintainers } from '~/hooks/useMaintainers';
 
-import { Tooltip } from '@radix-ui/react-tooltip';
-import { motion } from 'framer-motion';
-import { useEffect } from 'react';
 export function MaintainerSection() {
-  log.debug('Rendering MaintainerSection component');
-  const globalUserPks = useUserStore((state) => state.globalUserPks);
-  const users = useResolvedUsers(globalUserPks);
-  const getUsers = useUserStore((state) => state.getUsers);
-  const getKettle = () =>
-    users.find((user) => user.username === 'kettleofketchup');
-  useEffect(() => {
-    if (!getKettle()) {
-      getUsers();
-    }
-  }, []);
+  const { data } = useMaintainers();
 
   const buymeabeerContent = () => {
     'https://buymeabeer.com/kettleofketchup';
@@ -64,14 +49,14 @@ export function MaintainerSection() {
       whileHover={{ scale: 1.01 }}
       whileFocus={{ scale: 1.01 }}
     >
-      <div className="bg-base-200/50 backdrop-blur border border-primary/10 hover:border-primary/30 transition-all duration-300 p-8">
+      <div className="bg-base-200/50 backdrop-blur border border-primary/10 hover:border-primary/30 transition-all duration-300 p-8 rounded-section card-edge">
         <div className="flex flex-col gap-2 p-6">
           <div className="flex items-center gap-4 mb-6">
             <div className="hover:animate-spin">
-              <UserAvatar user={getKettle()} size="xl" />
+              <UserAvatar user={data?.[0]} size="xl" />
             </div>
             <div>
-              <h2 className="text-role-admin text-xl font-semibold leading-snug">
+              <h2 className="text-role-admin-ink text-xl font-semibold leading-snug">
                 KettleOfKetchup
               </h2>
               <p className="text-base-content/70">Site Owner & Developer</p>
@@ -79,7 +64,7 @@ export function MaintainerSection() {
           </div>
 
           <div className="bg-base-content/5 rounded-lg p-6 border border-base-content/10">
-            <h3 className="text-xl font-semibold text-role-admin mb-3">
+            <h3 className="text-xl font-semibold text-role-admin-ink mb-3">
               About Me
             </h3>
             <p className="text-base-content mb-4">
@@ -90,11 +75,11 @@ export function MaintainerSection() {
               DraftForge remains a cutting-edge solution for gaming communities.
             </p>
             <div className="flex flex-wrap gap-2">
-              <Badge className="bg-role-staff text-white">
+              <Badge className="bg-role-staff text-on-media">
                 <Code />
                 Software Developer
               </Badge>
-              <Badge className="bg-role-admin text-white">
+              <Badge className="bg-role-admin text-on-media">
                 <Binary />
                 Exploitation Dev
               </Badge>

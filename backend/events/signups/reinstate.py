@@ -17,13 +17,14 @@ from events.models import Event, EventSignup, ReadyCheck, SignupLedgerEntry
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE, ReadyCheckEntryState
 from events.ready_check_core import enrol_signup_if_live, live_ready_check
 from events.roster import _roster_add_if_joins
+from events.rosters.maybe import maybe_on_fill_list, place_maybe, restricted_to_maybe
 from events.rosters.placement import (
     apply_decision,
+    clear_placement,
     decide_placement,
-    event_rosters,
     next_waitlist_position,
     refill_event,
-    seat_on,
+    return_placement,
     sync_placement_from_status,
 )
 from events.schemas import SignupSnapshot
@@ -66,6 +67,8 @@ def reinstate_signup(
       - roll_call:    CANCELLED or REJECTED → APPROVED, so the player
                       reappears in the Awaiting Confirmation list and admins
                       can re-confirm without leaving the rollcall screen.
+    Either way the row is placed on the roster its gates pick. A Maybe stays a
+    Maybe: on the fill list with ``maybe_placement=fill_list``, else tentative.
     DROPPED is reinstated like CANCELLED, by staff only; a DROPPED entry in
     the live ready check becomes EXCUSED.
     Staff reinstate with withdrawal history restores the recorded line place
@@ -117,16 +120,17 @@ def reinstate_signup(
             for_staff_placement=for_staff_placement,
             waitlisted=False,
         )
-        signup.status = SignupStatus.APPROVED
         signup.waitlist_position = None
-        signup.commitment = Commitment.MAIN
+        if signup.commitment == Commitment.MAYBE:
+            placed = _place_returning_maybe(signup, locked)
+        else:
+            signup.status = SignupStatus.APPROVED
+            placed = return_placement(signup, locked)
         cleared = clear_eligibility(signup)
-        placed = seat_on(signup, signup.roster or event_rosters(locked)[0])
         signup.save(
             update_fields=[
                 "status",
                 "waitlist_position",
-                "commitment",
                 *cleared,
                 *placed,
                 *_reinstate_restamp(signup, restamp),
@@ -178,25 +182,25 @@ def reinstate_signup(
             actor=actor,
             reason=reason,
         )
-    decision = decide_placement(locked, signup.user_id)
-    placed = apply_decision(
-        signup,
-        decision,
-        seated_status=_decide_signup_status(locked, decided),
-        event=locked,
-    )
+    if signup.commitment == Commitment.MAYBE:
+        placed = _place_returning_maybe(signup, locked)
+    else:
+        placed = apply_decision(
+            signup,
+            decide_placement(locked, signup.user_id),
+            seated_status=_decide_signup_status(locked, decided),
+            event=locked,
+        )
     waitlisted = signup.status == SignupStatus.WAITLISTED
     restamp = _reinstate_restamp_reason(
         signup, locked, for_staff_placement=for_staff_placement, waitlisted=waitlisted
     )
     if not waitlisted:
         _roster_add_if_joins(signup)
-    signup.commitment = Commitment.MAIN
     stamped = stamp_eligibility(signup, result)
     signup.save(
         update_fields=[
             *placed,
-            "commitment",
             *placement_fields,
             *stamped,
             *_reinstate_restamp(signup, restamp),
@@ -215,6 +219,17 @@ def reinstate_signup(
     invalidate_after_commit(signup, event)
     transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
     return signup
+
+
+def _place_returning_maybe(signup: EventSignup, event: Event) -> list[str]:
+    """A Maybe comes back a Maybe: on the fill list, or tentative off every list."""
+    if maybe_on_fill_list(event):
+        placed = place_maybe(signup, event=event)
+        signup.placement_locked = restricted_to_maybe(event, signup.user_id)
+        return placed
+    signup.status = SignupStatus.TENTATIVE
+    signup.waitlist_position = None
+    return ["status", "waitlist_position", *clear_placement(signup)]
 
 
 def _reinstate_in_place(

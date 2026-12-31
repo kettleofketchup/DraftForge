@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from discordbot import membership_limits as limits
+from discordbot.membership import limits
 from org.models import OrgDiscordMembershipSync, OrgLog
 from telemetry.logging import get_logger
 

@@ -16,8 +16,11 @@ from app.models import GameType
 from discordbot.payloads import V2_FLAG
 from events.constants import (
     SEAT_HOLDING_STATUSES,
+    Commitment,
     EventState,
+    MaybePlacement,
     RosterPlacement,
+    SeatKind,
     SignupCloseMode,
     SignupRank,
 )
@@ -127,6 +130,11 @@ def signup_window_lines(event: "EmbedEvent") -> list[str]:
 
 DECLINED_STATUSES = {"cancelled", "rejected", "dropped"}
 CONFIRMED_STATUSES = {"confirmed", "approved"}
+
+
+def _shows_tentative(event: "EmbedEvent", tentative: Sequence[object]) -> bool:
+    """Waitlist-Maybe events show Maybes on the waitlist; the Maybe field shows only legacy rows."""
+    return bool(tentative) or event.maybe_placement != MaybePlacement.FILL_LIST
 
 
 def _holds_seat(signup: _SeatListed) -> bool:
@@ -325,13 +333,14 @@ def build_announcement_embeds(
     )
 
     tentative = [s for s in all_signups if s.status == "tentative"]
-    participant_fields.append(
-        {
-            "name": f"\u2753 Tentative ({len(tentative)})",
-            "value": _user_list(tentative),
-            "inline": True,
-        }
-    )
+    if _shows_tentative(event, tentative):
+        participant_fields.append(
+            {
+                "name": f"\u2753 Maybe ({len(tentative)})",
+                "value": _user_list(tentative),
+                "inline": True,
+            }
+        )
 
     participants_embed = {
         "color": COLOR_ANNOUNCEMENT,
@@ -356,8 +365,8 @@ def _fill_line_key(signup: "EventSignupSchema") -> tuple[int, int, str, int, int
 WAITLIST_ICON = "\U0001f4cb"
 WAITLIST_MAX_LINES = 40
 HELD_GROUPS: tuple[tuple[str, str], ...] = (
-    (RosterPlacement.AWAITING_SORT, "\u23f3 Awaiting sort"),
-    (RosterPlacement.OUT_OF_RANGE, "\U0001f6ab Out of range"),
+    (RosterPlacement.AWAITING_SORT, "\u23f3 Awaiting roster"),
+    (RosterPlacement.OUT_OF_RANGE, "\U0001f6ab Outside skill range"),
 )
 
 
@@ -374,8 +383,11 @@ def _roster_names(event: "EmbedEvent") -> list[tuple[int, str]]:
 
 def _waitlist_line(signup: "EventSignupSchema", idx: int | None) -> str:
     name = signup.display_name
-    if signup.fill_tier:
-        name = f"{name} *(tier {signup.fill_tier})*"
+    notes = [f"tier {signup.fill_tier}"] if signup.fill_tier else []
+    if signup.commitment == Commitment.MAYBE:
+        notes.append("Maybe")
+    if notes:
+        name = f"{name} *({', '.join(notes)})*"
     return f"> {idx}. {name}" if idx is not None else f"> {name}"
 
 
@@ -439,6 +451,74 @@ def build_waitlist_fields(
         if len(rows) > len(shown):
             lines.append(f"> *and {len(rows) - len(shown)} more...*")
         fields.extend(_split_field(f"{label} ({len(rows)})", lines))
+    return fields
+
+
+SEAT_KIND_LABELS: dict[str, str] = {
+    SeatKind.RESERVED: "Reserved",
+    SeatKind.CAPTAIN: "Captain",
+    SeatKind.PRIORITY: "Priority",
+    SeatKind.HELD: "Held",
+}
+OPEN_SEATS_HEADING = "\U0001f39f\ufe0f Open staff seats"
+HELD_SEATS_HEADING = "\U0001f512 Held seats"
+
+
+class _SeatRow:
+    """ORM seats name the occupant ``signup_id``; API seats name it ``signup``."""
+
+    def __init__(self, kind: str, label: str, signup: int | None, seat_id: int) -> None:
+        self.kind, self.label, self.signup, self.id = kind, label, signup, seat_id
+
+    @classmethod
+    def of(cls, seat: Any) -> "_SeatRow":
+        signup = getattr(seat, "signup_id", None)
+        if signup is None and isinstance(getattr(seat, "signup", None), int):
+            signup = seat.signup
+        return cls(str(seat.kind), seat.label, signup, seat.id)
+
+
+def special_seats(event: "EmbedEvent") -> list[tuple[str, _SeatRow]]:
+    """(roster name, seat) for every special seat; the name only with 2+ rosters."""
+    if getattr(event, "pk", None) is None:
+        return []
+    rosters = getattr(event, "rosters", None)
+    if rosters is None:
+        return []
+    items = list(rosters.all() if hasattr(rosters, "all") else rosters)
+    items.sort(key=lambda r: (r.order, r.id))
+    named = len(items) > 1
+    out: list[tuple[str, _SeatRow]] = []
+    for roster in items:
+        seats = roster.seats.all() if hasattr(roster.seats, "all") else roster.seats
+        for seat in sorted(seats, key=lambda seat: seat.id):
+            out.append((roster.name if named else "", _SeatRow.of(seat)))
+    return out
+
+
+def _seat_name(seat: _SeatRow) -> str:
+    return seat.label or SEAT_KIND_LABELS.get(seat.kind, seat.kind.title())
+
+
+def build_open_seat_fields(
+    seats: Sequence[tuple[str, _SeatRow]],
+) -> list[dict[str, Any]]:
+    """Empty special seats: staff seats and held seats in their own fields."""
+    groups: list[tuple[str, list[str]]] = [
+        (OPEN_SEATS_HEADING, []),
+        (HELD_SEATS_HEADING, []),
+    ]
+    for roster_name, seat in seats:
+        if seat.signup:
+            continue
+        line = f"> {_seat_name(seat)}"
+        if roster_name:
+            line = f"{line} \u00b7 {roster_name}"
+        groups[1 if seat.kind == SeatKind.HELD else 0][1].append(line)
+    fields: list[dict[str, Any]] = []
+    for heading, lines in groups:
+        if lines:
+            fields.extend(_split_field(f"{heading} ({len(lines)})", lines))
     return fields
 
 
@@ -522,15 +602,24 @@ def build_announcement_v2(
     count = len(active)
     max_display = str(event.max_players) if event.max_players else "\u221e"
 
+    seats = special_seats(event)
+    seat_tags = {
+        seat.signup: _seat_name(seat) for _roster, seat in seats if seat.signup
+    }
+
     class _PendingStrip:
         """Wraps signup with blockquote + pending suffix for non-confirmed."""
 
         def __init__(self, s: _Listed, idx: int) -> None:
             self.status = s.status
+            name = s.display_name
+            tag = seat_tags.get(getattr(s, "id", None))
+            if tag:
+                name = f"{name} \u00b7 {tag}"
             if s.status in CONFIRMED_STATUSES:
-                self.display_name = f"> {idx}. {s.display_name}"
+                self.display_name = f"> {idx}. {name}"
             else:
-                self.display_name = f"> {idx}. *{s.display_name} (pending)*"
+                self.display_name = f"> {idx}. *{name} (pending)*"
 
     pending_signups = [_PendingStrip(s, i) for i, s in enumerate(active, 1)]
     for field in build_user_list_fields(
@@ -540,6 +629,7 @@ def build_announcement_v2(
         numbered=False,
     ):
         fields.append(field)
+    fields.extend(build_open_seat_fields(seats))
 
     # Declined
     declined = [s for s in all_signups if s.status in DECLINED_STATUSES]
@@ -551,15 +641,16 @@ def build_announcement_v2(
         }
     )
 
-    # Tentative
+    # Maybe
     tentative = [s for s in all_signups if s.status == "tentative"]
-    fields.append(
-        {
-            "name": f"\u2753 Tentative ({len(tentative)})",
-            "value": _user_list_quoted(tentative),
-            "inline": True,
-        }
-    )
+    if _shows_tentative(event, tentative):
+        fields.append(
+            {
+                "name": f"\u2753 Maybe ({len(tentative)})",
+                "value": _user_list_quoted(tentative),
+                "inline": True,
+            }
+        )
 
     waitlisted = [s for s in all_signups if s.status == "waitlisted"]
     fields.extend(build_waitlist_fields(event, waitlisted))

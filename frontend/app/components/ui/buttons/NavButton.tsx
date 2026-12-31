@@ -17,8 +17,6 @@ export interface NavButtonProps extends Omit<
 > {
   /** Navigation direction - determines icon and default text */
   direction?: NavDirection;
-  /** Whether to apply the soft-shadow lift (default: true) */
-  depth?: boolean;
 }
 
 const directionConfig: Record<
@@ -35,7 +33,7 @@ const directionConfig: Record<
 };
 
 /**
- * A navigation button with sky blue theme styling and a soft-shadow lift.
+ * A navigation button with the main action gradient and a soft-shadow lift.
  * Used for navigation between pages or items.
  *
  * @example
@@ -46,10 +44,7 @@ const directionConfig: Record<
  * ```
  */
 const NavButton = React.forwardRef<HTMLButtonElement, NavButtonProps>(
-  (
-    { direction, children, className, depth = true, touch = true, ...props },
-    ref,
-  ) => {
+  ({ direction, children, className, touch = true, ...props }, ref) => {
     const config = direction ? directionConfig[direction] : null;
     const Icon = config?.icon;
 
@@ -58,12 +53,13 @@ const NavButton = React.forwardRef<HTMLButtonElement, NavButtonProps>(
         ref={ref}
         touch={touch}
         className={cn(
-          depth && buttonLift,
-          depth && buttonDisabled,
+          buttonLift,
+          buttonDisabled,
           brandGradient,
           brandGlowLift,
-          '[text-shadow:_0_1px_2px_rgba(0,0,0,0.5)]',
-          '[&_svg]:text-white [&_svg]:drop-shadow-[1px_1px_1px_rgba(0,0,0,0.5)]',
+          '[text-shadow:var(--label-shadow-soft)]',
+          // Not text-current: a theme can mute a disabled label but not its icon.
+          '[&_svg]:text-primary-fill-foreground disabled:[&_svg]:text-disabled-icon [&_svg]:drop-shadow-[var(--icon-shadow-soft)]',
           className,
         )}
         {...props}

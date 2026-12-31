@@ -3,7 +3,12 @@ import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { FastTooltip } from '~/components/ui/tooltip';
 import { cn } from '~/lib/utils';
-import { brandGlowLift, brandGradient, buttonLift } from '../styles';
+import {
+  brandGlowLift,
+  brandGradient,
+  buttonLift,
+  iconOnFill,
+} from '../styles';
 
 export interface ViewIconButtonProps extends Omit<
   React.ComponentProps<typeof Button>,
@@ -34,7 +39,7 @@ const ViewIconButton = React.forwardRef<HTMLButtonElement, ViewIconButtonProps>(
           brandGradient,
           buttonLift,
           brandGlowLift,
-          '[&_svg]:text-white [&_svg]:drop-shadow-[1px_1px_1px_rgba(0,0,0,0.5)]',
+          iconOnFill,
           className,
         )}
         {...props}

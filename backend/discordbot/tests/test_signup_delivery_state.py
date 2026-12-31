@@ -12,7 +12,6 @@ from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from discordbot import signup_delivery as delivery
 from discordbot.delivery_types import (
     ChannelKind,
     DeliveryFailure,
@@ -27,7 +26,8 @@ from discordbot.models import (
     SignupDeliveryStatus,
     SignupPostDeliveryState,
 )
-from discordbot.signup_delivery import (
+from discordbot.signups import delivery
+from discordbot.signups.delivery import (
     BeginOutcome,
     begin_signup_attempt,
     mark_signup_sending,
@@ -467,7 +467,10 @@ class SignupCompletionTest(TestCase):
             now += timedelta(minutes=delay)
         with (
             self.settings(INTERNAL_SERVICE_TOKEN="synthetic-token"),
-            patch("app.views.internal.tz.now", return_value=now + timedelta(hours=2)),
+            patch(
+                "discordbot.views.internal.message_log.tz.now",
+                return_value=now + timedelta(hours=2),
+            ),
         ):
             response = APIClient().post(
                 "/api/internal/discord/sweep-stale-leases/",
@@ -600,7 +603,7 @@ class SignupCompletionTest(TestCase):
         mark_signup_sending(self.event.pk, 0, decision.attempt_token, log.pk)
         with (
             patch(
-                "discordbot.signup_delivery.invalidate_after_commit",
+                "discordbot.signups.delivery.invalidate_after_commit",
                 side_effect=RuntimeError("synthetic failure"),
             ),
             self.assertRaises(RuntimeError),

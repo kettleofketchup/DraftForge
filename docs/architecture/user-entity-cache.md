@@ -215,6 +215,14 @@ Key features:
 - **Reference preservation** — unchanged entities keep their object identity (prevents React re-renders)
 - **Secondary indexes** — fast O(1) lookups by Discord ID, Steam Account ID, etc.
 
+Rows from the public roster (`GET /api/users/`) carry only the public subset (`pk`, names,
+avatar, `discordId`, `steam_account_id`, `positions`), enough for these indexes. Privilege and
+role fields come from `/api/current_user`, never from the roster. The per-user detail endpoint
+(`GET /api/users/<pk>/`) returns them only to that user and to site staff; everyone else gets
+the same public subset. Its server-side response cache is keyed per audience
+(`user_detail:<pk>:public` and `user_detail:<pk>:full`), so a full payload is never served to
+a public viewer.
+
 ```typescript
 const adapter = createEntityAdapter<UserEntry>({
   schema: CoreUserSchema,
@@ -426,7 +434,7 @@ sequenceDiagram
 | `backend/org/mmr.py` | Per-game org MMR reads, writes and prefetch |
 | `backend/league/serializers.py` | `LeagueUserSerializer` (league-scoped MMR) |
 | `backend/tournament/views/*.py`, `backend/draft/views/team_api.py` | Inject `_users` dict on tournament/draft GET responses |
-| `backend/draft/consumers/team.py` | Injects `_users` dict on team-draft WebSocket state (via `draft/services/team_state.py`) |
+| `backend/draft/consumers/team.py` | Injects `_users` dict and its `_users_v` fingerprint on team-draft WebSocket state (via `draft/services/team_state.py`); omits `_users` per connection when unchanged, once the client sent `hello` |
 | `backend/draft/services/team_broadcast.py` | Injects `_users` dict on the draft-group broadcast only (via `draft/services/team_state.py`); the tournament group gets just the draft id |
 
 ### Frontend
@@ -436,6 +444,7 @@ sequenceDiagram
 | `frontend/app/lib/entityAdapter.ts` | Generic entity adapter (schema-driven, indexed) |
 | `frontend/app/lib/entityAdapter.test.ts` | Unit tests for the adapter |
 | `frontend/app/lib/hydrateTournament.ts` | Resolves PK references using `_users` dict |
+| `frontend/app/store/draftWebSocketStore.ts` | Keeps the last draft-socket `_users` map and fills omitted ones from `_users_v`; sends `users_request` when it has no matching map; hydrates teams with `hydrateTeam` from `lib/hydrateTournament.ts` |
 | `frontend/app/store/userCacheStore.ts` | Zustand store with scoped upsert and staleness |
 | `frontend/app/store/userCacheTypes.ts` | `UserEntry`, `OrgUserData`, `LeagueUserData`, `UpsertContext` |
 | `frontend/app/store/selectOrgMmr.ts` | `selectOrgMmr` / `useOrgMmr`: org MMR for one game |

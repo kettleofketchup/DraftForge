@@ -74,13 +74,15 @@ export const CaptainTable: React.FC = () => {
               <TableRow key={`TeamTableRow-${user.pk}`}>
                 <TableCell>
                   <PlayerPopover player={user}>
-                    <div className="flex items-center gap-2 hover:text-primary transition-colors">
+                    <div className="flex items-center gap-2 group/name hover:text-primary transition-colors">
                       <UserAvatar
                         user={user}
                         size="md"
                         className="hover:ring-2 hover:ring-primary transition-all"
                       />
-                      <span>{DisplayName(user)}</span>
+                      <span className="group-hover/name:[text-decoration-line:var(--link-cue)]">
+                        {DisplayName(user)}
+                      </span>
                     </div>
                   </PlayerPopover>
                 </TableCell>

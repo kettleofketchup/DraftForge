@@ -193,7 +193,7 @@ export const UserStrip = memo(
           <TooltipTrigger asChild>
             <Badge
               variant="outline"
-              className="px-1.5 py-0 text-xs font-mono cursor-help text-white"
+              className="px-1.5 py-0 text-xs font-mono cursor-help text-foreground-strong"
               data-testid="user-strip-org-mmr"
             >
               <span>{orgMmrPrefix(gameType)}</span>
@@ -222,7 +222,7 @@ export const UserStrip = memo(
           <TooltipTrigger asChild>
             <Badge
               variant="secondary"
-              className="px-1.5 py-0 text-xs font-mono cursor-help bg-primary/20 text-white"
+              className="px-1.5 py-0 text-xs font-mono cursor-help bg-primary/20 text-foreground-strong"
             >
               <span>L:</span>
               <span className="ml-0.5 inline-block min-w-[6ch] text-right">
@@ -298,7 +298,7 @@ export const UserStrip = memo(
           <PlayerPopover player={user} statsLeagueId={statsLeagueId}>
             <span
               className={cn(
-                'text-sm font-medium cursor-pointer hover:text-primary transition-colors leading-tight inline-block truncate',
+                'text-sm font-medium cursor-pointer hover:text-primary hover:[text-decoration-line:var(--link-cue)] transition-colors leading-tight inline-block truncate',
                 // Fixed width when capped so MMR column lines up across rows.
                 nameMaxLength == null
                   ? showStats

@@ -95,7 +95,7 @@ function SteamVerificationActions({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem
-            className="text-warning focus:bg-warning/20"
+            className="text-warning focus:bg-warning/20 focus:text-warning"
             disabled={mutation.isPending}
             onSelect={() =>
               mutation.mutate({ verified: false, steamAccountId })

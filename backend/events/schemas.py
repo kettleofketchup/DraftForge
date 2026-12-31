@@ -45,7 +45,8 @@ from user.schemas import TournamentUserSchema
 # was built for a different game than the event's current one. The bot's
 # modals prefix it with "❌ " like every other error message.
 STALE_MODAL_MESSAGE = (
-    "This event changed since you opened the form. Please press Sign Up again."
+    "This event changed since you opened the form. "
+    "Please sign up again from the event post."
 )
 
 
@@ -68,7 +69,7 @@ class OrgProxy:
 
 
 class EventTaskSchema(BaseModel):
-    """Validates: get_event_for_task() (app/views/internal.py)"""
+    """Validates: get_event_for_task() (events/views/internal.py)"""
 
     id: int
     name: str
@@ -228,7 +229,7 @@ class EventSignupSchema(BaseModel):
 
 
 class RepeaterSubscriberSchema(BaseModel):
-    """Validates: get_repeater_subscribers() (app/views/internal.py)"""
+    """Validates: get_repeater_subscribers() (events/views/internal.py)"""
 
     user_pk: int
     discord_id: str
@@ -252,7 +253,7 @@ class EventTemplateSchema(BaseModel):
 
 
 class ScheduledEventDueSchema(BaseModel):
-    """Validates: get_due_scheduled_events() (app/views/internal.py)"""
+    """Validates: get_due_scheduled_events() (events/views/internal.py)"""
 
     pk: int
     is_recurring: bool = False
@@ -350,7 +351,7 @@ class StaffFriendIdIn(BaseModel):
 # ---------------------------------------------------------------------------
 # Bot-API response schemas — contract of events.discord.handlers.handle_*.
 # Validated client-side in discordbot/internal_client/signup_actions.py and
-# returned by the views in discordbot/internal_signup_views.py.
+# returned by the views in discordbot/views/internal/signups.py.
 # ---------------------------------------------------------------------------
 
 
@@ -451,6 +452,7 @@ class SignupActionResponse(BaseModel):
     unmet_labels: list[str] | None = None  # set when status is pending_approval
     message: str | None = None  # human-readable for error / already_declined / etc.
     notice: str | None = None  # unconfirmed Friend ID notice on a signup
+    fill_list: bool | None = None  # tentative: listed on the fill list as a Maybe
 
     # needs_modal / needs_modal_followup payload, and the Friend ID re-entry
     # modal on a refused signup

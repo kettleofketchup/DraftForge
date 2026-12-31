@@ -12,7 +12,7 @@ export const BaseHandle = forwardRef<HTMLDivElement, BaseHandleProps>(
         ref={ref}
         {...props}
         className={cn(
-          'h-[11px] w-[11px] rounded-full border border-border bg-card transition dark:border-secondary dark:bg-secondary',
+          'h-[11px] w-[11px] rounded-full border border-border bg-card transition dark:border-secondary-ink dark:bg-secondary-ink',
           className,
         )}
         {...props}

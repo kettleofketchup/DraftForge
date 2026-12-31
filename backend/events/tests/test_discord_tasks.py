@@ -19,9 +19,9 @@ from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from common.internal_client.transport import InternalAPIUnavailable
-from discordbot import dm as discord_dm
-from discordbot.dm_keys import signup_reminder_key
-from discordbot.dm_ledger import ClaimResult
+from discordbot.dm import send as discord_dm
+from discordbot.dm.keys import signup_reminder_key
+from discordbot.dm.ledger import ClaimResult
 from discordbot.models import (
     DiscordDM,
     DiscordEvent,
@@ -76,7 +76,7 @@ def _discord_response(status: int, body: dict[str, Any]) -> requests.Response:
 
 
 class FakeDiscord:
-    """Stands in for ``discordbot.dm._rate_limited_request``."""
+    """Stands in for ``discordbot.dm.send._rate_limited_request``."""
 
     def __init__(self) -> None:
         self._ids = itertools.count(1)
@@ -596,7 +596,7 @@ class CheckEventRemindersTaskTest(_DiscordTaskTestCase):
         self.enterContext(ledger_bridge())
         self.discord = FakeDiscord()
         self.enterContext(
-            patch("discordbot.dm._rate_limited_request", side_effect=self.discord)
+            patch("discordbot.dm.send._rate_limited_request", side_effect=self.discord)
         )
 
     def _arm_signup_reminder(self) -> None:
@@ -664,7 +664,7 @@ class SubscriberReminderLedgerTest(_DiscordTaskTestCase):
         self.enterContext(ledger_bridge())
         self.discord = FakeDiscord()
         self.enterContext(
-            patch("discordbot.dm._rate_limited_request", side_effect=self.discord)
+            patch("discordbot.dm.send._rate_limited_request", side_effect=self.discord)
         )
         self.repeater = EventRepeater.objects.create(
             organization=self.org,
@@ -893,7 +893,7 @@ class SubscriberReminderLedgerTest(_DiscordTaskTestCase):
 
     def test_reminder_ledger_unavailable_fails_lease(self) -> None:
         with patch(
-            "discordbot.dm.claim_dm",
+            "discordbot.dm.send.claim_dm",
             side_effect=self._claim_unavailable_for(self.outsider),
         ):
             self._run()
@@ -913,7 +913,7 @@ class SubscriberReminderLedgerTest(_DiscordTaskTestCase):
 
     def test_reminder_ledger_unavailable_retry_sends_only_missing(self) -> None:
         with patch(
-            "discordbot.dm.claim_dm",
+            "discordbot.dm.send.claim_dm",
             side_effect=self._claim_unavailable_for(self.outsider),
         ):
             self._run()
@@ -1043,7 +1043,7 @@ class SubscriberReminderLedgerTest(_DiscordTaskTestCase):
 
     def test_opt_out_after_unconfirmed_send_is_honoured_on_retry(self) -> None:
         with patch(
-            "discordbot.dm.claim_dm",
+            "discordbot.dm.send.claim_dm",
             side_effect=self._claim_unavailable_for(self.outsider),
         ):
             self._run()

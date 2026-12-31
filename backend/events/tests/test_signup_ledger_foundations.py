@@ -45,6 +45,8 @@ EXPECTED_ACTIONS: list[str] = [
     "ready_check_withdrawn",
     "ready_check_transition",
     "voice_presence_set",
+    "seat_granted",
+    "seat_released",
 ]
 
 

@@ -112,8 +112,8 @@ function UserRow({
 }: UserRowProps) {
   const roleIcon = {
     owner: <Crown className="h-4 w-4 text-role-owner" />,
-    admin: <Shield className="h-4 w-4 text-role-admin" />,
-    staff: <User className="h-4 w-4 text-role-staff" />,
+    admin: <Shield className="h-4 w-4 text-role-admin-ink" />,
+    staff: <User className="h-4 w-4 text-role-staff-ink" />,
     promoter: <Megaphone className="h-4 w-4 text-primary" />,
   };
 
@@ -538,7 +538,7 @@ export function AdminTeamSection({
           <div>
             <div className="flex items-center justify-between mb-2">
               <h4 className="font-medium flex items-center gap-2">
-                <Shield className="h-4 w-4 text-role-admin" />
+                <Shield className="h-4 w-4 text-role-admin-ink" />
                 Admins
               </h4>
               {canManageAdmins && (
@@ -586,7 +586,7 @@ export function AdminTeamSection({
           <div>
             <div className="flex items-center justify-between mb-2">
               <h4 className="font-medium flex items-center gap-2">
-                <User className="h-4 w-4 text-role-staff" />
+                <User className="h-4 w-4 text-role-staff-ink" />
                 Staff
               </h4>
               {canManageStaff && (

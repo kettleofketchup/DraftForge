@@ -34,7 +34,7 @@ export const ActiveDraftBanner: React.FC = () => {
     <div
       data-testid="active-draft-banner"
       className={cn(
-        'hidden md:flex w-full text-white px-4 py-2 items-center justify-center gap-3',
+        'hidden md:flex w-full text-foreground-strong px-4 py-2 items-center justify-center gap-3',
         brandErrorBg,
       )}
     >
@@ -61,7 +61,7 @@ export const ActiveDraftBanner: React.FC = () => {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-white hover:bg-white/10"
+                className="text-foreground-strong hover:bg-white/10"
               >
                 Select <ChevronDown className="ml-1 h-4 w-4" />
               </Button>

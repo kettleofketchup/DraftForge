@@ -42,7 +42,7 @@ from discordbot.internal_client.signup_actions import (
     tentative_button,
 )
 from discordbot.log_context import InteractionContext, discord_log_context
-from discordbot.member_hint import member_hint
+from discordbot.membership.hint import member_hint
 from discordbot.screenshot_tips import SCREENSHOT_TIPS
 from events.eligibility_contract.reasons import ReasonCode
 from events.schemas import STALE_MODAL_MESSAGE
@@ -200,7 +200,7 @@ async def respond_to_signup_refusal(
 async def send_modal_followup(
     interaction: discord.Interaction, result: Mapping[str, Any], *, event_id: int
 ) -> None:
-    """A deferred Sign Up that needs the modal: a button that opens it."""
+    """A deferred sign-up that needs the modal: a button that opens it."""
     view = FriendIdReentryView(event_id, CONTINUE_SIGNUP_LABEL)
     content = f"ℹ️ {result.get('message') or ''}"
     if interaction.response.is_done():
@@ -300,7 +300,6 @@ class EventSignupView(ui.View):
     ) -> None:
         super().__init__(timeout=None)  # Persistent
 
-        # Sign Up button
         self.add_item(SignupButton(event_id))
 
         # Notify Me — only for repeater events
@@ -359,7 +358,7 @@ class FriendIdReentryView(ui.View):
 class FriendIdReentryButton(ui.Button):
     """Reopens the signup modal with an empty Friend ID field.
 
-    No ``callback``: ``interaction_router`` calls ``press`` from the custom
+    No ``callback``: ``discordbot.bot.router`` calls ``press`` from the custom
     id, so the button keeps working after the view expires or the bot restarts.
     """
 
@@ -438,11 +437,11 @@ class NotifyButton(ui.Button):
 
 
 class TentativeButton(ui.Button):
-    """Grey 'Tentative' button. custom_id='event_tentative:{event_id}'"""
+    """Grey 'Maybe' button. custom_id='event_tentative:{event_id}'"""
 
     def __init__(self, event_id: int) -> None:
         super().__init__(
-            label="Tentative",
+            label="Maybe",
             style=discord.ButtonStyle.secondary,
             custom_id=TentativeId(event_id=event_id).encode(),
             emoji="❓",
@@ -469,7 +468,9 @@ class TentativeButton(ui.Button):
                     result="tentative",
                     reply=SignupReply(
                         with_notice(
-                            "❓ Marked as tentative. We'll count you as interested!",
+                            f"❓ {result['message']}"
+                            if result.get("fill_list")
+                            else "❓ You're signed up as a Maybe. We'll count you as interested!",
                             result.get("notice"),
                         )
                     ),

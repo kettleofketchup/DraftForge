@@ -254,11 +254,11 @@ class LeafMutationLedgerTests(LedgerContractMixin, EventTestCase):
             actor=self.staff_actor,
             signup=signup,
             before_status=SignupStatus.REJECTED,
-            after_status=SignupStatus.APPROVED,
+            after_status=SignupStatus.TENTATIVE,
             on_behalf=True,
         )
         self.assertEqual(entry.before["commitment"], Commitment.MAYBE)
-        self.assertEqual(entry.after["commitment"], Commitment.MAIN)
+        self.assertEqual(entry.after["commitment"], Commitment.MAYBE)
 
     def test_reinstate_full_event_records_waitlisted(self, _notify: Any) -> None:
         event = self.make_event(max_players=1)

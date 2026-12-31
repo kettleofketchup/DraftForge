@@ -439,10 +439,10 @@ export const DraftStyleModal: React.FC<DraftStyleModalProps> = ({
               {/* Normal Draft Stats */}
               <div className="rounded-lg border p-4 space-y-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-medium text-draft-normal">
+                  <h4 className="font-medium text-draft-normal-ink">
                     Normal Draft
                   </h4>
-                  <span className="text-xs bg-draft-normal/15 text-draft-normal px-2 py-1 rounded">
+                  <span className="text-xs bg-draft-normal/15 text-draft-normal-ink px-2 py-1 rounded">
                     {normalBalance()}% imbalance
                   </span>
                 </div>
@@ -481,10 +481,10 @@ export const DraftStyleModal: React.FC<DraftStyleModalProps> = ({
               {/* Shuffle Draft Stats */}
               <div className="rounded-lg border p-4 space-y-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-medium text-draft-shuffle">
+                  <h4 className="font-medium text-draft-shuffle-ink">
                     Shuffle Draft
                   </h4>
-                  <span className="text-xs bg-draft-shuffle/15 text-draft-shuffle px-2 py-1 rounded">
+                  <span className="text-xs bg-draft-shuffle/15 text-draft-shuffle-ink px-2 py-1 rounded">
                     Dynamic balance
                   </span>
                 </div>

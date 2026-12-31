@@ -11,7 +11,7 @@ from rest_framework.decorators import (
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.auth import InternalServiceAuth, IsInternalService
+from common.internal_api.auth import InternalServiceAuth, IsInternalService
 from surveys.delivery.dm import authorize_survey_dm, finalize_survey_dm, plan_survey_dms
 from surveys.delivery.export import dispatch_exports
 from surveys.internal_schemas import (

@@ -22,7 +22,7 @@ interface DiscordMarkdownProps {
   className?: string;
 }
 
-const PILL = 'rounded-sm bg-discord/20 px-0.5 font-medium text-discord';
+const PILL = 'rounded-sm bg-discord/20 px-0.5 font-medium text-discord-ink';
 const ROLE_PILL =
   'rounded-sm bg-[color-mix(in_oklab,var(--role-color)_20%,transparent)] px-0.5 font-medium text-[var(--role-color)]';
 const LINK = 'text-info hover:underline';

@@ -14,6 +14,210 @@ Releases made before this file was added are not listed here; see the git tags a
 
 <!-- Do not edit. Unreleased changes live in changelog.d/; `just version::set` assembles them here. -->
 
+## [0.29.0] - 2026-12-25
+
+### Upgrading
+
+Migrations `events` 0056 and 0057 add the roster tables and new event, series, org
+default and signup columns, then give every existing event one `main` roster (capacity
+`max_players`) and map each signup's status to a placement: waiting-list signups go on
+the fill list at tier 0, held seats on the main list, everyone else is unplaced. The data
+step scales with the number of events and signups and runs with the normal `migrate` on
+deploy. It is reversible; migrating `events` back to 0055 drops the rosters again.
+
+Migration `events` 0060 re-applies the 0057 status-to-placement mapping to signups that
+changed after 0057 ran, so every placement matches its status before the placement
+engine takes over. It only updates rows, and migrating back past it changes nothing.
+
+Migration `app` 0120 adds two nullable columns to the user table, with no backfill, and
+`discordbot` 0024 adds a DM kind choice. They run with the normal `migrate` on deploy.
+
+Existing Friend IDs are checked with Steam at each member's next signup to an event that
+needs one. If a burst of first signups goes over the site-wide Steam lookup budget (60 a
+minute), the extra members are signed up with "Friend ID not confirmed" and checked again
+at their next signup.
+
+### Security
+
+- Hardened the public tournament live-update socket: draft events on it now carry only the acting user's public name and avatar fields (#1318).
+- Reading a user's detail page (`GET /api/users/<pk>/`) now returns only the public profile (names,
+  avatar, Discord id, Friend ID and positions) unless the viewer is that user or site staff,
+  closing the per-user route to the fields the public user list already hides (#1319).
+- Staff and Admin badges on other people's profiles now show only to site staff.
+- The public user list (`/api/users/`) no longer includes staff and superuser flags, account
+  status, join date, email, default organization, organization and league role ids, or Steam
+  verification fields.
+- Refreshing every user's Discord avatar (`POST /api/avatars/refresh/`) is now limited to site
+  staff. Scheduled jobs still refresh avatars daily.
+
+### Added
+
+- Members see every rule they miss, with how to fix it, as soon as they press Sign
+  Up, instead of filling in a form that would be refused. Help channels open in
+  Discord and the event host is shown with their avatar (#502).
+- Staff can open why a signup is held for approval and re-check it from the Signups
+  tab (#502).
+- Event, series and organization default forms have an **Eligibility** tab (renamed
+  from Approval, and new on series and defaults) with a "When a member fails a rule"
+  choice and the Steam ID and proof rules, so series and defaults can set those too,
+  and the Discord tab sets the help channel, its label and the host fallback
+  that refusals point to (#502).
+- Events, series and organization defaults can limit self sign-up to members: people
+  already in the organization, members of its Discord server, or holders of chosen
+  Discord roles. Everyone else is refused on the web and in Discord with how to join,
+  and a refused attempt no longer creates an account or organization membership.
+  Organizers can still add anyone (#503).
+- Sign-up windows by rank: events, series and organization defaults can open sign-ups
+  earlier for staff and for contributors (members with enough contribution points),
+  in minutes before the normal open time. Members whose window has not opened are told
+  when it opens for them, on the web and in Discord (#504).
+- Sign-ups can close when roll call starts (the default), at the start, or when the
+  event ends, and an optional deadline closes them a set number of hours before the
+  start. Late sign-ups join the waitlist and staff place them by hand.
+- The Discord sign-up post lists each rank's opening time and the close time when
+  these settings are in use.
+- Events, series and organization defaults can require a registered Steam ID on Dota 2 and Deadlock events or on skill-gated events, and staff-validated proof of each gated skill metric (MMR, rank medal, battle cup tier) no older than a set number of days. Members without it are held for staff or refused, with the metric named and a link to fix it. Staff validate or clear proof from the approval dialog, and changing a medal, tier or screenshot clears its proof (#505).
+- Organization staff can restrict a member's RSVPs from the members tab, with a reason, an optional expiry and a kept history. A new **Restricted members** setting on events, series and organization defaults decides what that means: sign up as usual (the default), Maybe only, or no self sign-up. Members limited to Maybe get a one-click **Sign up as Maybe** on the web and in Discord (#506).
+- Events, series and organization defaults can let members sign up other members.
+  A member picks someone from the organization on the event page; the Discord signup
+  post links to that picker. The member they sign up must meet every rule of the event
+  and is told who signed them up. Refusals show that member's reasons and create
+  nothing. Off by default (#507).
+- Staff adding a member to an event is never blocked by eligibility. When the member misses any rule (membership, sign-up window, Steam ID, requirements, proof, conduct or an RSVP restriction), Add User lists every rule being overridden and needs a reason before it places them. The reason and the overridden rules appear in the event's History, and a placed member is not held for approval later, including after waitlist promotion (#508).
+- Series signup reminders, profile reminders, draft and hero-draft links and lobby
+  info now follow member notification preferences: a member who opted out of a
+  message's group no longer gets that DM. Every one of these DMs writes a delivery
+  record linked to its DM ledger row, including the Discord error code (for example
+  50007 when DMs are closed). Tournament logs mention how many members opted out.
+  (#511)
+- Sign-up, tentative, decline and screenshot replies from Discord buttons now
+  follow member notification preferences and write a delivery record linked to
+  the DM. A member with closed DMs still gets an ephemeral reply, recorded as a
+  fallback with error 50007, so staff can see who is unreachable. A member who
+  opted out of sign-up receipts gets the reply as an ephemeral message instead
+  of a DM. Reaction refusals, pending notices and ready-check replies are
+  recorded the same way. Signing up on the website now sends the same DM to
+  members who have not opted out. When an event requires ready-check
+  confirmation, the sign-up DM says so; when the ready check sends a Ready
+  button, this DM is the reachability check and is delivered regardless of
+  opt-outs. (#512)
+- Events, series and org defaults store a roster template (rosters with capacity, skill
+  gates and special seats) plus the Maybe placement, multi-roster fit, pre-cull promotion
+  and single-game signup settings, and each event keeps its own rosters. Nothing reads
+  them for seating yet, so signups behave exactly as before (#519).
+- Signups are seated by the roster placement engine. Each roster's gates put a member on
+  its main list, on its fill list at a tier set by how far outside the gate they are,
+  in an awaiting-sort list when they fit more than one roster, or out of range. Every
+  departure (withdrawal, rejection, decline, a switch to Maybe, a demotion, a ready-check
+  drop) refills the open seat by the event's pre-cull promotion rule. Out-of-range members
+  are never promoted, and reserved, held, captain and priority seats always come off the
+  general capacity. Event staff can read `GET /api/events/<id>/rosters/`, and
+  `GET /api/events/gate-metrics/` lists the gate metrics. Events with one roster and no
+  gates seat members exactly as before (#520).
+- Events can list Maybe RSVPs on the fill list (`maybe_placement=fill_list`): a Maybe
+  waits in line at its tier with a Maybe badge on the Waitlist tab and in the Discord
+  post, switching between Main and Maybe keeps the same signup, and "Main RSVPs on tier
+  0 only" promotion passes Maybes over until the cull. The default keeps today's
+  separate Tentative list (#521).
+- Event staff fill reserved, captain and held seats by hand. From the seat board on the
+  Signups tab they grant a seat to a signed-up member (with a reason), release it back
+  to the line or off the event, and hold a seat for someone who has not signed up yet.
+  Every special seat counts against the roster's capacity, filled or not, and nobody
+  seated is displaced. The Discord signup post marks seat holders and lists open and
+  held seats. Grants and releases are in signup history. When two accounts merge, a
+  seat held by the removed account moves to the kept one, grant intact (#522).
+- Events, series and org event defaults have a Rosters settings section: keep one roster with a max players limit, or set up to 8 rosters, each with its own capacity, skill gates (metric, bounds and fill bands) and special seats (reserved, captain or priority role), plus where Maybe RSVPs go, how a member who fits several rosters is placed, who fills seats before the start cull, and single-game signups. A new event starts from the org defaults and a one-off series event from its series; invalid rosters are flagged at the field that needs fixing (#525).
+- Signing up to an event that needs a Friend ID now checks the stored Friend ID with
+  Steam, on the web and in Discord (buttons, modal and ✅ reactions). An ID Steam can't
+  find is refused until the member enters the right number; in Discord a **Re-enter
+  Friend ID** button reopens the signup form. If Steam can't be reached, the member is
+  signed up and told the ID is unconfirmed.
+- Event staff see "Friend ID not found on Steam" or "Friend ID not confirmed" on signups.
+- A banner asks members with no Friend ID, or one Steam couldn't find, to update it.
+- Members can set and fix their Friend ID in the profile edit dialog.
+- Add organization-managed post-event surveys with actual-attendance or event-staff audiences, configurable delay/window and one optional reminder, private signed-in drafts, review and final confirmation, and version-separated unattributed results for organization staff. Reopening pauses the same survey; closing or cancelling retains accepted answers.
+- Add explicit survey export bindings and held delivery/recovery records on organization API connections. External survey push remains unavailable and off: the receiver, approved database storage contract, implemented writer and narrow writer authorization are still missing. Native collection is not end-to-end external writeback. Respondent identity is hidden from organization staff, not cryptographically anonymous or protected from content/small-cohort inference.
+
+### Changed
+
+- Demoting a seated member now gives the freed seat to the next member in line. The
+  demoted member waits on the fill list for staff and is not promoted automatically (#520).
+- Approving a waitlisted member needs an open seat on their roster. When the roster is
+  full the approval is refused with "No open seat on this roster." (#520).
+- The Discord announcement lists the waitlist in line order: lowest fill tier first, then
+  members awaiting sort, then those out of range. Events with more than one roster list
+  each roster's waitlist under its name. The event page's Waitlist tab uses the same order,
+  ranks only members who can be promoted, and badges the rest "Awaiting sort" or "Out of
+  range" with Approve disabled until they are placed on a roster (#520).
+- A place in a staff-granted seat can no longer be transferred or swapped, and the event
+  payload no longer shows who a held seat is kept for (staff read it from
+  `GET /api/events/<id>/rosters/`) (#522).
+- The MMR, status, seat and waitlist badges on a signup row are now all the same height (#522).
+- Event sign-up reminder DMs now stop updating 48 hours after the event ends (or after
+  its start time when it has no end time). Rescheduling an event extends that window,
+  so its reminders keep updating, including ones that had already stopped. Other live
+  Discord messages stop updating 7 days after they were sent.
+- Org settings moved from the organization header into the sidebar, and the sidebar search now finds settings sections (such as Discord or Admin Team) and opens the settings dialog on them. Org staff with Discord server management see only the sections they can open.
+- Tournament live updates no longer resend the full draft state on every draft event, cutting each
+  tournament-socket draft message from tens of kilobytes to a few hundred bytes.
+- Live team drafts no longer resend every player's profile with each pick, cutting most draft
+  socket messages by tens of kilobytes.
+- The full team, game, draft and draft-round list endpoints (`/api/teams/`, `/api/games/`, `/api/drafts/`, `/api/draftrounds/`) are now site-staff only; detail endpoints are unchanged.
+- The public user list (`/api/users/`) is much smaller: each row now carries only the name,
+  avatar, Discord and Steam ids and positions. Loading it no longer triggers an avatar refresh.
+- The About page loads the maintainer from a new `/api/users/maintainers/` endpoint instead of
+  downloading every user.
+- Staff and Admin badges no longer show on the public users page.
+- `GET /api/tournaments/` and `GET /api/tournaments-basic/` are now always paginated (`page`, `page_size` up to 100, default 24), newest first. API callers get the `{count, next, previous, results}` envelope instead of a bare array and should follow `next` for more rows; `/api/tournaments/` keeps its `organization` and `league` filters. The list cache ignores unrelated query parameters, and an invalid page returns 404 (#1320).
+- `sync_prod_tournaments` reads tournament ids from `/api/tournaments-list/` and fetches each tournament's detail, so it no longer downloads the full list. A new `--list-url` option sets the listing URL; a tournament whose detail fetch fails is skipped (#1320).
+- Moved the internal API client modules into the apps that own them, with no behaviour change.
+  Internal HTTP error logs now carry the structlog `logger` field `common.internal_client`, and the
+  `sweep_stale_leases_invalid_json` error now carries `discordbot.internal_client.discord_state`
+  instead of `app.internal_client.discord`. Update any log query that filters on those old logger
+  names or on the `app.internal_client` prefix.
+- Reorganized the internal API client's shared HTTP layer without changing external behavior.
+- Reorganized Steam verification internals without changing external behavior.
+
+### Fixed
+
+- Creating an event now copies the org default max players; it used to be left blank (#525).
+- Members, staff included, could change their own Friend ID after staff verified it by
+  updating their profile.
+- A signup refusing a different Friend ID now says to change it from your profile, or to
+  contact the verifier for a verified ID, instead of "contact an admin".
+- Stand-ins and dropouts on a team now show as players instead of bare ids after a live draft update (#1324).
+- The frontend musl-binary install before a stack starts now installs each package's top-level locked version. A package locked at two versions (`@oxc-parser/binding-linux-x64-musl` 0.148.0 and 0.152.0) used to get the nested version at the top level and was reinstalled on every start. `just dev::debug`, `dev::up` and `dev::upd` now run the same install, so the dev stack's frontend no longer crash-loops on `@rollup/rollup-linux-x64-musl` after a host `npm ci` (#1316).
+- The Discord bot's internal requests to the event list and event detail endpoints no
+  longer fail with a server error when an organization has Discord server management
+  enabled (#1264).
+- Buttons that hide their label on phones (roll call row actions, the
+  Tentative RSVP button, hero draft header actions, draft history paging,
+  bot access Copy, "Open in browser") are now square icon buttons there
+  instead of tall text-sized blocks, and the phone menu, events filter and
+  roll call back buttons get the 44px touch target.
+- Roll call rows on phones put the status and action buttons on their own
+  line, so position badges no longer stack into a column.
+- The live membership sync panel no longer shows a "Last repair: 0 added…" summary before
+  any repair has run or while sync is off.
+- After "Reconcile now", the panel says the repair is queued until the bot starts it,
+  instead of still showing "Healthy".
+- Long user names in the mobile menu now end in an ellipsis instead of running off the edge of the drawer.
+- Preview environments: the seed init container no longer connects to Redis, so a slow
+  or unreachable Redis can no longer stall seeding past the rollout deadline (chart 0.5.2).
+- `just test::pw::headless <filters>` no longer fails when the filters match tests in only one of its two phases (chromium, then the sequential projects): the empty phase is skipped. It still fails when nothing matches at all.
+- On phones, the team draft footer's Moderation, Undo and More buttons are
+  now icon-only squares the same size as the round navigation arrows, every
+  footer control has a 44px touch target, and the row fits on one line.
+- Reinstating a removed Maybe keeps it a Maybe: tentative, or back on the fill list with `maybe_placement=fill_list`. It used to come back as a Main signup (#1355).
+- On events with several rosters, reinstating or voiding a removed member places them on the roster their gates pick, and void checks that roster's capacity. They used to land on the first roster (#1358).
+- A series sign-up reminder with nobody left to DM (every subscriber already signed up,
+  or none reachable on Discord) now completes instead of being recorded as failed and
+  re-dispatched on every scheduler tick until the event starts.
+- The Users page marks its loading placeholder as busy, so screen readers announce that the
+  list is loading instead of reading out empty cards.
+- The Users page now shows an error with a Retry button when the user list fails to load,
+  instead of "No Users Found".
+
 ## [0.28.0] - 2026-12-13
 
 ### Upgrading

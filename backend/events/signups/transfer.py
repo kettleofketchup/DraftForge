@@ -24,7 +24,7 @@ from events.eligibility.context import MembershipFacts
 from events.eligibility.membership import membership_facts
 from events.eligibility_contract.reasons import EligibilityResult, ReasonCode, Severity
 from events.exceptions import SpotTransferRefused
-from events.models import Event, EventSignup, ReadyCheck
+from events.models import Event, EventRosterSeat, EventSignup, ReadyCheck
 from events.ready_check_constants import (
     REMOVED_SIGNUP_STATUSES,
     ReadyCheckEntryState,
@@ -37,6 +37,7 @@ from events.ready_check_core import (
     scope_statuses,
 )
 from events.roster import _roster_add_if_joins, _roster_remove_if_left
+from events.rosters.maybe import is_maybe_in_line
 from events.rosters.placement import PLACEMENT_FIELDS, clear_placement
 from events.schemas import SignupSnapshot
 from events.signups.capacity import lock_event, seat_holding_statuses
@@ -182,6 +183,7 @@ TRANSFER_REFUSAL_MESSAGES: dict[str, str] = {
     "gate_distance": "That place is too far from this one to transfer.",
     "not_org_member": "That member is not part of this organization.",
     "recipient_ineligible": "That member is not eligible for this event.",
+    "special_seat": "Staff granted this seat, so it can't be transferred.",
 }
 
 
@@ -257,9 +259,7 @@ def _transfer_guard(
         return "same_user"
     if not is_staff and target.status in _STAFF_REMOVED_STATUSES:
         return "recipient_removed"
-    if swap and (giver.status == SignupStatus.TENTATIVE) != (
-        target.status == SignupStatus.TENTATIVE
-    ):
+    if swap and is_maybe_in_line(giver) != is_maybe_in_line(target):
         return "commitment_mismatch"
     if (
         swap
@@ -273,6 +273,11 @@ def _transfer_guard(
     if not same_gate_distance(giver, target):
         return "gate_distance"
     return None
+
+
+def _in_special_seat(giver: EventSignup, target: EventSignup) -> bool:
+    pks = [row.pk for row in (giver, target) if row.pk is not None]
+    return EventRosterSeat.objects.nocache().filter(signup_id__in=pks).exists()
 
 
 def _is_org_member(event: Event, user: CustomUser) -> bool:
@@ -441,7 +446,9 @@ def _hand_over_place(
     target.signed_up_at = giver.signed_up_at
     target.waitlist_position = giver.waitlist_position
     target.commitment = (
-        Commitment.MAYBE if status == SignupStatus.TENTATIVE else Commitment.MAIN
+        Commitment.MAYBE
+        if status == SignupStatus.TENTATIVE or giver.commitment == Commitment.MAYBE
+        else Commitment.MAIN
     )
     for name in PLACEMENT_FIELDS:
         setattr(target, name, getattr(giver, name))
@@ -577,6 +584,8 @@ def transfer_spot(
         is_staff=is_staff,
         swap=swap,
     )
+    if code is None and _in_special_seat(giver, target):
+        code = "special_seat"
     if code is not None:
         raise _refuse_transfer(
             code, event=locked, actor=actor, recipient_user=recipient_user

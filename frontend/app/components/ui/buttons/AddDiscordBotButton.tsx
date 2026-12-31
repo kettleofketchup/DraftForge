@@ -32,7 +32,7 @@ const AddDiscordBotButton = React.forwardRef<
       touch={touch}
       variant="outline"
       className={cn(
-        'border-discord/50 text-discord hover:bg-discord/10 hover:text-foreground',
+        'border-discord/50 text-discord-ink hover:bg-discord/10 hover:text-foreground',
         className,
       )}
       asChild

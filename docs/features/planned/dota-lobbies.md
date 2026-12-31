@@ -67,7 +67,10 @@ without a scored result, was abandoned: the game goes back to pending and may ge
    `requested` row and builds the request: name `"<tournament> R<round>: <radiant> vs <dire>"`,
    teams from the bracket slots (`team-<pk>` refs, the team captain marked), the league from
    the tournament's lobby league ID or its league, the tournament's launch mode and region,
-   `tv_delay_seconds: 120`, `kick_strangers: true`, and the game and row IDs as metadata. The
+   `tv_delay_seconds: 120`, `kick_strangers: true`, `admins` (the Steam account IDs of the
+   tournament's editors: the organization's owner, admins and staff, and the league's admins
+   and staff, so they can run admin chat commands such as `!cancel` on a start countdown; site
+   staff come from dota_lobby's own `lobby.admins`), and the game and row IDs as metadata. The
    row keeps the tournament's lobby password as it is at that moment (see
    [Event lobby passwords](#event-lobby-passwords)); the stored request leaves it out, and
    every send adds the row's password;

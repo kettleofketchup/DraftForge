@@ -10,7 +10,7 @@ helper but must NOT pull in the ORM-heavy DRF module.
 
 Keep this module's imports limited to `requests`, `time`, stdlib typing,
 `django.core.cache`, `django.conf.settings`, `telemetry.logging` and the
-Django-free `discordbot.member_transport`.
+Django-free `discordbot.membership.transport`.
 """
 
 import time
@@ -21,7 +21,7 @@ import requests
 from django.conf import settings
 from django.core.cache import cache
 
-from discordbot.member_transport import (
+from discordbot.membership.transport import (
     DISCORD_HTTP_TIMEOUT_S,  # noqa: F401
     DISCORD_MAX_RETRY_AFTER_S,
     _retry_after_s,

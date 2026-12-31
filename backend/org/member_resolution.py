@@ -6,7 +6,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from app.models import CustomUser
-from discordbot.membership_schemas import DiscordMemberPayload
+from discordbot.membership.schemas import DiscordMemberPayload
 from discordbot.services.member_names import normalise_name
 from org.models import Organization
 from user.discord_identity import resolve_discord_member
