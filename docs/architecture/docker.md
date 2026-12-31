@@ -170,7 +170,7 @@ in `/var/cache/nginx/ssr`, inside the container (no volume). Dev/test and unset 
 unknown environments bypass both cache reads and writes (`X-Cache-Status: BYPASS`),
 so fresh navigations see live HMR changes without restarting the frontend. SSR itself
 remains enabled. The production cache key is
-`frontend build id | URI | query | locale | has-session`:
+`frontend build id | host | URI | query | locale | has-session`:
 
 - Each release ships new hashed `/assets/*` files and a new React Router manifest, and
   the old ones are gone from the new frontend container. HTML cached from the previous
@@ -210,7 +210,7 @@ checks the key and bypass rules. It runs this template, `entrypoint.sh` and
 shared volume:
 
 - A response to `?q=a` is cached and never served for `?q=b` or the bare path.
-- Locale and session each get their own entry.
+- Host, locale and session each get their own entry.
 - Production-mode fixtures explicitly set `NODE_ENV=production` and key on the manifest hash.
 - Dev/test requests bypass the cache even with an unchanged build id, without a restart.
 - A replaced frontend container gets no old HTML.

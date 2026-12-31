@@ -175,7 +175,14 @@ class Stack:
         )
         self.wait_for(lambda: self.get("/__ready", "df-locale=en").status == 200)
 
-    def get(self, path: str, cookie: str = "") -> Response:
+    def get(
+        self,
+        path: str,
+        cookie: str = "",
+        *,
+        host: str = "localhost",
+        headers: dict[str, str] | None = None,
+    ) -> Response:
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
@@ -186,7 +193,11 @@ class Stack:
             conn.request(
                 "GET",
                 path,
-                headers={"Host": "localhost", **({"Cookie": cookie} if cookie else {})},
+                headers={
+                    "Host": host,
+                    **({"Cookie": cookie} if cookie else {}),
+                    **(headers or {}),
+                },
             )
             r = conn.getresponse()
             text = r.read().decode()
@@ -308,6 +319,17 @@ def test_locale_and_session_get_their_own_entries(shared: Stack) -> None:
 
     suffixed = shared.get("/locale", f"{EN}; sessionid-dev=abc")
     assert (suffixed.cache, suffixed.body) == ("HIT", seen["en-session"])
+
+
+@pytest.mark.parametrize("path", ["/x", "/x.data"])
+def test_same_path_on_two_hosts_is_cached_separately(shared: Stack, path: str) -> None:
+    hosts = ["a.localhost", "b.localhost"]
+    first = {host: shared.get(path, EN, host=host) for host in hosts}
+    assert [r.cache for r in first.values()] == ["MISS", "MISS"]
+    assert first[hosts[0]].body["n"] != first[hosts[1]].body["n"]
+    for host in hosts:
+        again = shared.get(path, EN, host=host)
+        assert (again.cache, again.body) == ("HIT", first[host].body), host
 
 
 @pytest.mark.parametrize(
