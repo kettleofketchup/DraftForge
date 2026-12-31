@@ -626,7 +626,9 @@ class LobbyInfoTests(TaskTestBase):
             resp.json.return_value = {"id": str(900000 + next(counter))}
             return resp
 
-        patcher = mock.patch("discordbot.dm._rate_limited_request", side_effect=fake)
+        patcher = mock.patch(
+            "discordbot.dm.send._rate_limited_request", side_effect=fake
+        )
         started = patcher.start()
         self.addCleanup(patcher.stop)
         return started
@@ -717,7 +719,7 @@ class LobbyInfoTests(TaskTestBase):
 
     @override_settings(TEST=False)
     @mock.patch(
-        "discordbot.dm._rate_limited_request",
+        "discordbot.dm.send._rate_limited_request",
         side_effect=DiscordAuthError("401: Unauthorized"),
     )
     def test_auth_error_fails_log_and_stops(self, _request):

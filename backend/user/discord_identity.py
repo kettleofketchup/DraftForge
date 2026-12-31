@@ -3,7 +3,7 @@
 from django.db import IntegrityError, transaction
 
 from app.models import CustomUser
-from discordbot.membership_schemas import DiscordMemberPayload
+from discordbot.membership.schemas import DiscordMemberPayload
 
 
 def resolve_discord_member(payload: DiscordMemberPayload) -> tuple[CustomUser, bool]:

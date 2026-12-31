@@ -2,7 +2,7 @@
 
 from django.core.management.base import BaseCommand
 
-from discordbot.bot import run_bot
+from discordbot.bot.client import run_bot
 
 
 class Command(BaseCommand):

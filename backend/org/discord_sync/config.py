@@ -4,7 +4,7 @@ from django.utils import timezone
 from rest_framework.exceptions import APIException
 
 from app.models import CustomUser
-from discordbot.membership_limits import MANUAL_RECONCILE_COOLDOWN_S
+from discordbot.membership.limits import MANUAL_RECONCILE_COOLDOWN_S
 from org.discord_sync.fence import membership_fence, require_membership_fence
 from org.models import (
     Organization,

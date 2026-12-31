@@ -28,9 +28,8 @@ from structlog.contextvars import clear_contextvars, get_contextvars
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
-from discordbot import activity_auth
-from discordbot.activity import activity_session, launch_message, resolve_instance
-from discordbot.activity_auth import (
+from discordbot.activity import auth as activity_auth
+from discordbot.activity.auth import (
     HERO_SUFFIXES,
     LEGACY_SALT,
     PATH_NOT_ALLOWED,
@@ -43,14 +42,19 @@ from discordbot.activity_auth import (
     scope_allows,
     token_identity,
 )
-from discordbot.activity_errors import ActivityAuthFailed
-from discordbot.activity_intent import peek_intent, record_intent
-from discordbot.activity_menu import (
+from discordbot.activity.errors import ActivityAuthFailed
+from discordbot.activity.intent import peek_intent, record_intent
+from discordbot.activity.menu import (
     external_path,
     hero_label,
     hero_status,
     notice_for,
     team_status,
+)
+from discordbot.activity.session import (
+    activity_session,
+    launch_message,
+    resolve_instance,
 )
 from discordbot.models import DraftActivityChannel, DraftActivityInstance
 from discordbot.tests.activity_helpers import ClearIntentsMixin
@@ -145,7 +149,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(caught.exception.activity_code, code)
         return caught.exception
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_two_matches_four_channels_resolve_independently(self, discord):
         for channel, draft in [
             ("2", self.hero),
@@ -162,7 +166,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
             self.assertEqual(instance.draft_id, draft.pk)
         self.assertEqual(DraftActivityInstance.objects.count(), 4)
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_reconnect_pins_original_match_after_channel_reassignment(self, discord):
         discord.return_value = self.instance_response()
         initial, _ = resolve_instance("i-persist", "101")
@@ -174,7 +178,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(again.draft_id, self.hero.pk)
         self.assertEqual(resolve_instance("i-new", "101")[0].draft_id, self.other.pk)
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_instance_participation_and_channel_are_verified(self, discord):
         for response in [
             self.instance_response(users=["999"]),
@@ -202,7 +206,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
             draft=draft or self.hero,
         )
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_oauth_session_uses_verified_identity_and_scoped_token(self, discord):
         response = self.session(
             discord, {"code": "code", "instance_id": "i-session", "mode": "first"}
@@ -223,7 +227,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         )
         self.assertEqual(response["Cache-Control"], "no-store")
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_hero_session_returns_tournament_and_scope(self, discord):
         response = self.session(
             discord, {"code": "code", "instance_id": "i-hero", "mode": "first"}
@@ -232,7 +236,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(response.data["scope"], "tournament")
         self.assertEqual(response.data["site_url"], settings.SITE_URL)
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_tournamentless_session_is_draft_scoped(self, discord):
         loose = HeroDraft.objects.create(game=Game.objects.create())
         self.binding.draft = loose
@@ -246,7 +250,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
             response.data["initial_view"], {"kind": "hero", "id": loose.pk}
         )
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_team_session_resolves_tournament(self, discord):
         HeroDraft.objects.filter(pk=self.hero.pk).update(state=HeroDraftState.COMPLETED)
         self.binding.draft = None
@@ -263,7 +267,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
             response.data["initial_view"], {"kind": "team", "id": self.team_draft.pk}
         )
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_legacy_handshake_after_newer_launch_returns_instance_first_draft(
         self, discord
     ):
@@ -296,7 +300,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertIsNone(started[0]["intent_id"])
         self.assertIsNotNone(peek_intent("101"))
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_session_started_log_fields(self, discord):
         with capture_logs() as logs:
             self.session(
@@ -327,7 +331,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
             },
         )
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_new_instance_seeded_from_matching_intent(self, discord):
         intent_id = record_intent(
             "101",
@@ -346,7 +350,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(response.data["draft_id"], self.other.pk)
         self.assertEqual(peek_intent("101").intent_id, intent_id)
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_new_instance_seeded_from_team_intent(self, discord):
         record_intent(
             "101",
@@ -364,7 +368,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(instance.team_draft_id, self.team_draft.pk)
         self.assertEqual(response.data["kind"], "team")
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_new_instance_ignores_intent_from_other_tournament(self, discord):
         for instance_id, draft, channel in [
             ("i-foreign", self.foreign, "2"),
@@ -386,7 +390,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
                 instance = DraftActivityInstance.objects.get(instance_id=instance_id)
                 self.assertEqual(instance.draft_id, self.hero.pk)
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_new_instance_seeded_from_intent_without_channel_record(self, discord):
         self.binding.delete()
         record_intent(
@@ -403,7 +407,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["draft_id"], self.other.pk)
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_intent_for_deleted_draft_falls_back_to_channel_record(self, discord):
         gone = HeroDraft.objects.create(
             game=Game.objects.create(tournament=self.tournament)
@@ -422,7 +426,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         )
         self.assertEqual(response.data["draft_id"], self.hero.pk)
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_no_channel_record_and_no_intent_is_rejected(self, discord):
         self.binding.delete()
         response = self.session(
@@ -434,7 +438,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         )
         self.assertNotIn("code", response.data)
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_refresh_mode_skips_intent_and_logs_refreshed(self, discord):
         self.seed_instance("i-refresh")
         intent_id = record_intent(
@@ -470,7 +474,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(refreshed["instance_id"], "i-refresh")
         self.assertEqual(refreshed["tournament_id"], self.tournament.pk)
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_draft_scope_refresh_keeps_pin_after_tournament_launch(self, discord):
         loose = HeroDraft.objects.create(game=Game.objects.create())
         self.binding.draft = loose
@@ -499,7 +503,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(identity.scope, "draft")
         self.assertEqual(identity.pin, {"kind": "hero", "draft": loose.pk})
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_refresh_with_bracket_view_has_no_id(self, discord):
         with capture_logs() as logs:
             response = self.session(
@@ -516,7 +520,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(refreshed["current_kind"], "bracket")
         self.assertIsNone(refreshed["current_id"])
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_malformed_mode_or_current_view_is_rejected(self, discord):
         for extra in [
             {"mode": "switch"},
@@ -537,7 +541,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
                 self.assertEqual(response.status_code, 400)
         discord.assert_not_called()
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_session_never_logs_secrets(self, discord):
         with capture_logs() as logs:
             response = self.session(
@@ -555,7 +559,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
                 for secret in (token, "secret-oauth-code", "oauth-token"):
                     self.assertNotIn(secret, str(value))
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_anchor_deleted_reseeds_new_instance(self, discord):
         anchor = self.seed_instance("i-anchor")
         self.binding.draft = self.other
@@ -592,7 +596,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         (started,) = [e for e in logs if e["event"] == "activity_session_started"]
         return response, started
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_initial_view_from_launch_intent_is_peeked(self, discord):
         self.seed_instance("i-intent")
         intent_id = record_intent(
@@ -617,7 +621,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(started["intent_id"], intent_id)
         self.assertEqual(peek_intent("101").intent_id, intent_id)
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_intent_from_other_tournament_gives_notice(self, discord):
         self.seed_instance("i-foreign-intent")
         intent_id = record_intent(
@@ -644,7 +648,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(started["intent_id"], intent_id)
         self.assertEqual(peek_intent("101").intent_id, intent_id)
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_involves_me_beats_channel_last_with_two_matches(self, discord):
         Draft.objects.filter(pk=self.team_draft.pk).update(state="completed")
         self.binding.draft = self.other
@@ -660,7 +664,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(started["source"], "involves_me")
         self.assertEqual(started["role"], "captain")
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_involves_me_prefers_my_hero_draft_over_unfinished_team_draft(
         self, discord
     ):
@@ -676,7 +680,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
                 )
                 self.assertEqual(started["source"], "involves_me")
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_finished_match_does_not_count_as_involves_me(self, discord):
         Draft.objects.filter(pk=self.team_draft.pk).update(state="completed")
         HeroDraft.objects.filter(pk=self.hero.pk).update(state=HeroDraftState.COMPLETED)
@@ -689,7 +693,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         )
         self.assertEqual(started["source"], "channel_last")
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_channel_last_when_no_intent_and_not_involved(self, discord):
         self.seed_instance("i-spectate")
         self.binding.draft = self.other
@@ -703,7 +707,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(started["role"], "spectator")
         self.assertEqual(response.data["draft_id"], self.hero.pk)
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_channel_record_in_other_tournament_gives_notice(self, discord):
         self.seed_instance("i-foreign-channel")
         self.binding.draft = self.foreign
@@ -721,7 +725,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertTrue(started["notice"])
         self.assertIsNone(started["intent_id"])
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_instance_first_fallback(self, discord):
         HeroDraft.objects.filter(pk=self.foreign.pk).update(
             state=HeroDraftState.ABANDONED
@@ -757,7 +761,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         self.assertEqual(notice["tournament_name"], "Activity")
         self.assertIsNone(notice_for("hero", 999999, None))
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_unlinked_user_is_rejected(self, discord):
         discord.side_effect = [{"access_token": "secret"}, {"id": "999"}]
         response = activity_session(
@@ -1051,7 +1055,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
                 )
 
     @override_settings(DISCORD_ACTIVITY_ENABLED=False)
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_feature_disabled_does_not_contact_discord(self, discord):
         response = activity_session(
             self.factory.post("/", {"code": "code", "instance_id": "i"})
@@ -1072,7 +1076,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
     def test_gateway_launch_uses_activity_callback(self):
         import discord
 
-        from discordbot.interaction_router import route_component_interaction
+        from discordbot.bot.router import route_component_interaction
 
         interaction = SimpleNamespace(
             guild=SimpleNamespace(id=1),
@@ -1107,10 +1111,10 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         }
         with (
             patch(
-                "discordbot.activity_auth.database_sync_to_async", return_value=resolver
+                "discordbot.activity.auth.database_sync_to_async", return_value=resolver
             ),
             patch(
-                "discordbot.activity_auth._token_data",
+                "discordbot.activity.auth._token_data",
                 return_value={"expires": 9999999999},
             ),
         ):
@@ -1144,7 +1148,7 @@ class DraftActivityTests(ClearIntentsMixin, TestCase):
         )
         self.assertJSONEqual(response.content, {"type": 12})
 
-    @patch("discordbot.activity.discord_json")
+    @patch("discordbot.activity.session.discord_json")
     def test_deleted_and_recreated_instance_never_revives_old_credential(self, discord):
         token = self.credential()
         original = DraftActivityInstance.objects.get(instance_id="instance-hero")
@@ -1484,7 +1488,7 @@ class ActivitySocketDatabaseTests(ClearIntentsMixin, TransactionTestCase):
         await socket.disconnect()
 
     async def test_revalidation_survives_channel_rebind(self):
-        with patch("discordbot.activity_auth.SOCKET_REVALIDATE_SECONDS", 0.03):
+        with patch("discordbot.activity.auth.SOCKET_REVALIDATE_SECONDS", 0.03):
             socket = await self._open_guarded_socket()
             await database_sync_to_async(
                 DraftActivityChannel.objects.filter(guild_id="1", channel_id="2").update
@@ -1494,7 +1498,7 @@ class ActivitySocketDatabaseTests(ClearIntentsMixin, TransactionTestCase):
 
     async def test_draft_removed_from_tournament_closes_4403(self):
         with (
-            patch("discordbot.activity_auth.SOCKET_REVALIDATE_SECONDS", 0.03),
+            patch("discordbot.activity.auth.SOCKET_REVALIDATE_SECONDS", 0.03),
             capture_logs() as logs,
         ):
             socket = await self._open_guarded_socket(draft_pk=self.second_pk)
@@ -1519,7 +1523,7 @@ class ActivitySocketDatabaseTests(ClearIntentsMixin, TransactionTestCase):
         self.assertIsInstance(closed[0]["duration_s"], float)
 
     async def test_anchor_removed_from_tournament_keeps_other_sockets_open(self):
-        with patch("discordbot.activity_auth.SOCKET_REVALIDATE_SECONDS", 0.03):
+        with patch("discordbot.activity.auth.SOCKET_REVALIDATE_SECONDS", 0.03):
             socket = await self._open_guarded_socket(draft_pk=self.second_pk)
             await database_sync_to_async(
                 Game.objects.filter(pk=self.anchor_game_pk).update
@@ -1528,7 +1532,7 @@ class ActivitySocketDatabaseTests(ClearIntentsMixin, TransactionTestCase):
             await socket.disconnect()
 
     async def test_anchor_deleted_closes_4401(self):
-        with patch("discordbot.activity_auth.SOCKET_REVALIDATE_SECONDS", 0.03):
+        with patch("discordbot.activity.auth.SOCKET_REVALIDATE_SECONDS", 0.03):
             socket = await self._open_guarded_socket(draft_pk=self.second_pk)
             await database_sync_to_async(
                 HeroDraft.objects.filter(pk=self.draft_pk).delete
@@ -1541,7 +1545,7 @@ class ActivitySocketDatabaseTests(ClearIntentsMixin, TransactionTestCase):
             await socket.disconnect()
 
     async def test_open_socket_closes_after_mapping_revocation(self):
-        with patch("discordbot.activity_auth.SOCKET_REVALIDATE_SECONDS", 0.03):
+        with patch("discordbot.activity.auth.SOCKET_REVALIDATE_SECONDS", 0.03):
             socket = await self._open_guarded_socket()
             await database_sync_to_async(
                 DraftActivityInstance.objects.filter(
@@ -1562,7 +1566,7 @@ class ActivitySocketDatabaseTests(ClearIntentsMixin, TransactionTestCase):
             pk=self.user_pk, is_active=True
         )
         with (
-            patch("discordbot.activity_auth.SOCKET_REVALIDATE_SECONDS", 0.03),
+            patch("discordbot.activity.auth.SOCKET_REVALIDATE_SECONDS", 0.03),
             capture_logs() as logs,
         ):
             socket = await self._open_guarded_socket()
@@ -1580,7 +1584,7 @@ class ActivitySocketDatabaseTests(ClearIntentsMixin, TransactionTestCase):
 
     async def test_disabled_flag_closes_4401(self):
         with (
-            patch("discordbot.activity_auth.SOCKET_REVALIDATE_SECONDS", 0.03),
+            patch("discordbot.activity.auth.SOCKET_REVALIDATE_SECONDS", 0.03),
             capture_logs() as logs,
         ):
             socket = await self._open_guarded_socket()
@@ -1608,8 +1612,8 @@ class ActivitySocketDatabaseTests(ClearIntentsMixin, TransactionTestCase):
             return {**token_data(token), "expires": time.time() + 0.1}
 
         with (
-            patch("discordbot.activity_auth.SOCKET_REVALIDATE_SECONDS", 30),
-            patch("discordbot.activity_auth._token_data", expiring_soon),
+            patch("discordbot.activity.auth.SOCKET_REVALIDATE_SECONDS", 30),
+            patch("discordbot.activity.auth._token_data", expiring_soon),
             capture_logs() as logs,
         ):
             socket = await self._open_guarded_socket()
@@ -1730,7 +1734,7 @@ class ActivitySocketDatabaseTests(ClearIntentsMixin, TransactionTestCase):
             subprotocols=["draftactivity", self.token],
             headers=[(b"origin", b"https://foreign.example")],
         )
-        with patch("discordbot.activity_auth.authenticate_token") as auth:
+        with patch("discordbot.activity.auth.authenticate_token") as auth:
             self.assertFalse((await foreign.connect(timeout=5))[0])
             auth.assert_not_called()
         await foreign.disconnect()
