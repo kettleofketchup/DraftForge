@@ -1,7 +1,7 @@
 """HTTP wrappers for the Discord bot's gateway-side ORM call surfaces.
 
 Mirrors ``signup_actions.py`` but covers the surfaces that used to live
-inline in ``discordbot/bot.py``: the ``/event`` admin check, reaction
+inline in ``discordbot/bot/client.py``: the ``/event`` admin check, reaction
 signups/cancels (new-style event messages), and the legacy ScheduledEvent
 RSVP + ``/event`` slash-command create flows.
 

@@ -1,5 +1,7 @@
 import ast
+import dataclasses
 import importlib.util
+import re
 import tempfile
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
@@ -35,6 +37,17 @@ class RetiredPaths:
     name: str
     retired_modules: frozenset[str]
     homes: dict[str, tuple[str, ...]]
+    # Exact string constants allowed to name a retired module, e.g. a kept Celery task name.
+    preserved_strings: frozenset[str] = dataclasses.field(default_factory=frozenset)
+
+
+@dataclass(frozen=True)
+class PackageLayout:
+    name: str
+    app: str
+    packages: frozenset[str]
+    # Exact root-level *.py basenames, including __init__.py.
+    root_allowlist: frozenset[str]
 
 
 EVENTS_SIGNUPS = RetiredPaths(
@@ -150,6 +163,127 @@ INTERNAL_API_SERVER = RetiredPaths(
         ),
     },
 )
+
+DISCORDBOT_PACKAGES = RetiredPaths(
+    name="discordbot-packages",
+    retired_modules=frozenset(
+        {
+            "discordbot.live_messages",
+            "discordbot.live_renderers",
+            "discordbot.live_signals",
+            "discordbot.live_worker",
+            "discordbot.dm_context",
+            "discordbot.dm_keys",
+            "discordbot.dm_ledger",
+            "discordbot.dm_types",
+            "discordbot.gateway_dm",
+            "discordbot.activity_auth",
+            "discordbot.activity_config",
+            "discordbot.activity_errors",
+            "discordbot.activity_fake",
+            "discordbot.activity_ids",
+            "discordbot.activity_intent",
+            "discordbot.activity_launch",
+            "discordbot.activity_launch_gateway",
+            "discordbot.activity_menu",
+            "discordbot.activity_roles",
+            "discordbot.activity_targets",
+            "discordbot.membership_feed",
+            "discordbot.membership_fetch",
+            "discordbot.membership_limits",
+            "discordbot.membership_schemas",
+            "discordbot.membership_worker",
+            "discordbot.membership_tasks",
+            "discordbot.member_hint",
+            "discordbot.member_transport",
+            "discordbot.signup_delivery",
+            "discordbot.reaction_friend_id",
+            "discordbot.signup_responses",
+            "discordbot.interaction_router",
+            "discordbot.leadership_gateway",
+        }
+    ),
+    homes={
+        "discordbot.live_messages": ("discordbot.live.messages",),
+        "discordbot.live_renderers": ("discordbot.live.renderers",),
+        "discordbot.live_signals": ("discordbot.live.signals",),
+        "discordbot.live_worker": ("discordbot.live.worker",),
+        "discordbot.dm_context": ("discordbot.dm.context",),
+        "discordbot.dm_keys": ("discordbot.dm.keys",),
+        "discordbot.dm_ledger": ("discordbot.dm.ledger",),
+        "discordbot.dm_types": ("discordbot.dm.types",),
+        "discordbot.gateway_dm": ("discordbot.dm.gateway",),
+        "discordbot.activity_auth": ("discordbot.activity.auth",),
+        "discordbot.activity_config": ("discordbot.activity.config",),
+        "discordbot.activity_errors": ("discordbot.activity.errors",),
+        "discordbot.activity_fake": ("discordbot.activity.fake",),
+        "discordbot.activity_ids": ("discordbot.activity.ids",),
+        "discordbot.activity_intent": ("discordbot.activity.intent",),
+        "discordbot.activity_launch": ("discordbot.activity.launch",),
+        "discordbot.activity_launch_gateway": ("discordbot.activity.launch_gateway",),
+        "discordbot.activity_menu": ("discordbot.activity.menu",),
+        "discordbot.activity_roles": ("discordbot.activity.roles",),
+        "discordbot.activity_targets": ("discordbot.activity.targets",),
+        "discordbot.membership_feed": ("discordbot.membership.feed",),
+        "discordbot.membership_fetch": ("discordbot.membership.fetch",),
+        "discordbot.membership_limits": ("discordbot.membership.limits",),
+        "discordbot.membership_schemas": ("discordbot.membership.schemas",),
+        "discordbot.membership_worker": ("discordbot.membership.worker",),
+        "discordbot.membership_tasks": ("discordbot.membership.tasks",),
+        "discordbot.member_hint": ("discordbot.membership.hint",),
+        "discordbot.member_transport": ("discordbot.membership.transport",),
+        "discordbot.signup_delivery": ("discordbot.signups.delivery",),
+        "discordbot.reaction_friend_id": ("discordbot.signups.friend_id",),
+        "discordbot.signup_responses": (
+            "notifications.interaction",
+            "notifications.signup_replies",
+        ),
+        "discordbot.interaction_router": ("discordbot.bot.router",),
+        "discordbot.leadership_gateway": ("discordbot.bot.leadership",),
+    },
+    preserved_strings=frozenset(
+        {"discordbot.membership_tasks.dispatch_membership_sync"}
+    ),
+)
+
+DISCORDBOT_PACKAGES_LAYOUT = PackageLayout(
+    name="discordbot-packages",
+    app="discordbot",
+    packages=frozenset({"activity", "dm", "live", "membership", "signups", "bot"}),
+    root_allowlist=frozenset(
+        {
+            "__init__.py",
+            "admin.py",
+            "apps.py",
+            "bot_handlers.py",
+            "channel_routing.py",
+            "custom_ids.py",
+            "delivery_types.py",
+            "embeds.py",
+            "export_install_schema.py",
+            "http_evidence.py",
+            "install_schemas.py",
+            "internal_urls.py",
+            "log_context.py",
+            "models.py",
+            "models_server_management.py",
+            "payload_schema.py",
+            "payloads.py",
+            "rate_limit.py",
+            "refusals.py",
+            "schemas.py",
+            "screenshot_tips.py",
+            "serializers_discord_event.py",
+            "tasks.py",
+            "test_utils.py",
+            "urls.py",
+            "utils.py",
+            "voice_feed.py",
+        }
+    ),
+)
+
+PACKAGE_LAYOUTS: tuple[PackageLayout, ...] = (DISCORDBOT_PACKAGES_LAYOUT,)
 
 
 @dataclass(frozen=True)
@@ -2023,12 +2157,20 @@ RETIRED_PATHS: tuple[RetiredPaths, ...] = (
     EVENTS_SIGNUPS,
     INTERNAL_CLIENT_DOMAINS,
     INTERNAL_API_SERVER,
+    DISCORDBOT_PACKAGES,
 )
 
 FIXTURE_RETIRED = RetiredPaths(
     name="fixture-retired",
     retired_modules=frozenset({"fixture_old"}),
     homes={"fixture_old": ("fixture_new",)},
+)
+
+FIXTURE_LAYOUT = PackageLayout(
+    name="fixture-layout",
+    app="fixapp",
+    packages=frozenset({"pkg"}),
+    root_allowlist=frozenset({"__init__.py", "listed.py"}),
 )
 
 
@@ -2052,6 +2194,8 @@ def find_retired_path_violations(
                 found.append(f"{path}:{line}: [{r.name}] imports retired module {hit}")
         for node in ast.walk(tree):
             if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+                continue
+            if node.value in r.preserved_strings:
                 continue
             hit = next(
                 (m for m in sorted(r.retired_modules) if _within(node.value, m)), None
@@ -2093,6 +2237,82 @@ def find_missing_retired_homes(
             for home in homes:
                 if not _module_file_exists(base, home):
                     found.append(f"[{r.name}] home {home} of {module} does not exist")
+    return found
+
+
+PLAYBOOK_REGROUPS = "docs/development/app-extraction.md, Intra-app regroups"
+
+
+def find_unlisted_root_modules(
+    layouts: tuple[PackageLayout, ...], base: Path
+) -> list[str]:
+    return [
+        f"[{layout.name}] {layout.app}/{file.name} is not in the root allowlist: "
+        f"move it into a package or allowlist it ({PLAYBOOK_REGROUPS})"
+        for layout in layouts
+        for file in sorted((base / layout.app).glob("*.py"))
+        if file.name not in layout.root_allowlist
+    ]
+
+
+def find_non_empty_package_inits(
+    layouts: tuple[PackageLayout, ...], base: Path
+) -> list[str]:
+    found: list[str] = []
+    for layout in layouts:
+        for package in sorted(layout.packages):
+            init = base / layout.app / package / "__init__.py"
+            rel = f"{layout.app}/{package}/__init__.py"
+            if not init.is_file():
+                found.append(f"[{layout.name}] {rel} is missing")
+            elif init.stat().st_size:
+                found.append(f"[{layout.name}] {rel} must be empty")
+    return found
+
+
+def _package_submodules(base: Path, app: str, package: str) -> frozenset[str]:
+    root = base / app / package
+    return frozenset(
+        child.stem
+        for child in root.iterdir()
+        if (child.suffix == ".py" and child.name != "__init__.py")
+        or (child.is_dir() and (child / "__init__.py").is_file())
+    )
+
+
+def find_package_collision_violations(
+    source: str, path: str, layouts: tuple[PackageLayout, ...], base: Path
+) -> list[str]:
+    tree = ast.parse(source, filename=path)
+    found: list[str] = []
+    for layout in layouts:
+        for package in sorted(layout.packages):
+            dotted = f"{layout.app}.{package}"
+            submodules = _package_submodules(base, layout.app, package)
+            for module, name, line, _type_checking in _imported(tree, path):
+                where = f"{path}:{line}: [{layout.name}]"
+                if module == layout.app and name == package:
+                    found.append(f"{where} imports bare package {dotted}")
+                elif name is None and module == dotted:
+                    found.append(f"{where} imports bare package {dotted}")
+                elif name is None and _within(module, dotted):
+                    segment = module.removeprefix(f"{dotted}.").partition(".")[0]
+                    if segment not in submodules:
+                        found.append(f"{where} {module}: no submodule {segment}")
+                elif module == dotted and name not in submodules:
+                    found.append(
+                        f"{where} from {dotted} import {name}: not a submodule"
+                    )
+            pattern = re.compile(rf"^{re.escape(dotted)}\.(\w+)")
+            for node in ast.walk(tree):
+                if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+                    continue
+                match = pattern.match(node.value)
+                if match and match.group(1) not in submodules:
+                    found.append(
+                        f"{path}:{node.lineno}: [{layout.name}] string names no "
+                        f"submodule of {dotted}: {node.value!r}"
+                    )
     return found
 
 
@@ -2497,6 +2717,19 @@ class GuardSelfTests(SimpleTestCase):
             self.retired_path_violations('log("fixture_old_event")\n', "x.py"), []
         )
 
+    def test_retired_paths_preserved_string_is_exact(self) -> None:
+        record = replace(
+            FIXTURE_RETIRED, preserved_strings=frozenset({"fixture_old.task"})
+        )
+        source = (
+            'name = "fixture_old.task"\n'
+            'patch("fixture_old.settings")\n'
+            "from fixture_old import task\n"
+        )
+        found = find_retired_path_violations(source, "x.py", (record,))
+        self.assertEqual(len(found), 2, found)
+        self.assertFalse(any("'fixture_old.task'" in f for f in found), found)
+
     def test_retired_paths_flags_present_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -2517,6 +2750,103 @@ class GuardSelfTests(SimpleTestCase):
             package.mkdir()
             (package / "__init__.py").write_text("")
             self.assertEqual(find_missing_retired_homes((FIXTURE_RETIRED,), base), [])
+
+    def test_discordbot_packages_record_is_complete(self) -> None:
+        self.assertEqual(len(DISCORDBOT_PACKAGES.retired_modules), 33)
+        self.assertEqual(
+            set(DISCORDBOT_PACKAGES.homes), DISCORDBOT_PACKAGES.retired_modules
+        )
+
+    def fixture_app(self, base: Path) -> Path:
+        package = base / "fixapp" / "pkg"
+        package.mkdir(parents=True)
+        (base / "fixapp" / "__init__.py").write_text("")
+        (package / "__init__.py").write_text("")
+        (package / "real.py").write_text("")
+        return package
+
+    def collisions(self, source: str) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            self.fixture_app(base)
+            return find_package_collision_violations(
+                source, "fixapp/x.py", (FIXTURE_LAYOUT,), base
+            )
+
+    def test_layout_flags_unlisted_root_module(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            self.fixture_app(base)
+            (base / "fixapp" / "listed.py").write_text("")
+            self.assertEqual(find_unlisted_root_modules((FIXTURE_LAYOUT,), base), [])
+            (base / "fixapp" / "stray.py").write_text("")
+            found = find_unlisted_root_modules((FIXTURE_LAYOUT,), base)
+            self.assertEqual(len(found), 1, found)
+            self.assertIn("stray.py", found[0])
+            self.assertIn("Intra-app regroups", found[0])
+
+    def test_layout_flags_non_empty_init(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            package = self.fixture_app(base)
+            self.assertEqual(find_non_empty_package_inits((FIXTURE_LAYOUT,), base), [])
+            (package / "__init__.py").write_text("x = 1\n")
+            found = find_non_empty_package_inits((FIXTURE_LAYOUT,), base)
+            self.assertEqual(len(found), 1, found)
+            self.assertIn("fixapp/pkg/__init__.py", found[0])
+            (package / "__init__.py").unlink()
+            found = find_non_empty_package_inits((FIXTURE_LAYOUT,), base)
+            self.assertEqual(len(found), 1, found)
+            self.assertIn("fixapp/pkg/__init__.py", found[0])
+
+    def test_layout_flags_bare_package_import(self) -> None:
+        self.assertEqual(
+            len(self.collisions("from fixapp import pkg\nimport fixapp.pkg\n")), 2
+        )
+        self.assertEqual(
+            len(self.collisions("from . import pkg\n")), 1, "relative form"
+        )
+        self.assertEqual(
+            self.collisions("from fixapp.pkg import real\nimport fixapp.pkg.real\n"),
+            [],
+        )
+        self.assertEqual(self.collisions("from fixapp import other\n"), [])
+
+    def test_layout_flags_non_submodule_from_import(self) -> None:
+        source = (
+            "from typing import TYPE_CHECKING\n"
+            "def f() -> None:\n"
+            "    from fixapp.pkg import send_dm\n"
+            "if TYPE_CHECKING:\n"
+            "    from fixapp.pkg import Thing\n"
+        )
+        found = self.collisions(source)
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("send_dm", found[0])
+        self.assertIn("Thing", found[1])
+
+    def test_layout_flags_stale_patch_string(self) -> None:
+        found = self.collisions('patch("fixapp.pkg.send_dm")\n')
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("fixapp.pkg.send_dm", found[0])
+        self.assertEqual(self.collisions('patch("fixapp.pkg.real.send_dm")\n'), [])
+        self.assertEqual(self.collisions('log("fixapp.pkg_event")\n'), [])
+
+    def test_layout_reads_sub_packages_as_submodules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            package = self.fixture_app(base)
+            (package / "nested").mkdir()
+            (package / "nested" / "__init__.py").write_text("")
+            self.assertEqual(
+                find_package_collision_violations(
+                    "from fixapp.pkg import nested\n",
+                    "fixapp/x.py",
+                    (FIXTURE_LAYOUT,),
+                    base,
+                ),
+                [],
+            )
 
     def registration(
         self,
@@ -2828,6 +3158,22 @@ class AppBoundaryTests(SimpleTestCase):
 
     def test_retired_path_homes_exist(self) -> None:
         self.assertEqual(find_missing_retired_homes(RETIRED_PATHS, self.base), [])
+
+    def test_package_layout_root_is_allowlisted(self) -> None:
+        self.assertEqual(find_unlisted_root_modules(PACKAGE_LAYOUTS, self.base), [])
+
+    def test_package_inits_are_empty(self) -> None:
+        self.assertEqual(find_non_empty_package_inits(PACKAGE_LAYOUTS, self.base), [])
+
+    def test_no_package_collision_references(self) -> None:
+        violations: list[str] = []
+        for file, rel in _python_files(self.base):
+            violations.extend(
+                find_package_collision_violations(
+                    file.read_text(), rel, PACKAGE_LAYOUTS, self.base
+                )
+            )
+        self.assertEqual(violations, [])
 
     def test_retired_module_defs_listed_in_moved(self) -> None:
         self.assertEqual(find_unlisted_retired_defs(MOVED_SLICES, self.base), [])

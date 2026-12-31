@@ -8,12 +8,12 @@ from django.db.models.signals import post_save, pre_delete, pre_save
 from django.dispatch import receiver
 from django.utils import timezone
 
-from discordbot.live_messages import (
+from discordbot.live.messages import (
     invalidate_live_messages,
     invalidate_live_subjects,
     reschedule_live_subject,
 )
-from discordbot.live_renderers import event_reminder_expiry, live_message_event_grace
+from discordbot.live.renderers import event_reminder_expiry, live_message_event_grace
 from events.live_signals import event_data_changed
 from events.models import Event, EventSignup
 from org.models import Organization

@@ -8,8 +8,8 @@ import requests
 from django.conf import settings
 from django.test import SimpleTestCase
 
-from discordbot import dm as discord_dm
 from discordbot import utils as discord_utils
+from discordbot.dm import send as discord_dm
 from events.tests.base import EventTestCase
 from opsnotices.models import OpsNotice
 from opsnotices.registry import isolated_registry

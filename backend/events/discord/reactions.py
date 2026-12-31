@@ -1,7 +1,7 @@
 """
 Reaction-based signup handlers.
 
-Called by the Discord bot gateway (bot.py) when users react to event
+Called by the Discord bot gateway (discordbot/bot/client.py) when users react to event
 announcement messages. These are synchronous functions — the bot calls
 them from async handlers via sync_to_async or database_sync_to_async.
 """

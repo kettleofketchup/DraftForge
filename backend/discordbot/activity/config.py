@@ -15,7 +15,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from discordbot import activity_fake
+from discordbot.activity import fake as activity_fake
 
 
 @api_view(["GET"])

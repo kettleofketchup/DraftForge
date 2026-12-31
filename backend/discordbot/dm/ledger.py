@@ -10,20 +10,20 @@ from django.db import IntegrityError, models, transaction
 from django.db.models import F, Value
 from django.db.models.functions import Coalesce
 
-from discordbot.dm_context import validate_context
-from discordbot.dm_types import (
+from discordbot.dm.context import validate_context
+from discordbot.dm.types import (
     DM_STALE_CLAIM_S as DM_STALE_CLAIM_S,
 )
-from discordbot.dm_types import (
+from discordbot.dm.types import (
     PERMANENT_DM_ERROR_CODES as PERMANENT_DM_ERROR_CODES,
 )
-from discordbot.dm_types import (
+from discordbot.dm.types import (
     ClaimResult as ClaimResult,
 )
-from discordbot.dm_types import (
+from discordbot.dm.types import (
     ErrorClass as ErrorClass,
 )
-from discordbot.live_messages import track_delivered_dm
+from discordbot.live.messages import track_delivered_dm
 from discordbot.models import DiscordDM, DMKind, DMStatus, DMSubject
 from surveys.delivery.dm import mark_survey_sending, validate_survey_claim
 from surveys.internal_schemas import SurveyClaimBinding

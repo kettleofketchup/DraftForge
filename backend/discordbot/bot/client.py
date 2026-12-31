@@ -12,7 +12,7 @@ from discord import app_commands
 from discord.ext import tasks
 from django.conf import settings
 
-from discordbot.interaction_router import route_component_interaction
+from discordbot.bot.router import route_component_interaction
 from discordbot.internal_client.bot_actions import (
     check_site_admin,
     create_legacy_event,
@@ -22,10 +22,10 @@ from discordbot.internal_client.bot_actions import (
     set_legacy_rsvp,
 )
 from discordbot.internal_client.membership_sync import MembershipSyncClient
-from discordbot.member_hint import member_hint
-from discordbot.membership_feed import MembershipFeed
-from discordbot.reaction_friend_id import dm_reaction_friend_id_result
+from discordbot.membership.feed import MembershipFeed
+from discordbot.membership.hint import member_hint
 from discordbot.schemas import ReactionResponse
+from discordbot.signups.friend_id import dm_reaction_friend_id_result
 from discordbot.voice_feed import VoiceFeed
 from notifications.interaction import ReactionRecipient, reply_to_reaction
 from notifications.signup_replies import (

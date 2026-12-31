@@ -1,4 +1,4 @@
-"""Draft target helpers shared by Activity modules; imports no discordbot.activity* module."""
+"""Draft target helpers shared by Activity modules; imports no other discordbot.activity module."""
 
 from django.conf import settings
 

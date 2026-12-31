@@ -4,7 +4,7 @@ from unittest import mock
 
 from django.test import SimpleTestCase
 
-from discordbot.dm import DMOutcome, DMRequest
+from discordbot.dm.send import DMOutcome, DMRequest
 from discordbot.models import DMKind, DMStatus
 from notifications import dispatch
 from notifications.dispatch import MemberDM, Recipient, Target, send_member_message

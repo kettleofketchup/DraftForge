@@ -5,8 +5,8 @@ from django.test import SimpleTestCase, override_settings
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 
-from discordbot.dm import DMOutcome
-from discordbot.dm_ledger import ClaimResult
+from discordbot.dm.ledger import ClaimResult
+from discordbot.dm.send import DMOutcome
 from discordbot.models import DMKind, DMStatus, DMSubject
 from discordbot.utils import DiscordAuthError, _rate_limited_request
 from tests.test_auth import sync_discord_events_test
@@ -54,9 +54,9 @@ class RateLimitedRequestAuthErrorTest(SimpleTestCase):
 
 
 @override_settings(DISCORD_BOT_TOKEN="rejected-token")
-@patch("discordbot.dm.finalize_dm", return_value=True)
-@patch("discordbot.dm.mark_dm_sending", return_value=True)
-@patch("discordbot.dm.claim_dm", return_value=GRANTED)
+@patch("discordbot.dm.send.finalize_dm", return_value=True)
+@patch("discordbot.dm.send.mark_dm_sending", return_value=True)
+@patch("discordbot.dm.send.claim_dm", return_value=GRANTED)
 @patch("discordbot.utils._acquire_rate_limit_token", return_value=True)
 @patch("discordbot.utils.internal_client.create_message_log")
 @patch("discordbot.utils.requests.request")

@@ -137,7 +137,7 @@ def track_message(
     expires_at: datetime | None = None,
 ) -> LiveDiscordMessage:
     """Enroll a confirmed delivery. Repeating enrollment preserves pending edits."""
-    from discordbot.live_renderers import RENDERERS, live_message_expiry
+    from discordbot.live.renderers import RENDERERS, live_message_expiry
 
     if renderer not in RENDERERS:
         raise ValueError(f"unknown live message renderer: {renderer}")
@@ -218,7 +218,7 @@ def claim_live_edit(
     *, discord_user_id: str | None = None
 ) -> dict[str, Any] | LiveEditScan | None:
     """Claim one due edit. Competing workers compare-and-swap on the deadline."""
-    from discordbot.live_renderers import render_live_message
+    from discordbot.live.renderers import render_live_message
 
     rows = LiveDiscordMessage.objects.nocache().filter(state=LiveMessageState.ACTIVE)
     if discord_user_id is not None:
