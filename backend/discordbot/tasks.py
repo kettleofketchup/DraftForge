@@ -9,14 +9,14 @@ from celery import shared_task
 from pydantic import ValidationError
 
 from common.internal_client.transport import InternalAPIUnavailable
-from discordbot.activity_launch_gateway import prepare_launch_payload
+from discordbot.activity.launch_gateway import prepare_launch_payload
 from discordbot.internal_client.discord_state import (
     sweep_discord_leases,
     update_scheduled_event,
 )
 from discordbot.internal_client.leadership_actions import SAVE_FAILED, review_click
 from discordbot.internal_client.live_messages import expire_edits
-from discordbot.live_worker import drain_live_edits
+from discordbot.live.worker import drain_live_edits
 from discordbot.schemas import ReviewClickBody
 from discordbot.server_management import (
     channel_tasks as dsm_channel_tasks,  # noqa: F401

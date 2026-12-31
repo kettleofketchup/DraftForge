@@ -1,4 +1,4 @@
-"""The gateway DM choke point: discordbot.gateway_dm.send_interaction_dm."""
+"""The gateway DM choke point: discordbot.dm.gateway.send_interaction_dm."""
 
 import asyncio
 from collections.abc import Iterator
@@ -9,12 +9,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import aiohttp
 import discord
 
-from discordbot import gateway_dm
-from discordbot.dm_ledger import ClaimResult
+from discordbot.dm import gateway as gateway_dm
+from discordbot.dm.ledger import ClaimResult
 from discordbot.models import DMKind, DMStatus, DMSubject
 from discordbot.schemas import DMClaimBody, DMFinalizeBody
 
-MOD = "discordbot.gateway_dm"
+MOD = "discordbot.dm.gateway"
 INTERACTION_ID = 987654321
 USER_ID = 12345
 

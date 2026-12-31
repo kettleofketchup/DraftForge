@@ -7,7 +7,7 @@ from pathlib import Path
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase
 
-from discordbot.activity_targets import draft_site_url, draft_tournament_id
+from discordbot.activity.targets import draft_site_url, draft_tournament_id
 from draft.models import Draft, HeroDraft
 from tournament.models import Game, Tournament
 
@@ -49,8 +49,8 @@ class ActivityImportTests(SimpleTestCase):
                 sys.executable,
                 "-c",
                 "import django; django.setup(); "
-                "import discordbot.activity_targets, discordbot.urls, "
-                "tournament.routing, draft.routing, discordbot.activity_launch",
+                "import discordbot.activity.targets, discordbot.urls, "
+                "tournament.routing, draft.routing, discordbot.activity.launch",
             ],
             cwd=BACKEND_DIR,
             env=os.environ,

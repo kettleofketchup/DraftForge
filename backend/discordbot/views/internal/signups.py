@@ -397,7 +397,7 @@ def rank_flow_state(request: Request) -> Response:
 # ---------------------------------------------------------------------------
 # Bot-control endpoints: /event admin check, reaction signups/cancels, legacy
 # ScheduledEvent RSVPs, and /event slash-command create. These migrate the
-# remaining ORM call surfaces in ``discordbot/bot.py`` off the bot process.
+# remaining ORM call surfaces in ``discordbot/bot/client.py`` off the bot process.
 # ---------------------------------------------------------------------------
 
 

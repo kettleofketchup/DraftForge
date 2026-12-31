@@ -16,7 +16,7 @@ export const REFRESH_MIN_INTERVAL_MS = 30_000;
 export const REFRESH_WINDOW_MS = 600_000;
 export const REFRESH_WINDOW_MAX = 3;
 
-// Mirrors HERO_SUFFIXES in backend/discordbot/activity_auth.py.
+// Mirrors HERO_SUFFIXES in backend/discordbot/activity/auth.py.
 const HERO_SUFFIXES = new Set([
   'set-ready',
   'trigger-roll',
@@ -141,7 +141,7 @@ export function activitySocket(kind: ActivityDraftKind, id: number) {
     protocols: active ? ['draftactivity', session!.token] : undefined,
   };
 }
-/** Mirrors external_path in backend/discordbot/activity_menu.py. */
+/** Mirrors external_path in backend/discordbot/activity/menu.py. */
 export function activityExternalUrl(view: ActivityView): string | undefined {
   if (!session?.site_url) return;
   if (view.kind === 'hero') return `${session.site_url}/herodraft/${view.id}`;

@@ -66,6 +66,7 @@ from org.models_promotion_sync import (
 )
 from org.models_restrictions import MemberRsvpRestriction  # noqa: F401
 from org.models_settings import OrgSettings  # noqa: F401
+from org.models_theme import OrgTheme  # noqa: F401
 from tournament.services.team_state_deletion import (
     TeamStateDeletionModel,
     TeamStateDeletionQuerySet,

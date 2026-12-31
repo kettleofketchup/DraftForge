@@ -6,7 +6,7 @@ from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from app.models import CustomUser
-from discordbot import membership_limits as limits
+from discordbot.membership import limits
 from discordbot.models import DiscordMembershipSource
 from org.models import (
     Organization,
