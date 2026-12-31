@@ -5,8 +5,8 @@ from uuid import uuid4
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from discordbot import dm_ledger
-from discordbot.dm_keys import post_event_survey_key
+from discordbot.dm import ledger as dm_ledger
+from discordbot.dm.keys import post_event_survey_key
 from discordbot.models import DiscordDM, DMKind, DMStatus
 from surveys.delivery.dm import (
     authorize_survey_dm,

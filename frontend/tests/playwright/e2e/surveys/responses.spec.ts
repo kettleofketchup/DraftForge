@@ -11,6 +11,7 @@ test('@cicd private draft, review, confirmation and unattributed staff results',
   context,
   page,
 }) => {
+  test.setTimeout(60_000); // Three logins and five full page loads.
   const data = await resetSurveyScenario(context.request, 'responses');
   await loginAsUser(context, data.users.attendee);
   await visitAndWait(page, '/surveys');

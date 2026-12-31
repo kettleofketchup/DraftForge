@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from social_django.models import UserSocialAuth
 
 from app.models import CustomUser
-from discordbot.membership_schemas import DiscordMemberPayload
+from discordbot.membership.schemas import DiscordMemberPayload
 from org.member_resolution import resolve_member_user
 from org.models import Organization
 from user.discord_identity import resolve_discord_member

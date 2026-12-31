@@ -1,7 +1,7 @@
 from django.urls import include, path
 
-from .activity import activity_session
-from .activity_config import activity_config
+from .activity.config import activity_config
+from .activity.session import activity_session
 from .services.channels import get_discord_channels
 from .services.install import (
     check_discord_bot_status,

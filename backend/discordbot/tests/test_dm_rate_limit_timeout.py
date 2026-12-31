@@ -2,7 +2,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase, override_settings
 
-from discordbot.dm_ledger import ClaimResult
+from discordbot.dm.ledger import ClaimResult
 from discordbot.models import DMStatus
 from discordbot.utils import DiscordRateLimitTimeout
 from events.tournament_tasks import (
@@ -42,9 +42,9 @@ PARTICIPANTS = [
 
 
 @override_settings(TEST=False)
-@patch("discordbot.dm.finalize_dm", return_value=True)
-@patch("discordbot.dm.mark_dm_sending", return_value=True)
-@patch("discordbot.dm.claim_dm", return_value=GRANTED)
+@patch("discordbot.dm.send.finalize_dm", return_value=True)
+@patch("discordbot.dm.send.mark_dm_sending", return_value=True)
+@patch("discordbot.dm.send.claim_dm", return_value=GRANTED)
 @patch("discordbot.utils.requests.request", side_effect=_discord_request)
 @patch("events.tournament_tasks.create_activity_notification_invite", return_value=None)
 @patch("events.tournament_tasks.update_tournament_log")

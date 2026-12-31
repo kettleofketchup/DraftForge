@@ -6,8 +6,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from discordbot.membership_fetch import roster_digest
-from discordbot.membership_schemas import DiscordMemberPayload
+from discordbot.membership.fetch import roster_digest
+from discordbot.membership.schemas import DiscordMemberPayload
 from org.discord_sync import config
 from org.models import (
     Organization,

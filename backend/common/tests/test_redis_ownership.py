@@ -9,7 +9,10 @@ from django.test import SimpleTestCase
 
 import common
 from common import redis_client, redis_keys
-from discordbot import activity_fake, activity_intent, live_worker, rate_limit
+from discordbot import rate_limit
+from discordbot.activity import fake as activity_fake
+from discordbot.activity import intent as activity_intent
+from discordbot.live import worker as live_worker
 from draft.services import hero_chat
 from draft.tasks import draft_tick, team_tick
 from events import signup_post_lock, voice_presence
