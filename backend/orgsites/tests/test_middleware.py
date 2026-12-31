@@ -170,7 +170,7 @@ class OrgHostTests(OrgSiteTestCase):
         self.assertEqual(dead["Location"], "https://df.test:11443/")
 
     def test_refusals_are_logged(self) -> None:
-        with mock.patch("orgsites.middleware.log") as log:
+        with mock.patch("orgsites.refusals.log") as log:
             self.on_site("riverside").get("/api/home-stats/?token=secret")
         log.info.assert_called_once_with(
             "org_site_refused",
