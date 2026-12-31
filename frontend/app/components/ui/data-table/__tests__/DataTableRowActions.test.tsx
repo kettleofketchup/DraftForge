@@ -176,10 +176,10 @@ describe('DataTableRowActions inline from a breakpoint', () => {
       ],
       { inlineFrom: 'md' },
     );
-    expect(screen.getByTestId('ok-1')).toHaveClass('bg-success/45');
+    expect(screen.getByTestId('ok-1')).toHaveClass('bg-success-fill/45');
     const edit = screen.getByTestId('edit-1');
-    expect(edit).not.toHaveClass('bg-success/45');
-    expect(edit).not.toHaveClass('bg-destructive/60');
+    expect(edit).not.toHaveClass('bg-success-fill/45');
+    expect(edit).not.toHaveClass('bg-destructive-fill/60');
   });
 
   it('keeps the confirm tone on a disabled action with a hint', () => {
@@ -200,7 +200,7 @@ describe('DataTableRowActions inline from a breakpoint', () => {
     );
     const ok = screen.getByTestId('ok-1');
     expect(ok).toBeDisabled();
-    expect(ok).toHaveClass('bg-success/45');
+    expect(ok).toHaveClass('bg-success-fill/45');
     expect(ok.parentElement).toHaveAccessibleDescription('h');
   });
 
