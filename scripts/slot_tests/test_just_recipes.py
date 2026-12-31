@@ -37,6 +37,7 @@ APPS = [
     "draft",
     "tournament",
     "surveys",
+    "orgsites",
     "seasons",
 ]
 
