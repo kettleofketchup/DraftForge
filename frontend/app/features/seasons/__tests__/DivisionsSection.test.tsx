@@ -121,7 +121,7 @@ describe('DivisionsSection', () => {
       seasonDetail({ status: 'registration_open', divisions: TWO_DIVISIONS }),
     );
     expect(screen.getByTestId('season-division-assign-1')).toHaveClass(
-      'from-selection/20',
+      'bg-brand-control',
     );
   });
 

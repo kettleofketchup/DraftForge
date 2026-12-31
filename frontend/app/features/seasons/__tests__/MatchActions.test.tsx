@@ -98,12 +98,12 @@ describe('MatchActions', () => {
     renderActions(match({ can_staff: true }, reported));
     const confirm = screen.getByTestId('season-match-confirm-40').className;
     expect(confirm).toContain('--brand-gradient');
-    expect(confirm).not.toContain('from-selection/30');
+    expect(confirm).not.toContain('bg-brand-secondary');
     expect(screen.getByTestId('season-match-reject-40').className).toContain(
-      'from-destructive/60',
+      'bg-brand-error-action',
     );
     expect(screen.getByTestId('season-match-result-40').className).toContain(
-      'from-selection/30',
+      'bg-brand-secondary',
     );
   });
 

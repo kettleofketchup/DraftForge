@@ -82,13 +82,13 @@ describe('LifecycleBar button kinds', () => {
     renderBar(seasonDetail({ status: 'registration_closed' }));
     expect(
       screen.getByTestId('season-transition-registration_open').className,
-    ).toContain('from-selection/30');
+    ).toContain('bg-brand-secondary');
     expect(
       screen.getByTestId('season-transition-regular_season').className,
     ).toContain('--brand-gradient');
     expect(
       screen.getByTestId('season-transition-cancelled').className,
-    ).toContain('from-destructive/60');
+    ).toContain('bg-brand-error-action');
   });
 
   it.each([
@@ -105,14 +105,14 @@ describe('LifecycleBar button kinds', () => {
       ).toContain('--brand-gradient');
       expect(
         screen.getByTestId('season-transition-cancelled').className,
-      ).toContain('from-destructive/60');
+      ).toContain('bg-brand-error-action');
       expect(
         screen.queryByTestId(`season-transition-${absent}`),
       ).not.toBeInTheDocument();
       for (const b of screen.queryAllByTestId(
         /^season-transition-(?!confirm|dialog)/,
       )) {
-        expect(b.className).not.toContain('from-selection/30');
+        expect(b.className).not.toContain('bg-brand-secondary');
       }
     },
   );

@@ -139,7 +139,7 @@ describe('RosterEditor', () => {
   it('renders the role picker with the brand select trigger', () => {
     renderEditor(team('pending'));
     expect(screen.getByTestId('season-roster-role-21')).toHaveClass(
-      'from-selection/20',
+      'bg-brand-control',
       'w-full',
       'sm:w-36',
     );

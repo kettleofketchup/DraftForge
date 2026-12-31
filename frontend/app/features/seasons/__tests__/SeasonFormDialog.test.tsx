@@ -181,10 +181,10 @@ describe('SeasonFormDialog', () => {
   it('renders the form pickers with the brand select trigger', () => {
     renderForm({ kind: 'edit', season: seasonDetail({ status: 'draft' }) });
     expect(screen.getByTestId('season-form-format')).toHaveClass(
-      'from-selection/20',
+      'bg-brand-control',
     );
     expect(screen.getByTestId('season-form-timezone')).toHaveClass(
-      'from-selection/20',
+      'bg-brand-control',
     );
   });
 

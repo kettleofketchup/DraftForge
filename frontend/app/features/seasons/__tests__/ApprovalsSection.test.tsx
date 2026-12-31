@@ -78,7 +78,7 @@ describe('ApprovalsSection', () => {
   it('tones Approve green', () => {
     renderSection([seasonTeam(3, { status: 'pending' })]);
     expect(screen.getByTestId('season-approval-approve-3')).toHaveClass(
-      'bg-success/45',
+      'bg-success-fill/45',
     );
   });
 
