@@ -30,7 +30,7 @@ from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from common.redis_client import get_redis_client
-from discordbot.activity_auth import ActivitySocketMiddleware, issue_activity_token
+from discordbot.activity.auth import ActivitySocketMiddleware, issue_activity_token
 from discordbot.models import DraftActivityChannel, DraftActivityInstance
 from draft.consumers.hero import HeroDraftConsumer
 from draft.models import (

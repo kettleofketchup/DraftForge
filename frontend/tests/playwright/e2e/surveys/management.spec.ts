@@ -11,6 +11,7 @@ test('@cicd admin publishes and selects a template through finalized attendee an
   context,
   page,
 }) => {
+  test.setTimeout(60_000); // Three logins and four full page loads.
   const data = await resetSurveyScenario(context.request, 'management');
   await loginAsUser(context, data.users.admin);
   await visitAndWait(page, `/organizations/${data.org_id}`);

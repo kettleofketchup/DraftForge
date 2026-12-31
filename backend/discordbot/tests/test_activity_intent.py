@@ -5,8 +5,8 @@ import redis
 from django.test import TestCase
 from structlog.testing import capture_logs
 
-from discordbot import activity_intent
-from discordbot.activity_intent import (
+from discordbot.activity import intent as activity_intent
+from discordbot.activity.intent import (
     INTENT_TTL_SECONDS,
     LaunchIntent,
     consume_intent,

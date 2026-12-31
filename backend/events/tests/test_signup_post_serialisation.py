@@ -19,7 +19,7 @@ from discordbot.models import (
     SignupDeliveryStatus,
     SignupPostDeliveryState,
 )
-from discordbot.signup_delivery import BeginOutcome, begin_signup_attempt
+from discordbot.signups.delivery import BeginOutcome, begin_signup_attempt
 from discordbot.utils import MessageDeletedError
 from events import signup_post_lock
 from events.constants import SignupStatus

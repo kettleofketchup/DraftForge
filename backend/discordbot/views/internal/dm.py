@@ -1,6 +1,6 @@
 """Internal API for the DM ledger: claim, mark sending, finalize, record clicks.
 
-Thin wrappers around ``discordbot.dm_ledger``. Responses never carry Discord
+Thin wrappers around ``discordbot.dm.ledger``. Responses never carry Discord
 channel or message ids.
 """
 
@@ -16,7 +16,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from common.internal_api.auth import InternalServiceAuth, IsInternalService
-from discordbot import dm_ledger
+from discordbot.dm import ledger as dm_ledger
 from discordbot.models import DMKind, DMStatus, DMSubject
 from discordbot.schemas import (
     DMClaimBody,

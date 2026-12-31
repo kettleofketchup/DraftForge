@@ -14,7 +14,7 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 app.autodiscover_tasks(["events"], related_name="tournament_tasks")
 app.autodiscover_tasks(["org.leadership"], related_name="tasks")
-app.autodiscover_tasks(["discordbot"], related_name="membership_tasks")
+app.autodiscover_tasks(["discordbot.membership"], related_name="tasks")
 app.autodiscover_tasks(["config"], related_name="tasks_org_api_sync")
 
 

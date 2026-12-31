@@ -8,9 +8,9 @@ import discord
 from asgiref.sync import async_to_sync
 from django.test import SimpleTestCase, TransactionTestCase, override_settings
 
-from discordbot.dm import DMOutcome
-from discordbot.dm_ledger import ClaimResult
-from discordbot.gateway_dm import GatewayDMResult
+from discordbot.dm.gateway import GatewayDMResult
+from discordbot.dm.ledger import ClaimResult
+from discordbot.dm.send import DMOutcome
 from discordbot.models import DiscordDM, DMKind, DMStatus
 from discordbot.tests.ledger_bridge import ledger_bridge
 from events.eligibility_contract.schemas import SignupEventPresentation
@@ -386,7 +386,7 @@ class ReplyToReactionTests(TransactionTestCase):
         self.event = make_event(self.org, self.user)
         self.enterContext(ledger_bridge())
         self.transport = self.enterContext(
-            mock.patch("discordbot.dm._rate_limited_request")
+            mock.patch("discordbot.dm.send._rate_limited_request")
         )
 
     def _send(
@@ -455,9 +455,9 @@ class GatewayLedgerRegressionTests(SimpleTestCase):
         channel = _dm_channel()
         interaction.user.create_dm.return_value = channel
         with (
-            mock.patch("discordbot.gateway_dm.claim_dm", return_value=granted),
-            mock.patch("discordbot.gateway_dm.mark_dm_sending", return_value=True),
-            mock.patch("discordbot.gateway_dm.finalize_dm", return_value=True),
+            mock.patch("discordbot.dm.gateway.claim_dm", return_value=granted),
+            mock.patch("discordbot.dm.gateway.mark_dm_sending", return_value=True),
+            mock.patch("discordbot.dm.gateway.finalize_dm", return_value=True),
             mock.patch.object(mod, "plan_deliveries_remote", return_value=_plan()),
             mock.patch.object(mod, "record_results_remote") as record,
         ):

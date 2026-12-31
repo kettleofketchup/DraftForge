@@ -26,7 +26,7 @@ from discordbot.custom_ids import (
 )
 from discordbot.internal_client.signup_actions import signup_modal_submit
 from discordbot.log_context import discord_log_context
-from discordbot.member_hint import member_hint
+from discordbot.membership.hint import member_hint
 from notifications.interaction import reply_signed_up
 from telemetry.logging import get_logger
 

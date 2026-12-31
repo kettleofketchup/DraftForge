@@ -4,7 +4,7 @@ from channels.routing import URLRouter
 from django.test import SimpleTestCase
 
 from backend import asgi
-from discordbot.activity_auth import ActivitySocketMiddleware
+from discordbot.activity.auth import ActivitySocketMiddleware
 from draft.consumers.hero import HeroDraftConsumer
 
 

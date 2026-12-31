@@ -16,8 +16,8 @@ from rest_framework.response import Response
 
 from app.models import CustomUser
 from common.utils import isTestEnvironment
-from discordbot.activity_fake import fake_code, register_instance
-from discordbot.activity_intent import intent_key
+from discordbot.activity.fake import fake_code, register_instance
+from discordbot.activity.intent import intent_key
 from discordbot.models import DraftActivityChannel
 from discordbot.utils import redis_client
 from draft.models import DraftTeam, HeroDraft
