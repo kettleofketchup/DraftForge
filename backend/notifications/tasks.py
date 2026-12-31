@@ -2,7 +2,7 @@
 
 from celery import shared_task
 
-from discordbot.dm_keys import (
+from discordbot.dm.keys import (
     on_behalf_signup_notice_key,
     web_signup_confirmation_key,
 )

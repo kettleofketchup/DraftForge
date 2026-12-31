@@ -6,8 +6,8 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone as tz
 
 from app.models import CustomUser
-from discordbot import dm_ledger
-from discordbot.dm_keys import leadership_review_key
+from discordbot.dm import ledger as dm_ledger
+from discordbot.dm.keys import leadership_review_key
 from discordbot.models import DiscordDM, DMKind, DMStatus, DMSubject
 from events.models import Event
 from org.contributions.services import award_entry, delete_user_entries

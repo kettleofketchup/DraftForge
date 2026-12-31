@@ -8,9 +8,9 @@ from django.db.models import Q
 from pydantic import ValidationError
 
 from app.models import CustomUser
-from discordbot import membership_limits as limits
-from discordbot.membership_fetch import AccessProof
-from discordbot.membership_schemas import DiscordMemberPayload
+from discordbot.membership import limits
+from discordbot.membership.fetch import AccessProof
+from discordbot.membership.schemas import DiscordMemberPayload
 from discordbot.models import DiscordMembershipSource
 from org.discord_sync import runs
 from org.discord_sync.fence import membership_fence

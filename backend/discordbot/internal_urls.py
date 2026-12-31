@@ -12,7 +12,7 @@ and live message operations.
 
 from django.urls import URLPattern, URLResolver, include, path
 
-from .activity_launch import activity_launch, activity_notification_invite
+from .activity.launch import activity_launch, activity_notification_invite
 from .views.internal import dm as _dm_views
 from .views.internal import leadership as _leadership_views
 from .views.internal import live as _live_views

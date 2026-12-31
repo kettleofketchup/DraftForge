@@ -1,4 +1,4 @@
-"""Component interaction routing in discordbot.interaction_router."""
+"""Component interaction routing in discordbot.bot.router."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -11,10 +11,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import discord
 from structlog.testing import capture_logs
 
-from discordbot import interaction_router
+from discordbot.bot import router as interaction_router
 from discordbot.custom_ids import LeadershipScoreId, PosSelectId
 
-MOD = "discordbot.interaction_router"
+MOD = "discordbot.bot.router"
 BUTTONS = (
     "SignupButton",
     "TentativeButton",

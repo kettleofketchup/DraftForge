@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from app.models import CustomUser
-from discordbot.membership_fetch import AccessProof
+from discordbot.membership.fetch import AccessProof
 from discordbot.models import DiscordMembershipSource
 from org.discord_sync import checks, config, runs, sources
 from org.discord_sync.gates import request_member_check

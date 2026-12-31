@@ -4,8 +4,8 @@ from unittest.mock import MagicMock, patch
 from django.test import SimpleTestCase, override_settings
 
 from discordbot import utils
-from discordbot.dm import DMRequest, send_dm
-from discordbot.dm_ledger import ClaimResult
+from discordbot.dm.ledger import ClaimResult
+from discordbot.dm.send import DMRequest, send_dm
 from discordbot.models import DMKind, DMStatus
 
 API = "https://discord.com/api/v10"
@@ -151,10 +151,10 @@ class ChannelSendWireBodyTest(SimpleTestCase):
 
 
 @override_settings(TEST=False)
-@patch("discordbot.dm.finalize_dm", return_value=True)
-@patch("discordbot.dm.mark_dm_sending", return_value=True)
+@patch("discordbot.dm.send.finalize_dm", return_value=True)
+@patch("discordbot.dm.send.mark_dm_sending", return_value=True)
 @patch(
-    "discordbot.dm.claim_dm",
+    "discordbot.dm.send.claim_dm",
     return_value=ClaimResult(
         id=7, granted=True, status=DMStatus.PENDING, attempts=1, created=True
     ),
@@ -162,7 +162,7 @@ class ChannelSendWireBodyTest(SimpleTestCase):
 class DmSendWireBodyTest(SimpleTestCase):
     def _send_dm(self, **kwargs: Any) -> list[Any]:
         recorder = _Recorder(dm_channel_id="900", message_id="901")
-        with patch("discordbot.dm._rate_limited_request", recorder):
+        with patch("discordbot.dm.send._rate_limited_request", recorder):
             send_dm(
                 DMRequest(
                     kind=DMKind.TEST_NOTIFICATION,

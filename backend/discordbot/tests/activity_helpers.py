@@ -1,6 +1,6 @@
 from typing import ClassVar
 
-from discordbot.activity_intent import intent_key
+from discordbot.activity.intent import intent_key
 from discordbot.utils import redis_client
 
 

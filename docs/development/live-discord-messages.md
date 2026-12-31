@@ -50,16 +50,16 @@ Expiry does not send a final edit. A follow-up could apply one last frozen versi
 
 ## Add a message type
 
-1. Add a stable renderer name in `discordbot.live_renderers` and a builder that accepts a domain subject ID. Resolve all displayed data on the backend. Return current V2 components or indicate that the source is gone. Use deterministic values so an unrelated save does not change the digest.
-2. After a successful bot send, register the actual edit destination through `discordbot.live_messages.track_message`. Supply `renderer`, `subject_id`, `channel_id`, and `message_id` as keywords. For a DM, pass its `DiscordDM` row as `dm` and use the ledger's successful-finalization path. A forum message belongs to its thread channel.
-3. Register a `RETENTION` rule for the renderer in `discordbot/live_renderers.py`, or accept the default TTL. A rule takes the subject ID and the current time. It returns the expiry, `now` when the source no longer exists, or `None` for the default TTL. If the expiry depends on fields that can change, recompute it when they change, as the event reminder does for schedule moves.
+1. Add a stable renderer name in `discordbot.live.renderers` and a builder that accepts a domain subject ID. Resolve all displayed data on the backend. Return current V2 components or indicate that the source is gone. Use deterministic values so an unrelated save does not change the digest.
+2. After a successful bot send, register the actual edit destination through `discordbot.live.messages.track_message`. Supply `renderer`, `subject_id`, `channel_id`, and `message_id` as keywords. For a DM, pass its `DiscordDM` row as `dm` and use the ledger's successful-finalization path. A forum message belongs to its thread channel.
+3. Register a `RETENTION` rule for the renderer in `discordbot/live/renderers.py`, or accept the default TTL. A rule takes the subject ID and the current time. It returns the expiry, `now` when the source no longer exists, or `None` for the default TTL. If the expiry depends on fields that can change, recompute it when they change, as the event reminder does for schedule moves.
 4. In the transaction that changes a dependency, call `invalidate_live_messages(renderer, subject_id)` for each affected subject. Use the write path for operations that bypass Django signals, including `QuerySet.update()` and `bulk_update()`. If a child row moves between parents, account for both the old and the new subject.
 5. Add tests that go through the real sender and relevant model writes with a mocked Discord transport. Include a second unrelated subject, a rollback, a change during an in-flight edit, and a repeated render that sends no PATCH. Keep credentials and recipient IDs synthetic.
 
 Register a dependency at app startup. For a signup, a partial save can leave an unsaved event assignment on the instance. A stale instance can also point to an old event when the signup is deleted. Resolve the persisted parent after saves, and lock the signup before deletion to keep its parent stable until commit. The signup pre-save receiver also invalidates the former event when a signup moves.
 
 ```python
-from discordbot.live_signals import watch_live_fields
+from discordbot.live.signals import watch_live_fields
 from events.models import EventSignup
 
 def signup_event_ids(signup):

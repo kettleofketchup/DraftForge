@@ -16,7 +16,7 @@ from discordbot.models import (
     DiscordMessageLog,
     SignupPostDeliveryState,
 )
-from discordbot.signup_delivery import reset_signup_delivery
+from discordbot.signups.delivery import reset_signup_delivery
 from discordbot.utils import DISCORD_API_BASE
 from events import internal_client as events_client
 from events.signup_post_send import SignupRunOutcome, run_signup_post
@@ -278,7 +278,9 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
                 self.fallback_response = response(429, {"retry_after": 600})
                 self.http.reset_mock()
                 now = timezone.now()
-                with patch("discordbot.signup_delivery.timezone.now", return_value=now):
+                with patch(
+                    "discordbot.signups.delivery.timezone.now", return_value=now
+                ):
                     result = run_signup_post(event.pk, generation=0)
                 state = SignupPostDeliveryState.objects.get(event=event)
                 self.assertEqual(
@@ -288,7 +290,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
                 self.assertEqual(state.next_attempt_at, now + timedelta(minutes=1))
                 self.assertEqual(len(self.posts()), 2 if fallback else 1)
                 with patch(
-                    "discordbot.signup_delivery.timezone.now",
+                    "discordbot.signups.delivery.timezone.now",
                     return_value=now + timedelta(minutes=6),
                 ):
                     reset_signup_delivery(event.pk)
@@ -302,7 +304,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
         self.primary_response = response(403, {"code": 50013})
         self.fallback_response = response(500, {})
         now = timezone.now()
-        with patch("discordbot.signup_delivery.timezone.now", return_value=now):
+        with patch("discordbot.signups.delivery.timezone.now", return_value=now):
             result = self.run_post()
         self.assertEqual(result.outcome, SignupRunOutcome.FAILED)
         self.assertEqual(self.state().attempts, 1)

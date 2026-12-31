@@ -1,6 +1,12 @@
 /** Lightweight types matching backend SSR serializer responses. */
 
-export interface TournamentSSR {
+/** `org_theme` stays unknown until the theme parser has checked it. */
+export interface OrgThemeSSR {
+  org_pk: number | null;
+  org_theme: unknown;
+}
+
+export interface TournamentSSR extends OrgThemeSSR {
   pk: number;
   name: string;
   org_name: string | null;
@@ -8,14 +14,14 @@ export interface TournamentSSR {
   league_name: string | null;
 }
 
-export interface OrganizationSSR {
+export interface OrganizationSSR extends OrgThemeSSR {
   pk: number;
   name: string;
   description: string;
   logo: string;
 }
 
-export interface LeagueSSR {
+export interface LeagueSSR extends OrgThemeSSR {
   pk: number;
   name: string;
   description: string;
@@ -23,7 +29,7 @@ export interface LeagueSSR {
   org_logo: string | null;
 }
 
-export interface EventSSR {
+export interface EventSSR extends OrgThemeSSR {
   id: number;
   name: string;
   description: string;
@@ -31,7 +37,7 @@ export interface EventSSR {
   league_name: string | null;
 }
 
-export interface HeroDraftSSR {
+export interface HeroDraftSSR extends OrgThemeSSR {
   pk: number;
   tournament_name: string | null;
   org_name: string | null;
