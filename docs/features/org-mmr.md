@@ -73,7 +73,7 @@ captain by Deadlock org MMR. Dota tournaments behave exactly as before.
 | Organization page → Users → edit user | Every game's org MMR. Hotkeys: **R** Dota 2, **K** Deadlock |
 | Tournament players tab → edit user | Only the tournament's game |
 | Player modal from a tournament, draft, team or event | Only that surface's game |
-| Event approval dialog | The event's game ("Set Deadlock org MMR"). The value is required; Deadlock needs at least 1 |
+| Event approval dialog | The event's game ("Set Deadlock org MMR"). The value is required; Deadlock needs at least 1. Hotkeys: **Enter** approve (Enter again in the confirm step), **Shift+R** reject, **Esc** close |
 | CSV import (organization) | One game per import, chosen in the **Game** select (default Dota 2) |
 | CSV import (tournament) | The tournament's game, shown as "MMR column applies to: …" |
 

@@ -36,12 +36,19 @@ Returns user details and sets session cookies.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/users/` | List users |
-| GET | `/api/users/{id}/` | Get user details |
+| GET | `/api/users/` | Public roster, open to anyone: a plain list of `pk`, `username`, `nickname`, `discordNickname`, `avatar`, `avatarUrl`, `discordId`, `steam_account_id`, `positions` |
+| GET | `/api/users/maintainers/` | Site maintainers shown on the About page, same public fields as the roster |
+| GET | `/api/users/{id}/` | Get a user: full profile for the user themselves and site staff, public fields (same as the roster) for everyone else |
 | PUT | `/api/users/{id}/` | Update user |
 | GET | `/api/current_user` | Signed-in user's profile and role IDs |
 | GET, POST | `/api/users/{id}/steam-verification/` | Read or set Friend ID verification (see below) |
 | GET | `/api/users/search/` | Search users by name or Steam ID (see below) |
+| POST | `/api/avatars/refresh/` | Queue a refresh of every user's Discord avatar, at most once an hour. Site staff only; daily Celery beat jobs keep avatars fresh |
+
+The roster leaves out privilege, account, role and verification fields. Read those for the
+signed-in user from `/api/current_user`. `GET /api/users/{id}/` returns them only to that user
+and to site staff; other viewers, signed in or not, get the public fields. `PATCH`/`PUT` still
+return the full profile to any allowed editor, including org staff (#1335).
 
 ### Current User
 
@@ -119,15 +126,44 @@ The Zod binding is generated from `backend/user/steam_verification/schemas.py` w
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/tournaments/` | List tournaments |
+| GET | `/api/tournaments/` | Paginated tournaments with nested teams, games and drafts (see [Full tournament lists](#full-tournament-lists)) |
 | POST | `/api/tournaments/` | Create tournament |
 | GET | `/api/tournaments/{id}/` | Get tournament |
 | GET | `/api/tournaments/{id}/viewer/` | What the requesting user may do: `{"can_edit_tournament": bool}`. Uncached, unlike the detail payload |
 | PUT | `/api/tournaments/{id}/` | Update tournament |
 | DELETE | `/api/tournaments/{id}/` | Delete tournament |
 | GET | `/api/tournaments-list/` | Lightweight tournament list (the `/tournaments` page) |
+| GET | `/api/tournaments-basic/` | Paginated tournaments with teams (see [Full tournament lists](#full-tournament-lists)) |
 | POST | `/api/tournaments/{id}/members/` | Add one player (`user_id` or a Discord member) |
 | DELETE | `/api/tournaments/{id}/members/{user_id}/` | Remove one player and leave the rest. `404` `not_a_member` if they aren't in the tournament. Use this rather than a `PATCH` of the whole `user_ids` list, which drops players other admins added meanwhile |
+
+### Full tournament lists
+
+`GET /api/tournaments/` and `GET /api/tournaments-basic/` are public and always paginated,
+newest `date_played` first, then by `pk` descending, so pages never overlap. For the
+`/tournaments` page use `/api/tournaments-list/`, whose rows carry no nested teams or users.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `page` | int | 1 | Page number. A value that is not a positive integer, or a page past the end, returns `404` `{"detail": "Invalid page."}` |
+| `page_size` | int | 24 | Results per page, capped at 100. An invalid value falls back to 24 |
+| `organization` | int | | `/api/tournaments/` only: filter by the league's organization ID. A non-integer returns 400 |
+| `league` | int | | `/api/tournaments/` only: filter by league ID. A non-integer returns 400 |
+
+The response is DRF's page-number envelope. Before this change both endpoints returned a bare
+array of every tournament; callers that need all rows follow `next` until it is `null`.
+
+```json
+{
+  "count": 57,
+  "next": "https://.../api/tournaments/?page=2",
+  "previous": null,
+  "results": [{"pk": 900, "name": "Weekly Cup", "teams": [], "games": []}]
+}
+```
+
+The cache key holds only the parameters above, so other query parameters share one entry;
+`next` and `previous` are built from each request's own URL.
 
 ### Tournament List
 
@@ -226,7 +262,7 @@ tournament's signups are open as defined above.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/teams/` | List teams |
+| GET | `/api/teams/` | List teams (site staff only) |
 | POST | `/api/teams/` | Create team (tournament staff; site staff for a team with no tournament) |
 | GET | `/api/teams/{id}/` | Get team |
 | PATCH / PUT | `/api/teams/{id}/` | Update team (tournament staff) |
@@ -614,7 +650,7 @@ A successful Save returns the new `version`. A Save without `version` is not che
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/games/` | List games |
+| GET | `/api/games/` | List games (site staff only) |
 | POST | `/api/games/` | Create game |
 | GET | `/api/games/{id}/` | Get game |
 
@@ -1002,6 +1038,57 @@ authentication error; a denied request never creates the row. An unknown organiz
 `{"staff_override_warning_codes": ["Unknown warning code(s): x, y"]}`. A retention value below the minimum or above 36500 is `400`. Read-only and
 unknown body keys are ignored. Stored codes that are no longer defined are left out of
 responses.
+
+### Organization theme
+
+One row per organization that chose a theme; no row means the site or viewer theme.
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/api/organizations/{id}/theme/` | The organization's theme, or `"theme": null`. Never creates a row. `404` for an unknown organization. | No |
+| PUT | `/api/organizations/{id}/theme/` | Replaces the whole theme and returns the GET shape. Logs an `OrgLog` `update` entry (`{"area": "theme", "changed_fields"}`) when something changed. | Org admin |
+| DELETE | `/api/organizations/{id}/theme/` | Clears the theme and returns `"theme": null`. No error when there is none. | Org admin |
+
+```json
+{
+  "organization_pk": 12,
+  "theme": {
+    "base": "aegis",
+    "primary": "#c2410c",
+    "accent": null,
+    "background_tint": null,
+    "radius": "small",
+    "heading_font": null
+  }
+}
+```
+
+The `PUT` body is the `theme` object. Only `base` is required; a field that is `null` or
+missing uses the base theme's own value.
+
+| Field | Values |
+|-------|--------|
+| `base` | `neon`, `slate`, `aegis`, `tidal` |
+| `primary`, `accent`, `background_tint` | `#rrggbb`, stored in lower case |
+| `radius` | `square`, `small`, `medium`, `large`, `round` |
+| `heading_font` | `system`, `inter`, `sofia-sans-extra-condensed`, `nunito` |
+
+An unknown field or value is `400`, without repeating the input:
+
+```json
+{
+  "error": "Some theme settings are not valid.",
+  "code": "invalid_theme",
+  "errors": { "primary": "Use a colour like #1a2b3c." }
+}
+```
+
+An unknown field, or a body that is not an object, is reported under `non_field_errors`.
+
+The public server-rendering payloads (`/ssr/`) of organizations, leagues, events,
+tournaments and hero drafts always carry `org_pk` and `org_theme`, both `null` when there
+is no organization. `org_theme` is the same object as `theme` above. A tournament without
+a league organization uses the organization of its latest source event.
 
 ## Discord Install Tiers and Permission Diagnostics
 
@@ -1875,13 +1962,49 @@ Real-time bidding via Daphne WebSocket (same pattern as HeroDraft).
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/drafts/` | List drafts |
+| GET | `/api/drafts/` | List drafts (site staff only) |
 | GET | `/api/drafts/{id}/` | Get draft details |
 | PUT | `/api/drafts/{id}/` | Update draft (e.g., change style) |
 | POST | `/api/tournaments/init-draft` | Start or restart the draft for a tournament |
 | POST | `/api/tournaments/draft-rebuild` | Rebuild team rosters from the draft rounds; `409 team_changes_logged` when staff changed a team (audit log) and rounds exist |
 | POST | `/api/tournaments/pick_player` | Pick player for draft round |
 | POST | `/api/tournaments/undo-pick` | Undo the last pick (`draft_pk`); `409 pick_is_captain` when the picked player is now the team's captain |
+
+### Draft socket users map
+
+The team-draft socket (`/api/draft/{id}/`, and `/api/discord/activity/team-draft/{id}/`
+for the Discord Activity) sends `initial_state` on connect and a `draft_event` for each
+change. Every `draft_state` carries `_users` (the tournament's users, keyed by pk) and
+`_users_v`, a 16-character fingerprint of that map.
+
+A client that can fill in a missing map announces it once per connection:
+
+```json
+{"type": "hello", "features": ["omit_unchanged_users"]}
+```
+
+After that, a `draft_event.draft_state` leaves out `_users` when its `_users_v` equals
+the version of the last map this connection was sent. The client keeps the last map it
+received and uses it for that state. `initial_state` always carries the full map.
+Clients that never send `hello` always get `_users`. Any connection may send `hello`,
+captain or not; it sends no reply, and unknown features are ignored.
+
+If the client gets a state whose `_users_v` it has no map for, it asks for the
+connection's last map:
+
+```json
+{"type": "users_request"}
+```
+
+The reply goes to that socket only:
+
+```json
+{"type": "users_map", "_users_v": "3f2a9c0d1b7e4a65", "_users": {"7": {"pk": 7, "...": "..."}}}
+```
+
+The server answers once per sent state, from memory, with no database read. A further
+request gets no reply, and the next `draft_event` on that connection carries the full
+`_users` again.
 
 ### Draft history
 
@@ -1916,12 +2039,20 @@ never included.
 
 `checkpoints/{checkpoint_id}/` returns `{checkpoint, states, people}`.
 
-Live draft responses (`/api/drafts/` and the socket's `draft_state`) add
+Live draft responses (`/api/drafts/{id}/` and the socket's `draft_state`) add
 `history: {active_run_id, latest_sequence}`, and each round adds
 `committed_checkpoint_id` and `history_availability`. Pick, undo and timeout broadcasts
 on the draft socket (`/api/draft/<id>/`) carry the new sequence. The tournament socket's
 `draft_event` carries only `draft_state: {pk}`. The channel groups are unchanged, and
 older checkpoints are only loaded over HTTP.
+
+The tournament socket (`/api/tournament/<id>/`) accepts anonymous viewers. Its
+`draft_event.event` and each of `initial_events.events[]` hold only
+`{pk, event_type, payload, actor, created_at}`, where `actor` is
+`{pk, username, nickname, discordNickname, avatar, avatarUrl}` or `null` for system
+events, and user fields outside that set are removed from `payload`. The draft socket
+(`/api/draft/<id>/`) is unchanged and still sends the full actor; this shape
+applies to the tournament socket only.
 
 ### Start or Restart Draft
 

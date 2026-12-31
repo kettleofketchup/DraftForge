@@ -4,14 +4,11 @@ from django.core.cache import cache
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import (
-    AllowAny,
-    IsAdminUser,
-    IsAuthenticated,
-)
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from app.permissions import IsStaff
 from telemetry.logging import get_logger
 from user.avatar import refresh_user_avatar
 from user.tasks.avatar_refresh import refresh_avatars_batched
@@ -87,19 +84,15 @@ def refresh_user_avatar_admin(request: Request, user_id: int) -> Response:
 
 
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([IsStaff])
 def refresh_all_avatars(request: Request) -> Response:
-    """Queue an asynchronous avatar refresh.
+    """Queue an asynchronous avatar refresh (staff-only manual trigger).
 
-    Returns immediately (202 Accepted) and dispatches a Celery task that
-    fetches Discord guild members in batched calls (1–3 paginated calls per
-    org) and updates avatars in bulk. See `user.tasks.avatar_refresh
-    .refresh_avatars_batched`.
-
-    Public on purpose: every users-list page view fires it, so avatars stay
-    fresh for everyone. One shared cache key caps it at one task per hour no
-    matter who calls or how often. `cache.add` is an atomic set-if-absent, so
-    concurrent callers can't both win and double-queue the task.
+    Returns 202 and dispatches `user.tasks.avatar_refresh
+    .refresh_avatars_batched`. Routine freshness comes from the Celery beat
+    entries `refresh-avatars-batched-daily` and `refresh-discord-avatars`.
+    One shared cache key caps manual runs at one per hour; `cache.add` is an
+    atomic set-if-absent, so concurrent callers can't double-queue the task.
     """
     if not cache.add("avatar_refresh_last_run", timezone.now(), timeout=3600):
         return Response(

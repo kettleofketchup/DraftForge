@@ -134,9 +134,37 @@ class EventRosterOut(_Response):
     seats: list[EventRosterSeatOut]
 
 
+class RosterSeatView(_Response):
+    id: int
+    kind: SeatKindValue
+    label: str
+    signup: int | None
+    held_for_discord_id: str
+    held_for_note: str
+
+
+class HoldSeatIn(_Request):
+    discord_id: DiscordId | None = None
+    note: str = Field(min_length=1, max_length=200)
+
+
+class GrantSeatIn(_Request):
+    signup_id: int
+    reason: str = Field(default="", max_length=2000)
+
+
+class ReleaseSeatIn(_Request):
+    reason: str = Field(default="", max_length=2000)
+    to: Literal["fill", "none"] = "fill"
+
+
 class EventRostersApi(BaseModel):
     roster_template: RosterTemplate
     event_roster: EventRosterOut
+    roster_seat_view: RosterSeatView
+    hold_seat_in: HoldSeatIn
+    grant_seat_in: GrantSeatIn
+    release_seat_in: ReleaseSeatIn
 
 
 def template_error_messages(exc: ValidationError) -> list[str]:

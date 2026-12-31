@@ -37,7 +37,7 @@ export const TournamentCreateModal: React.FC<Props> = () => {
               {...opener()}
               onClick={() => setOpen(true)}
             >
-              <PlusCircleIcon className="text-white" />
+              <PlusCircleIcon />
               Create Tournament
             </PrimaryButton>
           </TooltipTrigger>

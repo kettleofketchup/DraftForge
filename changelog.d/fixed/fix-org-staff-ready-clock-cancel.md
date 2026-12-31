@@ -1,0 +1,1 @@
+- Organization and league staff can now cancel a hosted Dota lobby's start countdown with `!cancel` in the lobby chat. New lobbies list the tournament's staff as lobby admins.

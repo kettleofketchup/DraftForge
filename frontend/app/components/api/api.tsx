@@ -13,7 +13,6 @@ export {
   fetchDiscordTournamentLogs,
   fetchTournament,
   getTournaments,
-  getTournamentsBasic,
   getTournamentsPage,
   removeTournamentMember,
   updateTournament,
@@ -48,12 +47,12 @@ export {
   createUser,
   deleteUser,
   fetchCurrentUser,
+  fetchMaintainers,
   fetchUser,
   fetchUsers,
   fetchUsersBulk,
   get_dtx_members,
   logout,
-  refreshAvatars,
   searchUsers,
   updateUser,
   type SearchUserResult,
@@ -65,18 +64,11 @@ export {
   deleteTeam,
   fetchTeam,
   fetchTeamUsage,
-  getTeams,
   updateTeam,
 } from './teamAPI';
 
 // Game
-export {
-  createGame,
-  deleteGame,
-  fetchGame,
-  getGames,
-  updateGame,
-} from './gameAPI';
+export { createGame, deleteGame, fetchGame, updateGame } from './gameAPI';
 
 // Home
 export { getHomeStats, type HomeStats } from './homeAPI';

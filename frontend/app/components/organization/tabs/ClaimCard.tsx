@@ -82,7 +82,7 @@ export const ClaimCard: React.FC<ClaimCardProps> = ({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.15, delay: Math.min(index * 0.02, 0.2) }}
-      className="bg-base-300 hover:bg-base-200 card-3d px-4 py-2 rounded-[1.25rem]
+      className="bg-base-300 hover:bg-base-200 card-3d px-4 py-2 rounded-card
         focus:outline-2 focus:outline-offset-2 focus:outline-primary
         transition-colors"
       data-testid={`claim-card-${claim.id}`}

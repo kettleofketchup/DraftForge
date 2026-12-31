@@ -54,7 +54,7 @@ test.describe('Edit User MMR from Tournament Players tab (@cicd)', () => {
     ).toBeTruthy();
 
     const tournamentsResp = await context.request.get(
-      `${API_URL}/tournaments/?league=${editLeague.pk}`,
+      `${API_URL}/tournaments-list/?league=${editLeague.pk}`,
     );
     const tournaments = await tournamentsResp.json();
     const tournamentList = Array.isArray(tournaments)

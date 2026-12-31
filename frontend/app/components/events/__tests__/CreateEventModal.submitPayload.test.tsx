@@ -50,6 +50,9 @@ vi.mock('../DiscordChannelPicker', () => ({
   DiscordChannelPicker: () => null,
 }));
 vi.mock('../DiscordRolePicker', () => ({ DiscordRolePicker: () => null }));
+vi.mock('~/hooks/useGateMetrics', () => ({
+  useGateMetrics: () => ({ data: [] }),
+}));
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
@@ -137,6 +140,57 @@ describe('CreateEventModal submit payloads', () => {
     await waitFor(() => expect(api.createRepeater).toHaveBeenCalled());
     expect(api.createRepeater.mock.calls[0][0]).toEqual(REPEATER_PAYLOAD);
     expect(api.createEvent).not.toHaveBeenCalled();
+  });
+
+  it('copies the org default roster template into a new event', async () => {
+    const roster_template = {
+      rosters: [
+        {
+          key: 'high',
+          name: 'High',
+          capacity: 10,
+          gates: [
+            {
+              metric: 'dota_mmr_reported',
+              unit: 'mmr',
+              min: 4000,
+              max: null,
+              band_size: 500,
+              band_count: 1,
+              on_missing: 'out_of_range',
+            },
+          ],
+          special_seats: [
+            {
+              kind: 'captain',
+              count: 2,
+              label: '',
+              role_id: null,
+              fill_mode: 'staff_grant',
+              maybe_allowed: false,
+            },
+          ],
+        },
+        { key: 'low', name: 'Low', capacity: 6, gates: [], special_seats: [] },
+      ],
+    };
+    api.getOrgEventDefaults.mockResolvedValue({
+      ...orgDefaults,
+      max_players: 12,
+      roster_template,
+      multi_roster_fit: 'first_roster',
+    });
+    await renderReady();
+    fireEvent.change(screen.getByTestId('event-scheduled-input'), {
+      target: { value: '2026-12-04T18:00' },
+    });
+    submit();
+    await waitFor(() => expect(api.createEvent).toHaveBeenCalled());
+    expect(api.createEvent.mock.calls[0][0].payload).toMatchObject({
+      roster_template,
+      max_players: 16,
+      multi_roster_fit: 'first_roster',
+    });
   });
 
   it.each([
@@ -268,4 +322,10 @@ const REPEATER_PAYLOAD = {
   tournament_name: 'Night Cup',
   tournament_type: 'double_elimination',
   voice_presence_confirms: false,
+  max_players: 20,
+  roster_template: null,
+  maybe_placement: 'separate',
+  multi_roster_fit: 'awaiting_sort',
+  pre_cull_promotion: 'line_order',
+  allow_single_game_signups: false,
 };

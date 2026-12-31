@@ -1,8 +1,11 @@
 """Lightweight serializers for SSR meta tags and above-the-fold skeletons."""
 
+from typing import Any
+
 from rest_framework import serializers
 
 from events.models import Event
+from org.theme.ssr import org_theme_ssr_fields
 
 
 class EventSerializerSSR(serializers.ModelSerializer):
@@ -17,3 +20,9 @@ class EventSerializerSSR(serializers.ModelSerializer):
         if obj.tournament_league:
             return obj.tournament_league.name
         return None
+
+    def to_representation(self, instance: Event) -> dict[str, Any]:
+        return {
+            **super().to_representation(instance),
+            **org_theme_ssr_fields(instance.organization),
+        }

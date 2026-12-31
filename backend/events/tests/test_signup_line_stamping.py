@@ -192,24 +192,24 @@ class SignupLineStampingTests(TestCase):
             first_commitment=Commitment.MAYBE,
         )
 
-    def test_reinstated_tentative_is_main(self) -> None:
+    def test_reinstated_tentative_stays_maybe(self) -> None:
         event = self._event()
         signup = self._cancelled_tentative_without_history(event)
         reinstate_signup(signup, actor=SYSTEM)
         signup.refresh_from_db()
-        self.assertEqual(signup.status, SignupStatus.RSVP)
-        self.assertEqual(signup.commitment, Commitment.MAIN)
+        self.assertEqual(signup.status, SignupStatus.TENTATIVE)
+        self.assertEqual(signup.commitment, Commitment.MAYBE)
         self.assertEqual(signup.first_commitment, Commitment.MAYBE)
 
-    def test_reinstated_tentative_in_roll_call_is_main(self) -> None:
+    def test_reinstated_tentative_in_roll_call_stays_maybe(self) -> None:
         event = self._event()
         signup = self._cancelled_tentative_without_history(event)
         Event.objects.filter(pk=event.pk).update(state=EventState.ROLL_CALL)
         signup = EventSignup.objects.nocache().get(pk=signup.pk)
         reinstate_signup(signup, actor=SYSTEM)
         signup.refresh_from_db()
-        self.assertEqual(signup.status, SignupStatus.APPROVED)
-        self.assertEqual(signup.commitment, Commitment.MAIN)
+        self.assertEqual(signup.status, SignupStatus.TENTATIVE)
+        self.assertEqual(signup.commitment, Commitment.MAYBE)
 
     def test_reinstated_tentative_with_history_is_restored(self) -> None:
         for state in (EventState.SIGNUPS_OPEN, EventState.ROLL_CALL):

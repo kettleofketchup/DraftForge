@@ -10,15 +10,20 @@ Requirements:
 Run: just test::run 'python manage.py test events.tests.test_discord_integration -v 2'
 """
 
-import importlib
 import time
 import unittest
 import warnings
+from typing import Any
 from unittest import mock
+from urllib.parse import urlsplit
 
+import requests
 from django.conf import settings
-from django.test import TestCase
+from django.http import HttpResponse
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
 
+from common.internal_client import transport
 from discordbot.models import DiscordMessageLog
 from discordbot.test_utils import (
     add_reaction_as,
@@ -40,175 +45,71 @@ HAS_MULTI_USER = bool(getattr(settings, "DISCORD_TEST_BOT_2_TOKEN", ""))
 ANNOUNCEMENT_CHANNEL = "1482767177063858216"
 SIGNUPS_CHANNEL = "1482767709279096893"
 
-# Module-level patches: in test runs the Django test DB is isolated from the
-# live backend container's DB. The internal HTTP client writes to the live DB,
-# but DiscordMessageLog.objects.get(...) reads from the test DB — so without
-# patching, tests would never find the row they just sent. Route those writes
-# directly to the test DB via the Django ORM so the read path sees them.
-_patchers: list = []
-_PATCH_MODULES: tuple[str, ...] = (
-    "discordbot.internal_client.discord_state",
-    "events.internal_client",
-    "events.tasks",
-    "discordbot.utils",
+INTERNAL_TOKEN = "synthetic-internal-key"
+INTERNAL_PREFIX = urlsplit(transport.INTERNAL_API_URL).path.rstrip("/")
+PUBLIC_PREFIX = urlsplit(transport.API_BASE_URL).path.rstrip("/")
+
+_patchers: list[Any] = []
+_settings = override_settings(
+    INTERNAL_SERVICE_TOKEN=INTERNAL_TOKEN,
+    INTERNAL_SERVICE_ALLOWED_IPS=["127.0.0.1"],
 )
 
 
-def _orm_create_message_log(**data):
-    """Stand-in for discord_state.create_message_log that writes to the
-    test DB. Returns a mock response with .ok=True and .json() yielding the pk.
-    """
-    if "fired_by_user_id" in data:
-        data["fired_by_id"] = data.pop("fired_by_user_id")
-    entry = DiscordMessageLog.objects.create(**data)
-    resp = mock.MagicMock()
-    resp.ok = True
-    resp.status_code = 201
-    resp.json.return_value = {"id": entry.pk}
-    return resp
+def _as_requests_response(resp: HttpResponse, url: str) -> requests.Response:
+    out = requests.Response()
+    out.status_code = resp.status_code
+    out._content = resp.content
+    out.headers.update(resp.headers)
+    out.url = url
+    out.encoding = "utf-8"
+    return out
 
 
-def _orm_claim_discord_message_log(
+def _dispatch(
+    method: str,
+    url: str,
     *,
-    source,
-    source_id,
-    channel_id,
-    embed_data,
-    fired_by_user_id=None,
-    tournament_log_id=None,
-):
-    """Stand-in that creates a pending (success=None) lease row in the test DB.
-    Returns the new log PK or None if a pending/successful row already exists
-    (mirrors the partial-unique-constraint behavior of the real endpoint).
+    data: dict | None = None,
+    params: dict | None = None,
+) -> requests.Response:
+    client = APIClient()
+    client.credentials(HTTP_X_INTERNAL_TOKEN=INTERNAL_TOKEN)
+    if method == "get":
+        resp = client.get(url, params or {})
+    elif method == "delete":
+        resp = client.delete(url)
+    else:
+        resp = getattr(client, method)(url, data or {}, format="json")
+    return _as_requests_response(resp, url)
+
+
+def _post(path: str, data: dict, *, timeout: float = 0) -> requests.Response:
+    return _dispatch("post", f"{INTERNAL_PREFIX}{path}", data=data)
+
+
+def _patch(path: str, data: dict) -> requests.Response:
+    return _dispatch("patch", f"{INTERNAL_PREFIX}{path}", data=data)
+
+
+def _get(path: str, params: dict | None = None) -> requests.Response:
+    return _dispatch("get", f"{INTERNAL_PREFIX}{path}", params=params)
+
+
+def _delete(path: str) -> requests.Response:
+    return _dispatch("delete", f"{INTERNAL_PREFIX}{path}")
+
+
+def _api_get(path: str, params: dict | None = None) -> requests.Response:
+    return _dispatch("get", f"{PUBLIC_PREFIX}{path}", params=params)
+
+
+def setUpModule() -> None:
+    """Serve internal_client calls from this process's internal API views.
+
+    The test DB is private to this run, so the stack's backend at
+    INTERNAL_API_URL would read and write a different database.
     """
-    existing = (
-        DiscordMessageLog.objects.filter(
-            source=source,
-            source_id=source_id,
-        )
-        .filter(success__isnull=True)
-        .first()
-        or DiscordMessageLog.objects.filter(
-            source=source,
-            source_id=source_id,
-            success=True,
-        ).first()
-    )
-    if existing:
-        return None
-    kwargs = dict(
-        source=source,
-        source_id=source_id,
-        channel_id=channel_id,
-        embed_data=embed_data,
-        success=None,
-    )
-    if fired_by_user_id is not None:
-        kwargs["fired_by_id"] = fired_by_user_id
-    if tournament_log_id is not None:
-        kwargs["tournament_log_id"] = tournament_log_id
-    entry = DiscordMessageLog.objects.create(**kwargs)
-    return entry.pk
-
-
-def _orm_finalize_discord_message_log(
-    log_id,
-    *,
-    success,
-    discord_message_id=None,
-    status_code=None,
-    response_data=None,
-):
-    """Stand-in that updates an existing lease row in the test DB."""
-    updates = {"success": success}
-    if discord_message_id is not None:
-        updates["discord_message_id"] = discord_message_id
-    if status_code is not None:
-        updates["status_code"] = status_code
-    if response_data is not None:
-        updates["response_data"] = response_data
-    DiscordMessageLog.objects.filter(pk=log_id).update(**updates)
-    resp = mock.MagicMock()
-    resp.ok = True
-    resp.status_code = 200
-    return resp
-
-
-def _orm_get_event_for_task(pk):
-    """Stand-in for events.internal_client.get_event_for_task — fetches the event
-    from the test DB and validates through EventTaskSchema (same shape the live
-    endpoint returns)."""
-    from events.models import Event
-    from events.schemas import EventTaskSchema
-    from events.serializers import EventSerializer
-
-    try:
-        event = Event.objects.select_related("organization", "event_repeater").get(
-            pk=pk
-        )
-    except Event.DoesNotExist:
-        return None
-    data = EventSerializer(event).data
-    data["organization_id"] = event.organization_id
-    data["organization_discord_server_id"] = event.organization.discord_server_id or ""
-    data["organization_logo"] = event.organization.logo or ""
-    data["event_repeater_id"] = event.event_repeater_id
-    return EventTaskSchema.model_validate(data)
-
-
-def _orm_get_or_create_discord_event(**data):
-    """Stand-in that creates/fetches a DiscordEvent row in the test DB."""
-    from discordbot.models import DiscordEvent
-    from events.models import Event
-
-    event_id = data.get("event_id")
-    try:
-        event = Event.objects.get(pk=event_id)
-    except Event.DoesNotExist:
-        resp = mock.MagicMock()
-        resp.ok = False
-        resp.status_code = 404
-        return resp
-    discord_event, _ = DiscordEvent.objects.get_or_create(
-        event=event,
-        defaults={"guild_id": data.get("guild_id", "")},
-    )
-    resp = mock.MagicMock()
-    resp.ok = True
-    resp.status_code = 200
-    resp.json.return_value = {"id": discord_event.pk}
-    return resp
-
-
-def _ok_response(payload=None):
-    resp = mock.MagicMock()
-    resp.ok = True
-    resp.status_code = 200
-    resp.json.return_value = payload or {}
-    return resp
-
-
-def _orm_create_or_update_signup_message(**data):
-    """Stand-in noop — tests don't assert on the signup-message row, but the
-    caller checks `msg_resp.ok` before continuing, so return a passing response."""
-    return _ok_response({"id": 1})
-
-
-def _orm_create_or_update_announcement(**data):
-    return _ok_response({"id": 1})
-
-
-def _orm_update_discord_event(pk, **data):
-    return _ok_response({"id": pk})
-
-
-def _orm_create_event_log(**data):
-    return _ok_response({"id": 1})
-
-
-def setUpModule():
-    """Warn early about missing bot tokens and route internal Discord-log
-    writes to the test DB (see module docstring for the why)."""
     if not HAS_TOKEN:
         warnings.warn(
             "\n⚠️  DISCORD_BOT_TOKEN not set — all Discord integration tests will be skipped.\n"
@@ -224,36 +125,51 @@ def setUpModule():
             stacklevel=1,
         )
 
-    if not HAS_TOKEN:
-        return  # tests below are all skipped; no patching needed
-
-    # Patch both the owning client module AND call-site name bindings. Modules
-    # that ``from <client module> import X`` at module top hold their own
-    # reference, so patching only the owning client module is not enough.
-    _PATCH_SPECS = (
-        ("create_message_log", _orm_create_message_log),
-        ("claim_discord_message_log", _orm_claim_discord_message_log),
-        ("finalize_discord_message_log", _orm_finalize_discord_message_log),
-        ("get_event_for_task", _orm_get_event_for_task),
-        ("get_or_create_discord_event", _orm_get_or_create_discord_event),
-        ("create_or_update_signup_message", _orm_create_or_update_signup_message),
-        ("create_or_update_announcement", _orm_create_or_update_announcement),
-        ("update_discord_event", _orm_update_discord_event),
-        ("create_event_log", _orm_create_event_log),
-    )
-    for module_path in _PATCH_MODULES:
-        module = importlib.import_module(module_path)
-        for name, replacement in _PATCH_SPECS:
-            if hasattr(module, name):
-                p = mock.patch.object(module, name, side_effect=replacement)
-                p.start()
-                _patchers.append(p)
+    _settings.enable()
+    for name, replacement in (
+        ("post", _post),
+        ("patch", _patch),
+        ("get", _get),
+        ("delete", _delete),
+        ("api_get", _api_get),
+    ):
+        p = mock.patch.object(transport, name, replacement)
+        p.start()
+        _patchers.append(p)
 
 
-def tearDownModule():
+def tearDownModule() -> None:
     for p in reversed(_patchers):
         p.stop()
     _patchers.clear()
+    _settings.disable()
+
+
+class InternalAPIBridgeTest(TestCase):
+    def test_internal_calls_reach_the_test_database(self) -> None:
+        resp = transport.post(
+            "/discord/message-log/",
+            {
+                "channel_id": ANNOUNCEMENT_CHANNEL,
+                "embed_data": {"title": "Bridge"},
+                "source": "bridge_test",
+                "source_id": 7,
+                "success": True,
+            },
+        )
+
+        self.assertIsNotNone(resp)
+        self.assertEqual(resp.status_code, 201, resp.text)
+        self.assertTrue(
+            DiscordMessageLog.objects.filter(source="bridge_test", source_id=7).exists()
+        )
+
+    def test_missing_rows_read_as_not_found(self) -> None:
+        resp = transport.get("/events/999999/full/")
+
+        self.assertIsNotNone(resp)
+        self.assertEqual(resp.status_code, 404)
+        self.assertFalse(resp.ok)
 
 
 @unittest.skipUnless(HAS_TOKEN, SKIP_REASON)
@@ -464,7 +380,6 @@ class MultiUserReactionTest(TestCase):
             ok = add_reaction_as(token, ANNOUNCEMENT_CHANNEL, message_id, "✅")
             self.assertTrue(ok, f"Bot {name} failed to add ✅ reaction")
 
-        # Verify all reactions visible
         time.sleep(0.5)  # Let Discord propagate
         reactions = get_message_reactions(ANNOUNCEMENT_CHANNEL, message_id)
         self.assertIn("✅", reactions)

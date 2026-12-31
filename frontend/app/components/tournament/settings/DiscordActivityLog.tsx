@@ -65,7 +65,7 @@ export function DiscordActivityLog({ tournamentId }: Props) {
         className="flex flex-col items-center justify-center py-12 text-center border border-border rounded-lg bg-base-300/50"
         data-testid="discord-activity-log"
       >
-        <DiscordIcon className="h-8 w-8 text-discord/50 mb-3" />
+        <DiscordIcon className="h-8 w-8 text-discord-ink/50 mb-3" />
         <p className="text-muted-foreground text-sm">
           No Discord activity yet for this tournament.
         </p>
@@ -103,7 +103,7 @@ export function DiscordActivityLog({ tournamentId }: Props) {
                 <TableCell>
                   <Badge
                     variant="outline"
-                    className="text-xs bg-discord/20 text-discord border-discord/30"
+                    className="text-xs bg-discord/20 text-discord-ink border-discord/30"
                   >
                     {TYPE_LABELS[log.notification_type] ||
                       log.notification_type}

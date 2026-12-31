@@ -55,7 +55,7 @@ across the window; their width is capped for readability:
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Organization**       | General, Members, Rules, Admin Team, Staff placement, Sign-up records, Conduct (when the [conduct](organization-conduct.md) feature is unlocked) |
 | **Discord**            | Discord (connection), [Server management](discord-server-management.md)                                                                          |
-| **New Event Defaults** | Event, Tournament, Lobby, Discord, Ready check                                                                                                   |
+| **New Event Defaults** | Event, Tournament, Lobby, Eligibility, [Rosters](events/rosters.md#configuring-rosters), Discord, Ready check                                     |
 
 The **New Event Defaults** sections hold the values the create-event form pre-fills (see
 [Events: Organization Event Defaults](events.md#organization-event-defaults)). They used

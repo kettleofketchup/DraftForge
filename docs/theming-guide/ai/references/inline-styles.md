@@ -1,6 +1,6 @@
 # Inline Styles & Hardcoded Values
 
-DraftForge's brand is enforced through semantic tokens (`bg-primary`, `bg-base-900`, `text-foreground`, `text-success`). Inline styles, raw Tailwind colors (`bg-violet-500`, `bg-slate-900`), and hardcoded gradients bypass the token layer and drift over time. Block these in review.
+DraftForge's brand is enforced through semantic tokens (`bg-base-900`, `text-foreground`, `text-success`) whose values each theme sets. Inline styles, raw Tailwind colors, fixed white or black text, and hardcoded gradients bypass the token layer and break in another theme. Block these in review. Which token fits which job: [themes.md](themes.md).
 
 ## Anti-patterns and Fixes
 
@@ -16,30 +16,29 @@ DraftForge's brand is enforced through semantic tokens (`bg-primary`, `bg-base-9
 
 Acceptable only for dynamic computed values (`width: ${pct}%`, CSS variable injection). Static styling MUST be Tailwind. Exception: `[background-image:var(--brand-bg)]` on dialog surfaces (see [`THEMING-GUIDE.md` §"Brand Surface Background"](../../../THEMING-GUIDE.md#brand-surface-background-brandbg)).
 
-### Raw violet/indigo Tailwind classes
+### Raw palette classes
 
 ```tsx
 // WRONG
 <button className="bg-violet-500 text-white">
+<div className="bg-slate-800 border border-slate-700">
 // RIGHT
 <PrimaryButton>...</PrimaryButton>
-```
-
-The brand primary is a gradient — use `<PrimaryButton>` or import `brandGradient` from `~/components/ui/buttons/styles`.
-
-### Raw slate classes instead of `bg-base-*`
-
-```tsx
-// WRONG
-<div className="bg-slate-900">
-<div className="bg-slate-800 border border-slate-700">
-
-// RIGHT — use the base scale
-<div className="bg-base-900">
 <div className="bg-base-800 border border-border">
 ```
 
-See [`THEMING-GUIDE.md` §"Background Scale (Slate)"](../../../THEMING-GUIDE.md#background-scale-slate).
+See [`THEMING-GUIDE.md` §"Background Scale"](../../../THEMING-GUIDE.md#background-scale).
+
+### White or black text
+
+```tsx
+// WRONG
+<Badge className="bg-success/60 text-white">
+// RIGHT
+<Badge className="bg-success-fill/60 text-fill-foreground">
+```
+
+The replacement depends on what is under the text. See [`THEMING-GUIDE.md` §"Surface, Ink or Fill"](../../../THEMING-GUIDE.md#surface-ink-or-fill).
 
 ### Raw palette classes for a fixed meaning
 
@@ -66,7 +65,7 @@ import { brandGradient } from '~/components/ui/buttons/styles';
 // (or just use <PrimaryButton>)
 ```
 
-`brandGradient`, `brandSecondary`, `brandErrorBg`, `brandSuccessBg`, `brandBg`, `brandGlow`, `brandToxic` — all exported from `~/components/ui/buttons`. Hand-rolling is a `block`.
+Theme colors in `from-` / `via-` / `to-` (`from-primary/10 to-accent/10`) are the same mistake: a flat theme cannot switch them off. Use a constant from `~/components/ui/buttons/styles`, a `bg-brand-*` utility, or `[background-image:var(--brand-*-bg)]` on a surface. Hand-rolling is a `block`.
 
 ### Hardcoded hex / oklch in `className`
 
@@ -82,7 +81,7 @@ import { brandGradient } from '~/components/ui/buttons/styles';
 <div className="ring-ring">
 ```
 
-Hex/oklch literals in `className` are `block`. The `[bg-image:var(--brand-bg)]` arbitrary property is the only sanctioned arbitrary value, and only on dialog surfaces.
+Color literals in `className` are `block`. An arbitrary value may only read a token: `[background-image:var(--brand-bg)]`, `[text-shadow:var(--label-shadow-soft)]`, `shadow-[0_0_8px_var(--glow-primary)]`.
 
 ### `space-x-*` / `space-y-*`
 
@@ -103,7 +102,7 @@ Use `cn()` (clsx + tailwind-merge) from `~/lib/utils` — deduplicates conflicti
 
 ### Ad-hoc glow / shadow
 
-Use `brandGlow` / `shadow-brand-glow`. Text glow: `text-glow-violet`, `text-glow-cyan`. Radial: `gradient-glow-violet` / `gradient-glow-cyan` (all in `app.css`).
+Use `shadow-brand-glow`, `shadow-elevated` or `card-3d`. A one-off halo reads a glow token: `shadow-[0_0_8px_var(--glow-primary)]`. See [`THEMING-GUIDE.md` §"Gradients and Glow"](../../../THEMING-GUIDE.md#gradients-and-glow).
 
 ### Body text on a colored brand surface
 
@@ -115,11 +114,11 @@ Use the variant-matched readable constant — not `text-muted-foreground` (fades
 | `brandReadableWarning` | warning surfaces, orange/amber gradients |
 | `brandReadableDestructive` | destructive surfaces, red gradients |
 
-For display/title text use `text-outline-black`. All exported from `~/components/ui/buttons`.
+All exported from `~/components/ui/buttons`.
 
 ### Inner panels on a colored dialog surface
 
-Use `brandDialogPanel` (`bg-black/40 ring-1 ring-white/10`) for any nested block (UserStrip, info cards, recap rows) rendered inside a colored brand dialog.
+Use `brandDialogPanel` (`bg-black/40 inset-ring inset-ring-white/10`) for any nested block (UserStrip, info cards, recap rows) rendered inside a colored brand dialog.
 
 ```tsx
 import { brandDialogPanel } from '~/components/ui/buttons';
@@ -130,7 +129,7 @@ import { brandDialogPanel } from '~/components/ui/buttons';
 
 `ConfirmDialog`'s destructive surface is `bg-error-surface/95 border-error/40`;
 `<DeleteDialog>` inherits it. There is no sanctioned raw `bg-red-*` anymore: use
-`bg-destructive` / `border-destructive` / `ring-destructive` for the destructive intent,
+`bg-destructive-fill` under a label, `border-destructive` / `ring-destructive` for lines,
 `bg-error-surface` for opaque error fills, and `bg-base-900/80` for recessed surfaces
 inside the destructive dialog (see `DeleteDialog`'s Input).
 
@@ -138,7 +137,7 @@ inside the destructive dialog (see `DeleteDialog`'s Input).
 
 - `style={{ width: `${pct}%` }}` for a computed progress bar.
 - `style={{ '--row-h': `${rowH}px` }}` to feed a value into a CSS variable consumed by Tailwind utilities.
-- The arbitrary property `[background-image:var(--brand-bg)]` on dialog surfaces (sanctioned by `THEMING-GUIDE.md`).
+- An arbitrary property that reads a token, such as `[background-image:var(--brand-bg)]` on a surface.
 - `dangerouslySetInnerHTML` for sanitized content (separate concern).
 
 The rule: **static style → className with tokens**; dynamic numeric value → `style={{}}` is fine.

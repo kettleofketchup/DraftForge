@@ -172,7 +172,6 @@ export function DotaProfileCard({
             {isStaff && userPk && (
               <DestructiveButton
                 size="sm"
-                depth={false}
                 {...deleteOpener()}
                 onClick={() => setShowDelete(true)}
               >
@@ -251,7 +250,7 @@ export function DotaProfileCard({
                 href={profile.rank_screenshot}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-primary hover:underline"
+                className="text-xs text-primary [text-decoration-line:var(--link-cue)] hover:underline"
               >
                 Rank Screenshot
               </a>
@@ -261,7 +260,7 @@ export function DotaProfileCard({
                 href={profile.battlecup_screenshot}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-primary hover:underline"
+                className="text-xs text-primary [text-decoration-line:var(--link-cue)] hover:underline"
               >
                 Battle Cup Screenshot
               </a>

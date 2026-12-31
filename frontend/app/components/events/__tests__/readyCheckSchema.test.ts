@@ -104,7 +104,7 @@ describe('readyCheckConfigSchema defaults', () => {
       automatic: 'Automatic',
     });
     expect(READY_CHECK_SCOPE_LABELS.main_and_fill).toBe(
-      'Main roster and fill list',
+      'Main roster and waitlist',
     );
     expect(LOW_COMPLETION_ACTION_LABELS.non_binding).toBe(
       'Make the check non-binding (drop nobody)',

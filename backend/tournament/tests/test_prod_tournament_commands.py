@@ -2,6 +2,7 @@ from io import StringIO
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import requests
 from django.core.management import call_command
 from django.test import TestCase
 
@@ -175,16 +176,21 @@ class SyncProdTournamentsCommandTest(TestCase):
             username="local_503", steam_account_id=1503
         )
 
-    def run_command(self, responses: dict[str, Any]) -> tuple[str, list[str]]:
+    def run_command(
+        self, responses: dict[str, Any], *args: str
+    ) -> tuple[str, list[str]]:
         urls: list[str] = []
 
         def get(url: str, **kwargs: Any) -> MagicMock:
             urls.append(url)
-            return fake_response(responses[url])
+            payload = responses[url]
+            if isinstance(payload, Exception):
+                raise payload
+            return fake_response(payload)
 
         out = StringIO()
         with patch(TOURNAMENTS_GET, side_effect=get):
-            call_command("sync_prod_tournaments", stdout=out)
+            call_command("sync_prod_tournaments", *args, stdout=out)
         return out.getvalue(), urls
 
     def test_syncs_current_payload_via_detail_users(self) -> None:
@@ -194,12 +200,14 @@ class SyncProdTournamentsCommandTest(TestCase):
             "discordId": None,
             "steam_account_id": 1503,
         }
-        listed = {k: v for k, v in detail.items() if k != "_users"}
         base = sync_prod_tournaments.PROD_API_URL
+        listing = sync_prod_tournaments.PROD_LIST_URL
 
-        output, urls = self.run_command({base: [listed], f"{base}77/": detail})
+        output, urls = self.run_command(
+            {listing: [{"pk": 77, "name": "Spring Cup"}], f"{base}77/": detail}
+        )
 
-        self.assertEqual(urls, [base, f"{base}77/"])
+        self.assertEqual(urls, [listing, f"{base}77/"])
         self.assertNotIn("Skipped", output)
         tournament = Tournament.objects.get(name="Spring Cup")
         self.assertEqual(
@@ -249,9 +257,14 @@ class SyncProdTournamentsCommandTest(TestCase):
             ],
         }
 
-        output, urls = self.run_command({sync_prod_tournaments.PROD_API_URL: [legacy]})
+        output, urls = self.run_command(
+            {
+                sync_prod_tournaments.PROD_LIST_URL: [{"pk": 5, "name": "Old Cup"}],
+                f"{sync_prod_tournaments.PROD_API_URL}5/": legacy,
+            }
+        )
 
-        self.assertEqual(len(urls), 1)
+        self.assertEqual(len(urls), 2)
         self.assertNotIn("Skipped", output)
         tournament = Tournament.objects.get(name="Old Cup")
         self.assertEqual(
@@ -261,3 +274,46 @@ class SyncProdTournamentsCommandTest(TestCase):
         team = Team.objects.get(tournament=tournament)
         self.assertEqual(team.captain, self.u501)
         self.assertEqual(tournament.games.get().winning_team, team)
+
+    def test_never_reads_the_full_tournament_list(self) -> None:
+        base = sync_prod_tournaments.PROD_API_URL
+        listing = sync_prod_tournaments.PROD_LIST_URL
+
+        _, urls = self.run_command(
+            {
+                listing: [{"pk": 77, "name": "Spring Cup"}],
+                f"{base}77/": tournament_payload(),
+            }
+        )
+
+        self.assertNotIn(base, urls)
+        self.assertTrue(listing.endswith("/api/tournaments-list/"))
+
+    def test_failed_detail_skips_the_tournament(self) -> None:
+        base = sync_prod_tournaments.PROD_API_URL
+        listing = sync_prod_tournaments.PROD_LIST_URL
+
+        output, _ = self.run_command(
+            {
+                listing: [{"pk": 77, "name": "Spring Cup"}, {"pk": 78, "name": "Gone"}],
+                f"{base}77/": tournament_payload(),
+                f"{base}78/": requests.HTTPError("404"),
+            }
+        )
+
+        self.assertEqual(
+            list(Tournament.objects.values_list("name", flat=True)), ["Spring Cup"]
+        )
+        self.assertIn("Gone", output)
+
+    def test_dry_run_reads_only_the_listing(self) -> None:
+        listing = sync_prod_tournaments.PROD_LIST_URL
+
+        output, urls = self.run_command(
+            {listing: [{"pk": 77, "name": "Spring Cup", "user_count": 3}]},
+            "--dry-run",
+        )
+
+        self.assertEqual(urls, [listing])
+        self.assertIn("Would sync: Spring Cup", output)
+        self.assertFalse(Tournament.objects.exists())

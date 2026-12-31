@@ -42,7 +42,7 @@ just dev::run '<cmd>' [svc]  # One-off shell command in a new container (default
 just dev::sync-all [--dry-run]   # sync-users then sync-tournaments from production
 just dev::live               # tmux panes for frontend, backend and nginx
 just dev::local-prod         # Migrate prod, then run the production images locally
-just dev::release            # Deploy: pull the :VERSION images (fail early), stop the stack, migrate, baseline team states, start it
+just dev::release            # Deploy: pull the :VERSION images (fail early), stop the stack, migrate, baseline team states, start it, then remove release images older than the previous version (DF_RELEASE_PRUNE=0 skips, DF_RELEASE_KEEP_PREVIOUS=N keeps more)
 ```
 
 ## Docker Commands (`just docker::*`)

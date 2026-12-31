@@ -686,7 +686,7 @@ export default function EventPage() {
             </TabsTrigger>
             {tentativeSignups.length > 0 && (
               <TabsTrigger value="tentative" data-testid="event-tab-tentative">
-                Tentative ({tentativeSignups.length})
+                Maybe ({tentativeSignups.length})
               </TabsTrigger>
             )}
             <TabsTrigger value="waitlist" data-testid="event-tab-waitlist">
@@ -739,6 +739,8 @@ export default function EventPage() {
           <TabsContent value="signups">
             <EventSignupsTab
               signups={activeSignups}
+              seatRosters={event.rosters ?? []}
+              allSignups={signups ?? []}
               spotTransfer={spotTransfer}
               autoApprove={event.auto_approve}
               isAdmin={isAdmin}

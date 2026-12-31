@@ -4,8 +4,8 @@ from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIRequestFactory
 
-from discordbot.activity_config import activity_config
-from discordbot.activity_fake import FAKE_CLIENT_ID
+from discordbot.activity.config import activity_config
+from discordbot.activity.fake import FAKE_CLIENT_ID
 
 
 class ActivityConfigTests(SimpleTestCase):

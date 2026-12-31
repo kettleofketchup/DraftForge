@@ -105,7 +105,6 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
       label: 'Generate Days Ahead',
       keywords: ['create in advance', 'schedule'],
     },
-    max_players: { label: 'Max Players', keywords: ['limit', 'capacity'] },
     auto_approve: { label: 'Auto-approve signups' },
   },
   tournament: {
@@ -318,15 +317,17 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
       ],
     },
     line_switch_restamps: {
-      label: 'Switching Main/Maybe gives up your place',
+      label: 'Switching between Sign Up and Maybe gives up your place',
       description:
-        'Moving between Main and Maybe sends the signup to the back of the line. When off, it keeps its place.',
+        'Changing between Sign Up and Maybe sends the signup to the back of the line. When off, it keeps its place.',
       keywords: [
         'line',
         'line order',
         'back of the line',
         'maybe',
         'tentative',
+        'main',
+        'switching main/maybe',
       ],
     },
     allow_spot_transfer: {
@@ -349,6 +350,68 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
       ],
     },
   },
+  rosters: {
+    max_players: {
+      label: 'Max players',
+      description:
+        'With custom rosters this is their combined capacity. Leave blank for no limit.',
+      keywords: ['limit', 'capacity'],
+    },
+    roster_template: {
+      label: 'Rosters',
+      description:
+        'One roster, or up to 8 with their own capacity, skill gates and special seats',
+      keywords: [
+        'gate',
+        'mmr band',
+        'special seat',
+        'captain',
+        'priority role',
+      ],
+    },
+    maybe_placement: {
+      label: 'Where do Maybes go?',
+      description:
+        'Maybe is what a member said; the waitlist is the line for a seat. Under Maybe, they are listed on the Maybe tab and counted, but never seated automatically. On the waitlist, they wait in line marked Maybe and can move up when a seat frees. Saying Maybe never takes an open seat. Example: 10 seats and 9 members signed up: a new Maybe does not take the 10th seat.',
+      keywords: [
+        'maybe',
+        'tentative',
+        'fill list',
+        'waitlist',
+        'maybe placement',
+        'maybe rsvps are listed',
+        'maybe list',
+      ],
+    },
+    multi_roster_fit: {
+      label: 'When a member fits more than one roster',
+      description:
+        'Example: a 4000 MMR member fits both a 3500+ roster and a 2500 to 4500 roster. Members outside every range but tied between rosters always wait for staff.',
+      keywords: [
+        'awaiting sort',
+        'awaiting roster',
+        'first roster',
+        'several rosters',
+      ],
+    },
+    pre_cull_promotion: {
+      label: 'Who moves up when a seat opens',
+      description:
+        'Applies until the start cull; after it, seats go to the next in line either way. Tier 0 is inside every skill range; each tier after it is one step further outside. Example: with "Only members who signed up", a Maybe at #1 on the waitlist is passed over for a member who signed up at #2.',
+      keywords: [
+        'promotion',
+        'fill list',
+        'waitlist',
+        'tier',
+        'start cull',
+        'open seats go to',
+      ],
+    },
+    allow_single_game_signups: {
+      label: 'Let members sign up for just one game',
+      keywords: ['single game', 'one game', 'members may sign up'],
+    },
+  },
   ready: {
     roll_call_enabled: {
       label: 'Mandatory RSVP Confirmation',
@@ -365,7 +428,7 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
     },
     ready_check_scope: {
       label: 'Who is asked',
-      keywords: ['main roster', 'fill list'],
+      keywords: ['main roster', 'fill list', 'waitlist'],
     },
     ready_check_open_minutes: {
       label: 'Opens (minutes)',

@@ -441,7 +441,7 @@ const LiveAvailablePlayersSection = memo(() => {
                   onClick={() => setPositionFilter(pos)}
                   className={cn(
                     positionFilter === pos &&
-                      `${brandGradient} ${brandGlowLift} [text-shadow:_0_1px_2px_rgba(0,0,0,0.5)]`,
+                      `${brandGradient} ${brandGlowLift} [text-shadow:var(--label-shadow-soft)]`,
                   )}
                 >
                   {POSITION_LABELS[pos]}
@@ -461,7 +461,7 @@ const LiveAvailablePlayersSection = memo(() => {
                     onClick={() => setPickOrderFilter(filter)}
                     className={cn(
                       pickOrderFilter === filter &&
-                        `${brandGradient} ${brandGlowLift} [text-shadow:_0_1px_2px_rgba(0,0,0,0.5)]`,
+                        `${brandGradient} ${brandGlowLift} [text-shadow:var(--label-shadow-soft)]`,
                     )}
                     disabled
                   >
@@ -485,7 +485,7 @@ const LiveAvailablePlayersSection = memo(() => {
                     onClick={() => setLeagueStatsFilter(filter)}
                     className={cn(
                       leagueStatsFilter === filter &&
-                        `${brandGradient} ${brandGlowLift} [text-shadow:_0_1px_2px_rgba(0,0,0,0.5)]`,
+                        `${brandGradient} ${brandGlowLift} [text-shadow:var(--label-shadow-soft)]`,
                     )}
                     aria-pressed={leagueStatsFilter === filter}
                   >

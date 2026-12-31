@@ -8,9 +8,9 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from config.celery import app as celery_app
-from discordbot.dm import DMOutcome
-from discordbot.dm_keys import tournament_draft_link_key, tournament_herodraft_link_key
-from discordbot.dm_ledger import ClaimResult
+from discordbot.dm.keys import tournament_draft_link_key, tournament_herodraft_link_key
+from discordbot.dm.ledger import ClaimResult
+from discordbot.dm.send import DMOutcome
 from discordbot.models import (
     DiscordDM,
     DiscordMessageLog,
@@ -501,11 +501,9 @@ class DiscordTournamentLogSuccessNullableTest(TestCase):
         self.assertIsNone(log.success)
 
     def test_internal_view_writes_success_null_via_orm(self):
-        """The internal view at app.views.internal.create_tournament_log
-        forwards request.data fields (filtered by its ALLOWED_FIELDS) directly into
-        DiscordTournamentLog.objects.create. Verify the ORM path
-        the view ultimately calls accepts success=None — covers what the view does
-        without going through the IP-whitelisted internal HTTP auth layer."""
+        """tournament.views.internal.create_tournament_log passes its ALLOWED_FIELDS
+        straight to DiscordTournamentLog.objects.create; check that call accepts
+        success=None, bypassing the internal HTTP auth layer."""
 
         # Mirror the keys the internal view passes through (it filters to
         # ALLOWED_FIELDS but is otherwise a thin .create wrapper).
@@ -673,7 +671,7 @@ class TournamentLinkLedgerKeyTest(TestCase):
         mock_claim.assert_called_once()
         return mock_claim.call_args.args[0]
 
-    @patch("discordbot.dm.claim_dm")
+    @patch("discordbot.dm.send.claim_dm")
     @patch("events.tournament_tasks.get_tournament_participants")
     def test_draft_link_key_uses_task_id(
         self,
@@ -703,7 +701,7 @@ class TournamentLinkLedgerKeyTest(TestCase):
         self.assertTrue(body.has_components)
         self.assertEqual(body.context["draft_id"], 42)
 
-    @patch("discordbot.dm.claim_dm")
+    @patch("discordbot.dm.send.claim_dm")
     @patch("events.tournament_tasks.get_match_participants")
     def test_herodraft_link_key_uses_task_id(
         self,
@@ -756,7 +754,7 @@ class TournamentLinkLedgerRowTest(TestCase):
             tournament=tournament, notification_type="draft_link", message="..."
         )
 
-    @patch("discordbot.dm._rate_limited_request")
+    @patch("discordbot.dm.send._rate_limited_request")
     @patch("events.tournament_tasks.update_tournament_log")
     @patch("events.tournament_tasks.create_tournament_log")
     @patch("events.tournament_tasks.get_tournament_participants")
@@ -814,7 +812,7 @@ class TournamentLinkAuthErrorTest(TestCase):
         )
         self.enterContext(
             patch(
-                "discordbot.dm._rate_limited_request",
+                "discordbot.dm.send._rate_limited_request",
                 side_effect=DiscordAuthError("401: Unauthorized"),
             )
         )
@@ -964,7 +962,9 @@ class TournamentLinkPolicyTest(TestCase):
         NotificationPreference.objects.create(
             user=self.users[1], scope="group:match_links", opted_out=True
         )
-        self.discord = self.enterContext(patch("discordbot.dm._rate_limited_request"))
+        self.discord = self.enterContext(
+            patch("discordbot.dm.send._rate_limited_request")
+        )
         ok = MagicMock(status_code=200)
         ok.json.return_value = {"id": "900300"}
         self.discord.return_value = ok

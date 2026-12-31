@@ -93,14 +93,19 @@ export function buildSignupModalTitle(
   eventName: string,
 ): string {
   return intent === 'rsvp'
-    ? `Sign Up for ${eventName}`
-    : `Mark Tentative for ${eventName}`;
+    ? `Sign up for ${eventName}`
+    : `Sign up as a Maybe for ${eventName}`;
 }
 
-export function buildSignupModalBanner(intent: 'rsvp' | 'tentative'): string {
-  return intent === 'rsvp'
-    ? "You're committing to play this event. We'll add you to the signup list."
-    : "You're marking yourself tentative — we count you as interested but not committed.";
+export function buildSignupModalBanner(
+  intent: 'rsvp' | 'tentative',
+  maybePlacement: EventType['maybe_placement'] = 'separate',
+): string {
+  if (intent === 'rsvp')
+    return "You can make it and plan to play. You get a seat if there's room, or a place on the waitlist.";
+  return maybePlacement === 'fill_list'
+    ? "You're not sure you can make it but want to. You're signed up as a Maybe and join the waitlist; you can move up if a seat opens."
+    : "You're not sure you can make it but want to. Staff see you as a Maybe; you won't be given a seat automatically.";
 }
 
 export type EventSignupModalProps = {
@@ -381,7 +386,7 @@ export function EventSignupModal({
   }
 
   const title = buildSignupModalTitle(intent, event.name);
-  const banner = buildSignupModalBanner(intent);
+  const banner = buildSignupModalBanner(intent, event.maybe_placement);
 
   const errorMessage =
     mutation.error &&
@@ -402,7 +407,7 @@ export function EventSignupModal({
             variant={intent === 'rsvp' ? 'default' : 'secondary'}
             className="shrink-0"
           >
-            {intent === 'rsvp' ? 'Committed' : 'Tentative'}
+            {intent === 'rsvp' ? 'Sign Up' : 'Maybe'}
           </Badge>
           <span
             role="status"
@@ -556,7 +561,7 @@ export function EventSignupModal({
         disabled={!form.formState.isValid}
         data-testid="event-signup-submit-btn"
       >
-        {intent === 'rsvp' ? 'Sign Up' : 'Mark Tentative'}
+        {intent === 'rsvp' ? 'Sign Up' : 'Sign up as Maybe'}
       </SubmitButton>
     </div>
   );

@@ -1,12 +1,7 @@
 import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
-import {
-  brandSecondary,
-  brandSecondaryLift,
-  buttonDisabled,
-  buttonLift,
-} from './styles';
+import { brandSecondary, buttonDisabled, buttonLift } from './styles';
 
 export type SecondaryColor =
   | 'green'
@@ -24,33 +19,28 @@ export interface SecondaryButtonProps extends Omit<
 > {
   /** Optional background color for contextual actions */
   color?: SecondaryColor;
-  /** Whether to apply the soft-shadow lift (default: false for brand, true for colored) */
-  depth?: boolean;
 }
 
 const colorStyles: Record<SecondaryColor, string> = {
-  green: `${buttonLift} ${buttonDisabled} bg-success/45 hover:bg-success/60 text-white shadow-success/20`,
-  blue: `${buttonLift} ${buttonDisabled} bg-accent/75 hover:bg-accent/95 text-white shadow-accent/30`,
-  purple: `${buttonLift} ${buttonDisabled} bg-selection/65 hover:bg-selection/80 text-white shadow-selection/25`,
-  orange: `${buttonLift} ${buttonDisabled} bg-warning/45 hover:bg-warning/60 text-white shadow-warning/20`,
-  red: `${buttonLift} ${buttonDisabled} bg-destructive/60 hover:bg-destructive/75 text-white shadow-destructive/25`,
-  sky: `${buttonLift} ${buttonDisabled} bg-accent/75 hover:bg-accent/95 text-white shadow-accent/30`,
-  cyan: `${buttonLift} ${buttonDisabled} bg-interactive/55 hover:bg-interactive/70 text-white shadow-interactive/15`,
-  emerald: `${buttonLift} ${buttonDisabled} bg-success/40 hover:bg-success/55 text-white shadow-success/15`,
+  green: `${buttonLift} ${buttonDisabled} bg-success-fill/45 hover:bg-success-fill/60 text-fill-foreground shadow-success/20`,
+  blue: `${buttonLift} ${buttonDisabled} bg-accent-fill/75 hover:bg-accent-fill/95 text-fill-foreground shadow-accent/30`,
+  purple: `${buttonLift} ${buttonDisabled} bg-selection-fill/65 hover:bg-selection-fill/80 text-fill-foreground shadow-selection/25`,
+  orange: `${buttonLift} ${buttonDisabled} bg-warning-fill/45 hover:bg-warning-fill/60 text-fill-foreground shadow-warning/20`,
+  red: `${buttonLift} ${buttonDisabled} bg-destructive-fill/60 hover:bg-destructive-fill/75 text-fill-foreground shadow-destructive/25`,
+  sky: `${buttonLift} ${buttonDisabled} bg-accent-fill/75 hover:bg-accent-fill/95 text-fill-foreground shadow-accent/30`,
+  cyan: `${buttonLift} ${buttonDisabled} bg-interactive-fill/55 hover:bg-interactive-fill/70 text-fill-foreground shadow-interactive/15`,
+  emerald: `${buttonLift} ${buttonDisabled} bg-success-fill/40 hover:bg-success-fill/55 text-fill-foreground shadow-success/15`,
 };
 
 /**
- * A secondary action button with brand violet styling by default.
- * Default is translucent violet tint (same as the Stats button in team drafts).
+ * A quiet secondary action; the default surface comes from the theme's brand tokens
+ * (same as the Stats button in team drafts).
  * Pass `color` for contextual colored variants.
  *
  * @example
  * ```tsx
- * // Brand secondary (default) - translucent violet tint
+ * // Brand secondary (default)
  * <SecondaryButton onClick={handleAction}>Stats</SecondaryButton>
- *
- * // With soft-shadow lift
- * <SecondaryButton depth>Secondary with Depth</SecondaryButton>
  *
  * // Colored variant for contextual actions
  * <SecondaryButton color="sky" size="sm">Regenerate</SecondaryButton>
@@ -59,14 +49,7 @@ const colorStyles: Record<SecondaryColor, string> = {
 const SecondaryButton = React.forwardRef<
   HTMLButtonElement,
   SecondaryButtonProps
->(({ color, className, children, depth, touch = true, ...props }, ref) => {
-  const useDepth = depth ?? !!color;
-  const styles = color
-    ? colorStyles[color]
-    : useDepth
-      ? brandSecondaryLift
-      : brandSecondary;
-
+>(({ color, className, children, touch = true, ...props }, ref) => {
   return (
     <Button
       ref={ref}
@@ -74,8 +57,9 @@ const SecondaryButton = React.forwardRef<
       // No variant prop — brand styles fully control appearance via className.
       // Passing variant="secondary" introduces shadcn classes that override brand bg.
       className={cn(
-        styles,
-        !useDepth && 'shadow-lg shadow-black/30',
+        color
+          ? colorStyles[color]
+          : [brandSecondary, 'shadow-lg shadow-black/30'],
         className,
       )}
       {...props}

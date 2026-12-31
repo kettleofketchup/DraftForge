@@ -258,13 +258,13 @@ const LiveTeamModal: React.FC<LiveTeamModalProps> = ({
                   </TableCell>
                   <TableCell>
                     <PlayerPopover player={member}>
-                      <div className="flex items-center gap-3 cursor-pointer hover:text-primary transition-colors">
+                      <div className="flex items-center gap-3 cursor-pointer group/name hover:text-primary transition-colors">
                         <UserAvatar
                           user={member}
                           size="md"
                           className="hover:ring-2 hover:ring-primary transition-all"
                         />
-                        <span className="font-medium">
+                        <span className="font-medium group-hover/name:[text-decoration-line:var(--link-cue)]">
                           {DisplayName(member)}
                         </span>
                         {member.pk === captain?.pk && (

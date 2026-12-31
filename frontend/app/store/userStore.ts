@@ -7,10 +7,7 @@ import {
   fetchTournament,
   fetchUsers,
   get_dtx_members,
-  getGames,
-  getTeams,
   getTournaments,
-  getTournamentsBasic,
 } from '~/components/api/api';
 import type { LeagueType } from '~/components/league/schemas';
 import type { OrganizationType } from '~/components/organization/schemas';
@@ -51,12 +48,12 @@ interface UserState {
   addUser: (user: UserType) => void;
   /** Remove a user from cache + global pk array */
   delUser: (user: UserType) => void;
+  /** Set when the last getUsers call failed; cleared when one starts. */
+  usersError: string | null;
   getUsers: () => Promise<void>;
   createUser: (user: UserType) => Promise<void>;
   game: GameType;
-  games: GameType[];
   team: TeamType;
-  teams: TeamType[];
   tournament: TournamentType;
   draft: DraftType | null;
   setDraft: (draft: DraftType | null) => void;
@@ -65,8 +62,6 @@ interface UserState {
   setCurDraftRound: (round: DraftRoundType) => void;
 
   resetSelection: () => void;
-  setGames: (games: GameType[]) => void;
-  setTeams: (teams: TeamType[]) => void;
   setTeam: (teams: TeamType) => void;
   addTournament: (tourn: TournamentType) => void;
   delTournament: (tourn: TournamentType) => void;
@@ -84,10 +79,7 @@ interface UserState {
   userAPIError: any;
   tournamentPK: number | null;
   getTournaments: () => Promise<void>;
-  getTournamentsBasic: () => Promise<void>;
 
-  getTeams: () => Promise<void>;
-  getGames: () => Promise<void>;
   getCurrentTournament: () => Promise<void>;
   getDraft: () => Promise<void>;
   getCurrentDraftRound: () => Promise<void>;
@@ -139,8 +131,6 @@ export const useUserStore = create<UserState>()(
       setDraft: (draft: DraftType | null) => set({ draft }),
       tournaments: [] as TournamentType[],
       game: {} as GameType,
-      games: [] as GameType[],
-      teams: [] as TeamType[],
       team: {} as TeamType,
 
       updateCurrentDraft: async () => {
@@ -255,7 +245,9 @@ export const useUserStore = create<UserState>()(
           tournaments: get().tournaments.filter((t) => t?.pk !== tourn.pk),
         }),
 
+      usersError: null,
       getUsers: async () => {
+        set({ usersError: null });
         try {
           const response = await fetchUsers();
           useUserCacheStore.getState().upsert(response);
@@ -267,6 +259,10 @@ export const useUserStore = create<UserState>()(
           log.debug('Users fetched successfully:', response.length);
         } catch (error) {
           log.error('Error fetching users:', error);
+          set({
+            usersError:
+              error instanceof Error ? error.message : 'Failed to load users',
+          });
         }
       },
 
@@ -330,25 +326,6 @@ export const useUserStore = create<UserState>()(
 
         return tourns;
       },
-      setGames: (games) => set({ games }),
-      getGames: async () => {
-        try {
-          const response = await getGames();
-          set({ games: response as GameType[] });
-          log.debug('Games fetched successfully:', response);
-        } catch (error) {
-          log.error('Error fetching games:', error);
-        }
-      },
-      getTeams: async () => {
-        try {
-          const response = await getTeams();
-          set({ teams: response as TeamType[] });
-          log.debug('Teams fetched successfully:', response);
-        } catch (error) {
-          log.error('Error fetching teams:', error);
-        }
-      },
       setTournamentPK: (pk: number) => set({ tournamentPK: pk }),
       tournamentPK: null,
       getCurrentTournament: async () => {
@@ -378,17 +355,6 @@ export const useUserStore = create<UserState>()(
           log.error('Error fetching tournaments:', error);
         }
       },
-
-      getTournamentsBasic: async () => {
-        try {
-          const response = await getTournamentsBasic();
-          set({ tournaments: response as TournamentType[] });
-          log.debug('TournamentsBasic fetched successfully:', response);
-        } catch (error) {
-          log.error('Error fetching tournaments:', error);
-        }
-      },
-      setTeams: (teams: TeamType[]) => set({ teams }),
 
       setTeam: (team: TeamType) => set({ team }),
       hasHydrated: false,

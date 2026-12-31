@@ -349,8 +349,10 @@ class ImportWritePathTests(WritePathFixture):
         before = states(self.team.pk)[-1]
         detail = tournament_payload()
         base = sync_prod_tournaments.PROD_API_URL
-        listed = {k: v for k, v in detail.items() if k != "_users"}
-        responses = {base: [listed], f"{base}77/": detail}
+        responses = {
+            sync_prod_tournaments.PROD_LIST_URL: [{"pk": 77, "name": "Spring Cup"}],
+            f"{base}77/": detail,
+        }
 
         def get(url: str, **kwargs: Any) -> MagicMock:
             return fake_response(responses[url])

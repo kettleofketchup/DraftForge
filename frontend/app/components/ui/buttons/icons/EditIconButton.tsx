@@ -3,7 +3,12 @@ import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { FastTooltip } from '~/components/ui/tooltip';
 import { cn } from '~/lib/utils';
-import { brandToxic, brandToxicGlowLift, buttonLift } from '../styles';
+import {
+  brandToxic,
+  brandToxicGlowLift,
+  buttonLift,
+  iconOnFill,
+} from '../styles';
 
 export interface EditIconButtonProps extends Omit<
   React.ComponentProps<typeof Button>,
@@ -37,7 +42,7 @@ const EditIconButton = React.forwardRef<HTMLButtonElement, EditIconButtonProps>(
           brandToxic,
           buttonLift,
           brandToxicGlowLift,
-          '[&_svg]:text-white [&_svg]:drop-shadow-[1px_1px_1px_rgba(0,0,0,0.5)]',
+          iconOnFill,
           className,
         )}
         {...props}

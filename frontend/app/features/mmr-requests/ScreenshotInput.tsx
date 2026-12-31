@@ -121,7 +121,7 @@ export function ScreenshotInput({
           htmlFor={inputId}
           data-testid="mmr-screenshot-dropzone"
           className={cn(
-            'cursor-pointer rounded-lg border-2 border-dashed border-muted-foreground/25 p-6 text-center transition-colors hover:border-muted-foreground/50 peer-focus-visible:border-ring peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50',
+            'cursor-pointer rounded-lg border-2 border-dashed border-muted-foreground/25 p-6 text-center transition-colors hover:border-muted-foreground/50 peer-focus-visible:border-ring peer-focus-visible:ring-[3px] peer-focus-visible:ring-focus-halo',
             message && 'border-destructive/50',
           )}
           onDrop={handleDrop}

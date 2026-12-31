@@ -228,6 +228,8 @@ export interface TeamChangedPayload {
  * The backend sends DraftSerializerSlim (pk-only user references) plus a
  * `_users` dict. The draftWebSocketStore hydrates pk references back to full
  * user objects before storing, so consumers see the same shape as the REST API.
+ * `_users` may be omitted on `draft_event` when unchanged; the store fills it
+ * from `_users_v`.
  */
 export interface WebSocketDraftState {
   pk: number;
@@ -253,6 +255,8 @@ export interface WebSocketDraftState {
   history?: { active_run_id: string | null; latest_sequence: number | null };
   /** Deduplicated user map from slim serializer (consumed during hydration). */
   _users?: Record<number, Record<string, unknown>>;
+  /** Fingerprint of `_users`; identifies the map when `_users` is omitted. */
+  _users_v?: string;
   tournament?: {
     pk: number;
     teams: Array<{
@@ -261,6 +265,8 @@ export interface WebSocketDraftState {
     }>;
   };
 }
+
+export type UsersMap = NonNullable<WebSocketDraftState['_users']>;
 
 export interface DraftTickMessage {
   type: 'draft_tick';
@@ -297,6 +303,11 @@ export type WebSocketMessage =
       type: 'draft_event';
       event: DraftEvent;
       draft_state?: WebSocketDraftState;
+    }
+  | {
+      type: 'users_map';
+      _users_v: string | null;
+      _users: Record<number, Record<string, unknown>> | null;
     }
   | { type: 'captain_heartbeat'; captain_id: number; fresh: boolean }
   | { type: 'ping' }

@@ -95,7 +95,9 @@ export async function fastPathSignup({
     }
     toastError(
       extractApiError(err) ||
-        (intent === 'rsvp' ? 'Failed to sign up' : 'Failed to mark tentative'),
+        (intent === 'rsvp'
+          ? 'Failed to sign up'
+          : 'Failed to sign up as a Maybe'),
     );
   }
 }

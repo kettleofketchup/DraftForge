@@ -394,7 +394,7 @@ export function MobileNav() {
               icon={<BuildingIcon />}
               title={t('nav.organizations')}
               subtitle={t('nav.organizations_subtitle')}
-              iconClassName="text-secondary"
+              iconClassName="text-secondary-ink"
               onClick={closeNav}
             />
             <MobileNavLink
@@ -410,7 +410,7 @@ export function MobileNav() {
               icon={<CalendarIcon />}
               title={t('nav.events')}
               subtitle={t('signup_here')}
-              iconClassName="text-accent"
+              iconClassName="text-accent-ink"
               onClick={closeNav}
             />
             {currentUser?.is_staff && (
@@ -477,7 +477,7 @@ export function MobileNav() {
                   data-testid="mobile-nav-changelog-full-link"
                   to="/changelog"
                   onClick={closeNav}
-                  className="flex items-center gap-1 px-3 py-2 text-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex items-center gap-1 px-3 py-2 text-sm text-primary [text-decoration-line:var(--link-cue)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {t('nav.full_changelog')}
                   <ArrowRight aria-hidden="true" className="size-3.5" />

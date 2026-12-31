@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app.models import CustomUser, GameType
-from discordbot.dm import DMOutcome, DMRequest
+from discordbot.dm.send import DMOutcome, DMRequest
 from discordbot.models import DMKind, DMStatus
 from events.constants import ActorRole, SignupMeans
 from events.discord import handlers
@@ -106,8 +106,13 @@ class SignupRendererTests(TestCase):
         self.assertIn(MANDATORY_READY_DM, text)
         self.assertTrue(text.endswith(f"{SITE}/events/{self.event.pk}"))
         maybe = signup_receipt(self.event, SignupStatus.TENTATIVE)
-        self.assertIn("tentative", maybe)
+        self.assertIn("signed up as a Maybe", maybe)
         self.assertNotIn(MANDATORY_READY_DM, maybe)
+        fill = signup_receipt(self.event, SignupStatus.WAITLISTED, maybe=True)
+        self.assertIn(
+            "signed up as a Maybe for **Friday Inhouse** and on the waitlist", fill
+        )
+        self.assertIn(MANDATORY_READY_DM, fill)
 
 
 @override_settings(SITE_URL=SITE)

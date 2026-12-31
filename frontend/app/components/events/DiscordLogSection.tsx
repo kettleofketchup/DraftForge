@@ -497,7 +497,7 @@ function MessageStatusCard({
               href={discordLink}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-secondary hover:text-secondary-hover text-xs"
+              className="text-secondary-ink hover:text-secondary-ink-hover text-xs"
             >
               View in Discord →
             </a>

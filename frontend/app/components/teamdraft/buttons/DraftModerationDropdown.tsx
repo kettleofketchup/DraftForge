@@ -78,7 +78,7 @@ export const DraftModerationDropdown: React.FC<
             variant="outline"
             size="icon-mobile"
             touch
-            className={cn('gap-2 text-white', brandErrorBg)}
+            className={cn('gap-2 text-foreground-strong', brandErrorBg)}
           >
             <ShieldAlert className="h-4 w-4" />
             <span className="hidden sm:inline">Moderation</span>

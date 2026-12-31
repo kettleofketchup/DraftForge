@@ -28,6 +28,8 @@ export const SIGNUP_ACTION_LABELS: Record<SignupLedgerAction, string> = {
   account_merged: 'Account merged',
   moved_event: 'Moved event',
   event_cancelled: 'Event cancelled',
+  seat_granted: 'Seat granted',
+  seat_released: 'Seat released',
 };
 
 const titleCase = (slug: string): string => {
@@ -72,6 +74,8 @@ export const ACTION_TONE: Record<SignupLedgerAction, string> = {
   swapped: TONE_INFO,
   account_merged: TONE_INFO,
   moved_event: TONE_INFO,
+  seat_granted: TONE_SUCCESS,
+  seat_released: TONE_WARNING,
 };
 
 export function actionTone(action: string): string {
@@ -150,7 +154,7 @@ export function describeDiff(entry: SignupHistoryEntry): HistoryDiff {
 }
 
 const COMMITMENT_LABELS: Record<string, string> = {
-  main: 'Main',
+  main: 'Signed up',
   maybe: 'Maybe',
 };
 
@@ -228,7 +232,7 @@ export function causePhrase(
     case 'declined':
       return `after ${name} declined`;
     case 'switched_commitment':
-      return `after ${name} went tentative`;
+      return `after ${name} switched to Maybe`;
     default:
       return `after ${name}: ${actionLabel(cause.action)}`;
   }

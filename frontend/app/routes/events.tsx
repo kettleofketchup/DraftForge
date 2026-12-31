@@ -187,7 +187,7 @@ function FilterControls({
           </PopoverTrigger>
           <PopoverContent className="w-48 p-1" align="start">
             <button
-              className={`w-full text-left px-3 py-1.5 text-sm rounded hover:bg-base-400/30 ${!selectedOrgId ? 'text-primary font-medium' : ''}`}
+              className={`w-full text-left px-3 py-1.5 text-sm rounded hover:bg-base-400/30 ${!selectedOrgId ? 'text-primary [text-decoration-line:var(--link-cue)] font-medium' : ''}`}
               onClick={() => setOrgFilter(null)}
             >
               All
@@ -197,7 +197,7 @@ function FilterControls({
               .map((org) => (
                 <button
                   key={org.pk}
-                  className={`w-full text-left px-3 py-1.5 text-sm rounded hover:bg-base-400/30 truncate ${selectedOrgId === org.pk?.toString() ? 'text-primary font-medium' : ''}`}
+                  className={`w-full text-left px-3 py-1.5 text-sm rounded hover:bg-base-400/30 truncate ${selectedOrgId === org.pk?.toString() ? 'text-primary [text-decoration-line:var(--link-cue)] font-medium' : ''}`}
                   onClick={() => setOrgFilter(org.pk!.toString())}
                 >
                   {org.name}
@@ -274,7 +274,7 @@ function FilterControls({
             {SORT_OPTIONS.map((s) => (
               <button
                 key={s.value}
-                className={`w-full text-left px-3 py-1.5 text-sm rounded hover:bg-base-400/30 ${sortBy === s.value ? 'text-primary font-medium' : ''}`}
+                className={`w-full text-left px-3 py-1.5 text-sm rounded hover:bg-base-400/30 ${sortBy === s.value ? 'text-primary [text-decoration-line:var(--link-cue)] font-medium' : ''}`}
                 onClick={() => setSortBy(s.value)}
               >
                 {s.label}
