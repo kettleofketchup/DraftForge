@@ -11,9 +11,9 @@ from django.utils import timezone
 from pydantic import TypeAdapter, ValidationError
 
 from app.models import CustomUser
-from discordbot import membership_limits as limits
-from discordbot.membership_fetch import roster_digest
-from discordbot.membership_schemas import DiscordMemberPayload, Snowflake
+from discordbot.membership import limits
+from discordbot.membership.fetch import roster_digest
+from discordbot.membership.schemas import DiscordMemberPayload, Snowflake
 from discordbot.models import DiscordMembershipSource
 from org.discord_sync import candidates
 from org.discord_sync.failures import mark_failure

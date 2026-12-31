@@ -1,6 +1,6 @@
 """Guard: every Discord DM goes through the ledger choke points.
 
-``discordbot/dm.py`` (Celery/REST) and ``discordbot/gateway_dm.py`` (gateway
+``discordbot/dm/send.py`` (Celery/REST) and ``discordbot/dm/gateway.py`` (gateway
 bot) are the only modules allowed to open a DM channel or send into one. The
 rules below fail with ``path:line`` for any other path. R7 keeps member
 messages on the notification choke points (``notifications/dispatch.py``, and
@@ -22,12 +22,12 @@ from django.conf import settings
 from django.test import SimpleTestCase
 from django.urls import URLPattern, URLResolver
 
-from discordbot.dm_keys import KEY_BUILDERS
+from discordbot.dm.keys import KEY_BUILDERS
 from discordbot.models import DMKind
 
-DM_MODULE = "discordbot/dm.py"
-GATEWAY_DM_MODULE = "discordbot/gateway_dm.py"
-LEDGER_MODULE = "discordbot/dm_ledger.py"
+DM_MODULE = "discordbot/dm/send.py"
+GATEWAY_DM_MODULE = "discordbot/dm/gateway.py"
+LEDGER_MODULE = "discordbot/dm/ledger.py"
 
 R1_DM_CHANNEL_URL = "/users/@me/channels"
 R2_NAMES: frozenset[str] = frozenset(
@@ -79,7 +79,7 @@ R5_DM_MODULES: frozenset[str] = frozenset(
         "discordbot/internal_client/dm_ledger.py",
         "discordbot/internal_client/leadership_actions.py",
         "discordbot/views/internal/leadership.py",
-        "discordbot/leadership_gateway.py",
+        "discordbot/bot/leadership.py",
     }
 )
 # Files that read DiscordMessageLog / signup-post ids, never DM ids. Add an
@@ -95,7 +95,7 @@ R5_NON_DM_FILES: dict[str, str] = {
 R6_METHODS: frozenset[str] = frozenset({"delete", "update", "save"})
 R6_NAMES: frozenset[str] = frozenset({"DiscordDM", "discordbot.DiscordDM"})
 KIND_DEFINITION_FILES: frozenset[str] = frozenset(
-    {"discordbot/models.py", "discordbot/dm_keys.py", "discordbot/dm_context.py"}
+    {"discordbot/models.py", "discordbot/dm/keys.py", "discordbot/dm/context.py"}
 )
 # Member-message kinds: sent only through the notification choke points.
 R7_MEMBER_KINDS: frozenset[str] = frozenset(
@@ -113,7 +113,7 @@ R7_SENDERS: frozenset[str] = frozenset(
 )
 # Files that may name a member kind without sending it.
 R7_KIND_READERS: frozenset[str] = KIND_DEFINITION_FILES | {
-    "discordbot/live_messages.py",
+    "discordbot/live/messages.py",
     "notifications/delivery_map.py",
 }
 R7_SEND_CALLS: frozenset[str] = frozenset(
@@ -432,7 +432,7 @@ class RuleSelfTests(SimpleTestCase):
             "from discordbot.utils import sync_send_dm\n",
             "utils.sync_create_dm_channel('1')\n",
             "def sync_send_dm(x):\n    return x\n",
-            "from discordbot.dm import _open_dm_channel\n",
+            "from discordbot.dm.send import _open_dm_channel\n",
         ):
             with self.subTest(source=source):
                 self.assertIn("R2", _flags(source, "events/tasks/__init__.py"))
@@ -561,7 +561,7 @@ class RuleSelfTests(SimpleTestCase):
             with self.subTest(source=source):
                 self.assertIn("R7", _flags(source, "events/tasks/__init__.py"))
         sends_member = "def f():\n    return DMRequest(DMKind.LOBBY_INFO, 'k', '1')\n"
-        for path in ("discordbot/live_messages.py", GATEWAY_DM_MODULE):
+        for path in ("discordbot/live/messages.py", GATEWAY_DM_MODULE):
             with self.subTest(path=path):
                 self.assertIn("R7", _flags(sends_member, path))
         member = "req = DMRequest(kind=DMKind.LOBBY_INFO, idempotency_key='k', discord_user_id='1')\n"
@@ -582,7 +582,7 @@ class RuleSelfTests(SimpleTestCase):
 
     def test_clean_source_has_no_violations(self) -> None:
         source = (
-            "from discordbot.dm import DMRequest, send_dm\n"
+            "from discordbot.dm.send import DMRequest, send_dm\n"
             "def f(req):\n    return send_dm(req)\n"
         )
         self.assertEqual(check_source("events/tasks/__init__.py", source), [])

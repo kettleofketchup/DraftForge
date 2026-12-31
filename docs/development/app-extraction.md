@@ -478,6 +478,40 @@ To roll back the joke removal, run `python manage.py migrate app 0117` before de
 - **New tests belong outside a retired module's home.** Add methods to a moved test class or create a separate module; new top-level definitions in the exact home of a retired module fail the retired-def guard.
 - **A short-lived move can be undone before it ships.** The `joke` app (#986) merged but was never in a release, so this PR deleted `joke/0001` and `app/0118_move_joke_to_joke` instead of adding a delete migration to an otherwise empty app. `app/0118_delete_joke` also removes their `django_migrations` rows and the `(joke, joke)` ContentType on databases that applied them. Only do this when no release tag contains the migrations.
 
+## Intra-app regroups
+
+The `discordbot` regroup moved 35 flat top-level modules into six packages inside the same app (`activity/`, `dm/`, `live/`, `membership/`, `signups/`, `bot/`), one commit per package. It is not an extraction: no model, migration, URL, payload, Discord `custom_id`, Celery task name or log event name changed.
+
+**When to regroup instead of extracting.** Regroup when the modules belong to the app they are in, but the app root has grown into a long list of prefixed files (`activity_*`, `dm_*`, `membership_*`). Extract when the code belongs to another domain, owns models, or `app` (or another app) should stop depending on it. If a group would need its own models or migrations, it is an extraction, not a regroup.
+
+**Layout rules.**
+
+- Each package gets an empty `__init__.py` (zero bytes) and no re-export shims at the old paths. Several moved modules (`membership/fetch.py`, `membership/worker.py`, `activity/launch_gateway.py`) must import without Django; a non-empty `__init__` would pull Django onto their import path.
+- Drop the prefix inside the package: `activity_auth.py` becomes `activity/auth.py`, and `from discordbot import activity_auth` becomes `from discordbot.activity import auth as activity_auth`, so call sites keep their local names.
+- Django-conventional modules stay at the root (`models.py`, `admin.py`, `apps.py`, `tasks.py`, `urls.py`, `schemas.py`, `migrations/`, `management/`, `tests/`), and so do helpers used across groups. The root is an exact allowlist, not a prefix ban: adding a root module means editing the allowlist, and that edit is the review signal.
+
+**Package and module name collisions.** When the new package takes the name of an old module (`discordbot/dm.py` became `discordbot/dm/send.py`, likewise `bot.py` and `activity.py`), stale references still import cleanly: `from discordbot import dm` gives an empty package, and `from discordbot.dm import send_dm` or `patch("discordbot.dm.send_dm")` fail only when they run. Those old names cannot go into a `RetiredPaths` record, because `_retired_module_present` treats a same-named package as present and the import check would flag every import of the new package. `PackageLayout` covers them instead (below). An old module whose dotted name prefixes a string that must stay, such as the Celery task name `discordbot.membership_tasks.dispatch_membership_sync`, does go into `RetiredPaths`: list the exact string in the record's `preserved_strings`, which exempts only that constant, so imports and every other string (including `patch` targets) are still flagged.
+
+**Celery tasks.** A default Celery task name is the module path, so moving a module that defines a task renames it and orphans beat entries, queued messages and `send_task` callers. Keep the old name with an explicit `@shared_task(name="discordbot.membership_tasks.dispatch_membership_sync", ...)`, point `app.autodiscover_tasks(["discordbot.membership"], related_name="tasks")` at the new package in both `config/celery.py` and `config/celery_light.py`, and pin the registered name and `run.__module__` under both configs in a subprocess test. Pin new dotted names in `test_worker_boot_modules`, never the retired ones.
+
+**Sweeps.** The AST guard does not see everything. Before each package commit:
+
+- Subprocess scripts and negative pins: strings such as `"discordbot.dm_ledger" not in sys.modules` pass vacuously after a rename. Repoint them, and add a positive check in the same script (`importlib.util.find_spec("discordbot.dm.ledger") is not None`) so a misspelt name fails.
+- Non-colliding old names: `rg -n 'discordbot[./](live_messages|live_worker|...)\b'` must be empty.
+- Colliding names, one PCRE2 regex per package, each listing only that package's submodules, for example `rg -n --pcre2 'discordbot[./]dm(\.py\b|\.(?!(send|context|keys|ledger|types|gateway)\b)\w+)'`. A shared submodule list would let `discordbot.dm.client` through.
+- Alias imports: `rg -n --pcre2 'from discordbot import [^#\n]*\b(<old names>)\b'`, limited to the moved names. `from discordbot import utils` and other root modules stay valid.
+- Docs, skills, frontend comments and `docker/.env.test` that name module paths, plus `create=True` patches whose target now exists.
+
+**Guard.** A regroup adds data, not a new test, to `backend/tests/test_app_boundaries.py`:
+
+- One `RetiredPaths` entry (`DISCORDBOT_PACKAGES`) listing every old dotted path that does not collide, each mapped to its new home.
+- One `PackageLayout` entry in `PACKAGE_LAYOUTS` (`DISCORDBOT_PACKAGES_LAYOUT`) naming the app, its packages and the root allowlist. Three checks run against it:
+    - `find_unlisted_root_modules`: any root `*.py` not in the allowlist fails. Put the module in a package, or add it to the allowlist if it is used across groups.
+    - `find_non_empty_package_inits`: each package `__init__.py` exists and is empty.
+    - `find_package_collision_violations`: across every non-migration backend file, flags `from <app> import <pkg>`, bare `import <app>.<pkg>`, `from <app>.<pkg> import <name>` where `<name>` is not a submodule (function-local and `TYPE_CHECKING` imports included), and any string starting `<app>.<pkg>.<seg>` where `<seg>` is not a submodule, which catches stale patch targets. Submodules are read from the filesystem.
+
+**Logger names.** Modules that log through `get_logger(__name__)` get a new logger name. List each old and new name in the changelog fragment so log queries filtering on `logger` can be updated.
+
 ## Utility-only extractions
 
 Slice 8 moved `app/redis_client.py` and `app/redis_keys.py` to `backend/common/`. `common` is a plain utility package, not an installed Django app: it has no `AppConfig`, models, migrations or admin, and it is in neither `INSTALLED_APPS` nor `MODEL_APPS`. Use this variant when the slice is shared infrastructure with no models. Slices that move models keep the full recipe above, state-only migrations and ContentType relabel included.

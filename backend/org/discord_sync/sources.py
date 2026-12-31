@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from app.models import CustomUser
-from discordbot.membership_limits import AVAILABILITY_LEASE_S, MAX_HINT_DELIVERIES
+from discordbot.membership.limits import AVAILABILITY_LEASE_S, MAX_HINT_DELIVERIES
 from discordbot.models import DiscordMembershipSource
 from org.discord_sync.failures import mark_failure
 from org.discord_sync.fence import membership_fence

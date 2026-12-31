@@ -11,7 +11,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from discordbot.membership_fetch import AccessProof
+from discordbot.membership.fetch import AccessProof
 from discordbot.models import DiscordMembershipSource
 from org.api_connections.identity import user_identity_mutation
 from org.discord_sync import checks, config, sources

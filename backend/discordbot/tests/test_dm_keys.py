@@ -1,7 +1,7 @@
 from django.test import SimpleTestCase
 
-from discordbot.dm_context import LeadershipReviewContext, validate_context
-from discordbot.dm_keys import (
+from discordbot.dm.context import LeadershipReviewContext, validate_context
+from discordbot.dm.keys import (
     KEY_BUILDERS,
     friend_id_check_key,
     leadership_review_key,
@@ -12,7 +12,7 @@ from discordbot.dm_keys import (
     tournament_draft_link_key,
     tournament_herodraft_link_key,
 )
-from discordbot.dm_keys import (
+from discordbot.dm.keys import (
     test_notification_key as build_test_notification_key,
 )
 from discordbot.models import DMKind
