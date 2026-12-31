@@ -8,7 +8,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from discordbot.membership_limits import MANUAL_RECONCILE_COOLDOWN_S
+from discordbot.membership.limits import MANUAL_RECONCILE_COOLDOWN_S
 from discordbot.models import DiscordMembershipSource
 from org.discord_sync import config, health
 from org.discord_sync.schemas import (

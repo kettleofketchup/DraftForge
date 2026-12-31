@@ -5,8 +5,8 @@ from django.test import TestCase
 from django.utils import timezone
 
 from app.models import CustomUser
-from discordbot.membership_fetch import AccessProof, roster_digest
-from discordbot.membership_schemas import DiscordMemberPayload
+from discordbot.membership.fetch import AccessProof, roster_digest
+from discordbot.membership.schemas import DiscordMemberPayload
 from discordbot.models import DiscordMembershipSource
 from events.models import Event
 from league.models import League

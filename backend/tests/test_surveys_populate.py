@@ -35,7 +35,7 @@ class SurveyPopulateTests(TestCase):
         with (
             patch("celery.app.task.Task.apply_async"),
             patch("surveys.delivery.export.request_bytes"),
-            patch("discordbot.dm.send_dm"),
+            patch("discordbot.dm.send.send_dm"),
             self.captureOnCommitCallbacks(execute=True),
         ):
             populate_surveys_data()
@@ -51,7 +51,7 @@ class SurveyPopulateTests(TestCase):
         with (
             patch("celery.app.task.Task.apply_async") as publish,
             patch("surveys.delivery.export.request_bytes") as transport,
-            patch("discordbot.dm.send_dm") as dm,
+            patch("discordbot.dm.send.send_dm") as dm,
             self.captureOnCommitCallbacks(execute=True),
         ):
             populate_surveys_data()
@@ -236,7 +236,7 @@ class SurveyPopulateTests(TestCase):
         with (
             patch("celery.app.task.Task.apply_async") as publish,
             patch("surveys.delivery.export.request_bytes") as transport,
-            patch("discordbot.dm.send_dm") as dm,
+            patch("discordbot.dm.send.send_dm") as dm,
             self.captureOnCommitCallbacks(execute=True),
         ):
             submit_response(

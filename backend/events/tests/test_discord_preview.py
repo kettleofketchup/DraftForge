@@ -22,7 +22,7 @@ from rest_framework.exceptions import ValidationError
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
-from discordbot.live_renderers import render_live_message
+from discordbot.live.renderers import render_live_message
 from discordbot.models import (
     DiscordEvent,
     DiscordEventLog,
@@ -241,7 +241,8 @@ class _PreviewTestCase(_DiscordTaskTestCase):
             )
             stack.enter_context(
                 patch(
-                    "discordbot.dm._rate_limited_request", side_effect=fake_dm_request
+                    "discordbot.dm.send._rate_limited_request",
+                    side_effect=fake_dm_request,
                 )
             )
             stack.enter_context(patch("events.tasks.req.post", side_effect=fake_post))

@@ -42,7 +42,7 @@ from discordbot.internal_client.signup_actions import (
     tentative_button,
 )
 from discordbot.log_context import InteractionContext, discord_log_context
-from discordbot.member_hint import member_hint
+from discordbot.membership.hint import member_hint
 from discordbot.screenshot_tips import SCREENSHOT_TIPS
 from events.eligibility_contract.reasons import ReasonCode
 from events.schemas import STALE_MODAL_MESSAGE
@@ -358,7 +358,7 @@ class FriendIdReentryView(ui.View):
 class FriendIdReentryButton(ui.Button):
     """Reopens the signup modal with an empty Friend ID field.
 
-    No ``callback``: ``interaction_router`` calls ``press`` from the custom
+    No ``callback``: ``discordbot.bot.router`` calls ``press`` from the custom
     id, so the button keeps working after the view expires or the bot restarts.
     """
 

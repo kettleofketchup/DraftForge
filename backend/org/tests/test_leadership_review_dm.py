@@ -12,9 +12,9 @@ from django.utils import timezone as tz
 from rest_framework.test import APIClient
 from structlog.testing import capture_logs
 
-from discordbot import dm_ledger
-from discordbot.dm_keys import leadership_review_key
-from discordbot.dm_ledger import DMClaim, DMFinal
+from discordbot.dm import ledger as dm_ledger
+from discordbot.dm.keys import leadership_review_key
+from discordbot.dm.ledger import DMClaim, DMFinal
 from discordbot.models import DiscordDM, DMKind, DMStatus, DMSubject
 from discordbot.payload_schema import DiscordMessage
 from discordbot.schemas import ClickResult, PlannedMessage, ReviewDMPlanResponse

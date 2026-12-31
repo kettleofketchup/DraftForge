@@ -4,7 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, ValidationError
 
 from common.internal_client import transport as default_transport
-from discordbot import membership_schemas as schemas
+from discordbot.membership import schemas
 
 BASE = "/discord/membership-sync/"
 Reply = TypeVar("Reply", bound=BaseModel)
