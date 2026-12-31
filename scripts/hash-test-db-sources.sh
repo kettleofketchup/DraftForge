@@ -9,9 +9,9 @@
 # (the listed events/signups modules, roster, tournament_sync, event_lifecycle,
 # lobby_password, repeater), because populate drives the signup write path
 # through them.
-# The seasons engine, standings, rounds, playoffs and withdrawal services are
-# hashed too: populate drives schedule generation, Swiss pairing, standings,
-# playoff seeding and withdrawal through them.
+# The seasons engine and the standings, rounds, playoffs, withdrawal and MMR cap
+# services are hashed too: populate drives schedule generation, Swiss pairing,
+# standings, playoff seeding, withdrawal and cap checks through them.
 # Draft catalog/configuration code and manifests are hashed too: HeroDraft.save
 # resolves and freezes its configuration snapshot through them.
 # Not the transitive closure: that is most of the backend, so every PR would
