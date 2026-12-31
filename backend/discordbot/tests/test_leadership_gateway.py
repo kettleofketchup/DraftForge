@@ -10,12 +10,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import discord
 
-from discordbot import leadership_gateway
+from discordbot.bot import leadership as leadership_gateway
 from discordbot.custom_ids import LeadershipScoreId
 from discordbot.internal_client.leadership_actions import SAVE_FAILED
 from discordbot.schemas import ClickResult, ReviewClickBody
 
-MOD = "discordbot.leadership_gateway"
+MOD = "discordbot.bot.leadership"
 PAYLOAD: dict[str, Any] = {"flags": 1 << 15, "components": [{"type": 10}]}
 
 

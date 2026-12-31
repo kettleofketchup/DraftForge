@@ -256,7 +256,7 @@ To roll back, deploy the previous release and leave the columns in place.
 - `events/eligibility/checks/membership.py` (reasons) and
   `events/eligibility/membership.py` (facts, gathered before any write);
   `discordbot/services/discord_members.py:get_member_role_ids` (lookup) and
-  `discordbot/member_hint.py` (roles sent by the bot).
+  `discordbot/membership/hint.py` (roles sent by the bot).
 - `events/eligibility_contract/`: model-free reasons and wire schemas, shared by the
   backend, the bot and Celery. The frontend's Zod comes from it:
   `just py::gen-signup-eligibility`.

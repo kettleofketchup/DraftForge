@@ -72,6 +72,7 @@ class SurveyTaskTests(SimpleTestCase):
 
     def test_worker_boots_and_runs_with_no_database(self) -> None:
         code = """
+import importlib.util
 import sys
 from unittest.mock import patch
 from uuid import uuid4
@@ -82,14 +83,14 @@ app.loader.import_default_modules()
 assert "surveys.tasks.dispatch_due_surveys" in app.tasks
 assert app.conf.beat_schedule["dispatch-due-surveys"]["schedule"] == 60.0
 assert normal_app.conf.beat_schedule["dispatch-due-surveys"]["schedule"] == 60.0
-from discordbot.dm_types import ClaimResult
+from discordbot.dm.types import ClaimResult
 from discordbot.models import DMStatus
 from surveys.internal_schemas import SurveyDMPlan
 from surveys.tasks import dispatch_due_surveys
 plan = SurveyDMPlan(survey_id=uuid4(), idempotency_key="survey-test", recipient_user_id=7,
     organization_id=8, discord_user_id=None, content="Survey invitation",
     survey_claim={"invitation_id": uuid4(), "purpose": "invitation", "fence": uuid4()})
-with patch("surveys.internal_client.reconcile", return_value=True), patch("surveys.internal_client.plan_dms", return_value=(plan,)), patch("surveys.internal_client.authorize_dm", return_value=True), patch("surveys.internal_client.finalize_dm", return_value="skipped"), patch("discordbot.dm.claim_dm", return_value=ClaimResult(id=1, granted=True, status=DMStatus.SKIPPED_NO_DISCORD, attempts=1, created=True)):
+with patch("surveys.internal_client.reconcile", return_value=True), patch("surveys.internal_client.plan_dms", return_value=(plan,)), patch("surveys.internal_client.authorize_dm", return_value=True), patch("surveys.internal_client.finalize_dm", return_value="skipped"), patch("discordbot.dm.send.claim_dm", return_value=ClaimResult(id=1, granted=True, status=DMStatus.SKIPPED_NO_DISCORD, attempts=1, created=True)):
     assert dispatch_due_surveys() == {"planned": 1, "skipped": 1}
 assert all(db["ENGINE"] == "django.db.backends.dummy" for db in settings.DATABASES.values())
 from surveys.tasks import dispatch_due_exports
@@ -100,7 +101,8 @@ assert normal_app.conf.beat_schedule["dispatch-due-survey-exports"]["schedule"] 
 assert "surveys.delivery.export" not in sys.modules
 assert "surveys.delivery.dm" not in sys.modules
 assert "surveys.services.scheduler" not in sys.modules
-assert "discordbot.dm_ledger" not in sys.modules
+assert "discordbot.dm.ledger" not in sys.modules
+assert importlib.util.find_spec("discordbot.dm.ledger") is not None
 """
         result = subprocess.run(
             [sys.executable, "-c", code],

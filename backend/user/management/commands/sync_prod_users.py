@@ -13,6 +13,7 @@ from org.models import (
     Organization,
     PromoSend,
 )
+from seasons.models import Season
 from telemetry.logging import get_logger
 from user.management.prod_payload import (
     create_positions,
@@ -88,6 +89,7 @@ class Command(BaseCommand):
             EventCaptain.objects.nocache().all().delete()
             ContributionEntry.objects.nocache().all().delete()
             PromoSend.objects.all().delete()
+            Season.objects.all().delete()
             CustomUser.objects.exclude(pk__in=owner_ids).delete()
             PositionsModel.objects.filter(dotauserprofile__isnull=True).delete()
 

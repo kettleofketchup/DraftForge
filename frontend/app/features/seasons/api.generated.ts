@@ -1,0 +1,603 @@
+// GENERATED FILE - DO NOT EDIT.
+// Source: backend/seasons/api_schemas.py
+// Regenerate with: just py::gen-seasons-api
+import { z } from 'zod';
+
+export const CancelRequestSchema = z
+  .object({ reason: z.string().min(1).max(500) })
+  .strict();
+export type CancelRequest = z.infer<typeof CancelRequestSchema>;
+
+export const DivisionAssignSchema = z
+  .object({ division_id: z.number().int().gte(1) })
+  .strict();
+export type DivisionAssign = z.infer<typeof DivisionAssignSchema>;
+
+export const DivisionCreateSchema = z
+  .object({
+    name: z.string().min(1).max(64),
+    order: z.union([z.number().int().gte(0).lte(1000), z.null()]),
+    mmr_cap: z.union([z.number().int().gte(1).lte(100000), z.null()]),
+  })
+  .strict();
+export type DivisionCreate = z.infer<typeof DivisionCreateSchema>;
+
+export const DivisionOutSchema = z
+  .object({
+    pk: z.number().int(),
+    name: z.string(),
+    order: z.number().int(),
+    is_default: z.boolean(),
+    mmr_cap: z.union([z.number().int(), z.null()]),
+  })
+  .strict();
+export type DivisionOut = z.infer<typeof DivisionOutSchema>;
+
+export const DivisionUpdateSchema = z
+  .object({
+    name: z.union([z.string().min(1).max(64), z.null()]),
+    order: z.union([z.number().int().gte(0).lte(1000), z.null()]),
+    mmr_cap: z.union([z.number().int().gte(1).lte(100000), z.null()]),
+  })
+  .strict();
+export type DivisionUpdate = z.infer<typeof DivisionUpdateSchema>;
+
+export const GameOutSchema = z
+  .object({
+    number: z.number().int(),
+    winner_id: z.number().int(),
+    steam_match_id: z.union([z.number().int(), z.null()]),
+  })
+  .strict();
+export type GameOut = z.infer<typeof GameOutSchema>;
+
+export const LeagueSeasonsViewerSchema = z
+  .object({ can_manage: z.boolean() })
+  .strict();
+export type LeagueSeasonsViewer = z.infer<typeof LeagueSeasonsViewerSchema>;
+
+export const MatchViewerOutSchema = z
+  .object({
+    can_staff: z.boolean(),
+    can_report: z.boolean(),
+    can_respond: z.boolean(),
+    can_propose_reschedule: z.boolean(),
+    can_respond_reschedule: z.boolean(),
+    can_withdraw_reschedule: z.boolean(),
+  })
+  .strict();
+export type MatchViewerOut = z.infer<typeof MatchViewerOutSchema>;
+
+export const MemberAddSchema = z
+  .object({
+    user_id: z.union([z.number().int().gte(1), z.null()]),
+    discord_username: z.union([z.string().min(1).max(32), z.null()]),
+    role: z.enum(['player', 'substitute']),
+    override_mmr_cap: z.boolean(),
+  })
+  .strict();
+export type MemberAdd = z.infer<typeof MemberAddSchema>;
+
+export const MemberRefSchema = z
+  .object({
+    user_id: z.union([z.number().int().gte(1), z.null()]),
+    discord_username: z.union([z.string().min(1).max(32), z.null()]),
+  })
+  .strict();
+export type MemberRef = z.infer<typeof MemberRefSchema>;
+
+export const MemberRefWithRoleSchema = z
+  .object({
+    user_id: z.union([z.number().int().gte(1), z.null()]),
+    discord_username: z.union([z.string().min(1).max(32), z.null()]),
+    role: z.enum(['player', 'substitute']),
+  })
+  .strict();
+export type MemberRefWithRole = z.infer<typeof MemberRefWithRoleSchema>;
+
+export const MemberRoleChangeSchema = z
+  .object({ role: z.enum(['player', 'substitute']) })
+  .strict();
+export type MemberRoleChange = z.infer<typeof MemberRoleChangeSchema>;
+
+export const PendingRescheduleSchema = z
+  .object({
+    pk: z.number().int(),
+    proposed_at: z.string().datetime({ offset: true }),
+    proposed_by_team_id: z.number().int(),
+  })
+  .strict();
+export type PendingReschedule = z.infer<typeof PendingRescheduleSchema>;
+
+export const ProposalOutSchema = z
+  .object({
+    pk: z.number().int(),
+    match_id: z.number().int(),
+    proposed_at: z.string().datetime({ offset: true }),
+    proposed_by_team_id: z.number().int(),
+    status: z.enum([
+      'pending',
+      'accepted',
+      'declined',
+      'withdrawn',
+      'superseded',
+    ]),
+    created_at: z.string().datetime({ offset: true }),
+    responded_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+  })
+  .strict();
+export type ProposalOut = z.infer<typeof ProposalOutSchema>;
+
+export const ReportResponseRequestSchema = z
+  .object({ agree: z.boolean(), reason: z.string().max(500) })
+  .strict();
+export type ReportResponseRequest = z.infer<typeof ReportResponseRequestSchema>;
+
+export const ReportedGameSchema = z
+  .object({
+    winner_team_id: z.number().int().gte(1),
+    steam_match_id: z.union([
+      z.number().int().gte(1).lte(9223372036854776000),
+      z.null(),
+    ]),
+  })
+  .strict();
+export type ReportedGame = z.infer<typeof ReportedGameSchema>;
+
+export const ReportRequestSchema = z
+  .object({ games: z.array(ReportedGameSchema).min(1).max(7) })
+  .strict();
+export type ReportRequest = z.infer<typeof ReportRequestSchema>;
+
+export const RescheduleRequestSchema = z
+  .object({ proposed_at: z.string().datetime({ offset: true }) })
+  .strict();
+export type RescheduleRequest = z.infer<typeof RescheduleRequestSchema>;
+
+export const RescheduleRespondSchema = z
+  .object({ accept: z.boolean() })
+  .strict();
+export type RescheduleRespond = z.infer<typeof RescheduleRespondSchema>;
+
+export const ResultRequestSchema = z
+  .object({
+    games: z.array(ReportedGameSchema).max(7).optional(),
+    forfeit_by: z.union([z.number().int().gte(1), z.null()]),
+    double_forfeit: z.boolean(),
+  })
+  .strict();
+export type ResultRequest = z.infer<typeof ResultRequestSchema>;
+
+export const ScheduleGenerateSchema = z
+  .object({ round: z.union([z.number().int().gte(1).lte(64), z.null()]) })
+  .strict();
+export type ScheduleGenerate = z.infer<typeof ScheduleGenerateSchema>;
+
+export const ScheduleSetSchema = z
+  .object({ scheduled_at: z.string().datetime({ offset: true }) })
+  .strict();
+export type ScheduleSet = z.infer<typeof ScheduleSetSchema>;
+
+export const SeasonCreateSchema = z
+  .object({
+    name: z.string().max(100),
+    description: z.string().max(10000),
+    registration_opens_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    registration_closes_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    roster_lock_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+    season_starts_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    roster_min: z.number().int().gte(1).lte(50),
+    roster_max: z.number().int().gte(1).lte(50),
+    mmr_cap: z.union([z.number().int().gte(1).lte(100000), z.null()]),
+    format: z.enum(['single_round_robin', 'double_round_robin', 'swiss']),
+    swiss_rounds: z.union([z.number().int().gte(1).lte(31), z.null()]),
+    match_best_of: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    points_model: z.enum(['game_points', 'three_one_zero']),
+    tiebreakers: z.union([
+      z
+        .array(
+          z.enum([
+            'head_to_head',
+            'game_diff',
+            'game_wins',
+            'buchholz_or_sb',
+            'coin_flip_seed',
+          ]),
+        )
+        .min(1)
+        .max(5),
+      z.null(),
+    ]),
+    match_weekday: z.number().int().gte(0).lte(6),
+    match_time: z.string().time(),
+    timezone: z.union([z.string().max(50), z.null()]),
+    reschedule_window_days: z.number().int().gte(0).lte(14),
+    playoff_size: z.union([
+      z.literal(0),
+      z.literal(2),
+      z.literal(4),
+      z.literal(8),
+    ]),
+    playoff_best_of: z.union([z.literal(1), z.literal(3), z.literal(5)]),
+  })
+  .strict();
+export type SeasonCreate = z.infer<typeof SeasonCreateSchema>;
+
+export const SeasonErrorOutSchema = z
+  .object({ detail: z.string(), code: z.string() })
+  .strict();
+export type SeasonErrorOut = z.infer<typeof SeasonErrorOutSchema>;
+
+export const SeasonListItemSchema = z
+  .object({
+    pk: z.number().int(),
+    number: z.number().int(),
+    name: z.string(),
+    status: z.enum([
+      'draft',
+      'registration_open',
+      'registration_closed',
+      'regular_season',
+      'playoffs',
+      'completed',
+      'cancelled',
+    ]),
+    registration_closes_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    season_starts_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    format: z.enum(['single_round_robin', 'double_round_robin', 'swiss']),
+    team_count: z.number().int(),
+    current_round: z.union([z.number().int(), z.null()]),
+    total_regular_rounds: z.union([z.number().int(), z.null()]),
+    viewer_can_register: z.boolean(),
+  })
+  .strict();
+export type SeasonListItem = z.infer<typeof SeasonListItemSchema>;
+
+export const SeasonListOutSchema = z
+  .object({
+    viewer: LeagueSeasonsViewerSchema,
+    results: z.array(SeasonListItemSchema),
+  })
+  .strict();
+export type SeasonListOut = z.infer<typeof SeasonListOutSchema>;
+
+export const SeasonSettingsBodySchema = z
+  .object({ enabled: z.boolean() })
+  .strict();
+export type SeasonSettingsBody = z.infer<typeof SeasonSettingsBodySchema>;
+
+export const SeasonSettingsOutSchema = z
+  .object({ enabled: z.boolean() })
+  .strict();
+export type SeasonSettingsOut = z.infer<typeof SeasonSettingsOutSchema>;
+
+export const SeasonUpdateSchema = z
+  .object({
+    name: z.union([z.string().max(100), z.null()]),
+    description: z.union([z.string().max(10000), z.null()]),
+    registration_opens_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    registration_closes_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    roster_lock_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+    season_starts_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    roster_min: z.union([z.number().int().gte(1).lte(50), z.null()]),
+    roster_max: z.union([z.number().int().gte(1).lte(50), z.null()]),
+    mmr_cap: z.union([z.number().int().gte(1).lte(100000), z.null()]),
+    format: z.union([
+      z.enum(['single_round_robin', 'double_round_robin', 'swiss']),
+      z.null(),
+    ]),
+    swiss_rounds: z.union([z.number().int().gte(1).lte(31), z.null()]),
+    match_best_of: z.union([
+      z.union([z.literal(1), z.literal(2), z.literal(3)]),
+      z.null(),
+    ]),
+    points_model: z.union([
+      z.enum(['game_points', 'three_one_zero']),
+      z.null(),
+    ]),
+    tiebreakers: z.union([
+      z
+        .array(
+          z.enum([
+            'head_to_head',
+            'game_diff',
+            'game_wins',
+            'buchholz_or_sb',
+            'coin_flip_seed',
+          ]),
+        )
+        .min(1)
+        .max(5),
+      z.null(),
+    ]),
+    match_weekday: z.union([z.number().int().gte(0).lte(6), z.null()]),
+    match_time: z.union([z.string().time(), z.null()]),
+    timezone: z.union([z.string().max(50), z.null()]),
+    reschedule_window_days: z.union([
+      z.number().int().gte(0).lte(14),
+      z.null(),
+    ]),
+    playoff_size: z.union([
+      z.union([z.literal(0), z.literal(2), z.literal(4), z.literal(8)]),
+      z.null(),
+    ]),
+    playoff_best_of: z.union([
+      z.union([z.literal(1), z.literal(3), z.literal(5)]),
+      z.null(),
+    ]),
+  })
+  .strict();
+export type SeasonUpdate = z.infer<typeof SeasonUpdateSchema>;
+
+export const TeamDecisionSchema = z
+  .object({
+    status: z.enum(['approved', 'rejected']),
+    reason: z.string().max(500),
+    division_id: z.union([z.number().int().gte(1), z.null()]),
+    override_mmr_cap: z.boolean(),
+  })
+  .strict();
+export type TeamDecision = z.infer<typeof TeamDecisionSchema>;
+
+export const TeamRegistrationSchema = z
+  .object({
+    name: z.string().min(1).max(64),
+    members: z.array(MemberRefWithRoleSchema).max(50).optional(),
+  })
+  .strict();
+export type TeamRegistration = z.infer<typeof TeamRegistrationSchema>;
+
+export const TeamRenameSchema = z
+  .object({
+    name: z.union([z.string().min(1).max(64), z.null()]),
+    captain_user_id: z.union([z.number().int().gte(1), z.null()]),
+  })
+  .strict();
+export type TeamRename = z.infer<typeof TeamRenameSchema>;
+
+export const TeamSlimOutSchema = z
+  .object({
+    pk: z.number().int(),
+    name: z.string(),
+    status: z.enum(['pending', 'approved', 'rejected', 'withdrawn']),
+  })
+  .strict();
+export type TeamSlimOut = z.infer<typeof TeamSlimOutSchema>;
+
+export const SeasonMatchOutSchema = z
+  .object({
+    pk: z.number().int(),
+    stage: z.enum(['regular', 'playoff']),
+    round: z.number().int(),
+    position: z.number().int(),
+    division_id: z.number().int(),
+    best_of: z.number().int(),
+    team_a: z.union([TeamSlimOutSchema, z.null()]),
+    team_b: z.union([TeamSlimOutSchema, z.null()]),
+    scheduled_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+    default_slot_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+    status: z.enum([
+      'scheduled',
+      'reported',
+      'completed',
+      'forfeit',
+      'cancelled',
+    ]),
+    team_a_wins: z.number().int(),
+    team_b_wins: z.number().int(),
+    winner_id: z.union([z.number().int(), z.null()]),
+    forfeit_by_id: z.union([z.number().int(), z.null()]),
+    double_forfeit: z.boolean(),
+    games: z.array(GameOutSchema),
+    reported_games: z.union([z.array(ReportedGameSchema), z.null()]),
+    pending_reschedule: z.union([PendingRescheduleSchema, z.null()]),
+    reported_by_team_id: z.union([z.number().int(), z.null()]),
+    report_response: z.union([
+      z.enum(['', 'acknowledged', 'disputed']),
+      z.null(),
+    ]),
+    report_dispute_reason: z.union([z.string(), z.null()]),
+    viewer: MatchViewerOutSchema,
+  })
+  .strict();
+export type SeasonMatchOut = z.infer<typeof SeasonMatchOutSchema>;
+
+export const TransitionRequestSchema = z
+  .object({
+    to: z.enum([
+      'draft',
+      'registration_open',
+      'registration_closed',
+      'regular_season',
+      'playoffs',
+      'completed',
+      'cancelled',
+    ]),
+  })
+  .strict();
+export type TransitionRequest = z.infer<typeof TransitionRequestSchema>;
+
+export const UserSlimOutSchema = z
+  .object({
+    pk: z.number().int(),
+    username: z.string(),
+    nickname: z.union([z.string(), z.null()]),
+    avatar: z.union([z.string(), z.null()]),
+    avatarUrl: z.union([z.string(), z.null()]),
+    discordId: z.union([z.string(), z.null()]),
+    discordNickname: z.union([z.string(), z.null()]),
+  })
+  .strict();
+export type UserSlimOut = z.infer<typeof UserSlimOutSchema>;
+
+export const EligibleUsersOutSchema = z
+  .object({
+    mode: z.enum(['search', 'exact']),
+    results: z.array(UserSlimOutSchema),
+  })
+  .strict();
+export type EligibleUsersOut = z.infer<typeof EligibleUsersOutSchema>;
+
+export const MemberOutSchema = z
+  .object({
+    user: z.union([UserSlimOutSchema, z.null()]),
+    role: z.enum(['player', 'substitute']),
+    league_mmr: z.union([z.number().int(), z.null()]),
+    is_league_member: z.union([z.boolean(), z.null()]),
+  })
+  .strict();
+export type MemberOut = z.infer<typeof MemberOutSchema>;
+
+export const SeasonTeamOutSchema = z
+  .object({
+    pk: z.number().int(),
+    name: z.string(),
+    status: z.enum(['pending', 'approved', 'rejected', 'withdrawn']),
+    status_reason: z.string(),
+    division_id: z.union([z.number().int(), z.null()]),
+    seed: z.union([z.number().int(), z.null()]),
+    captain: z.union([UserSlimOutSchema, z.null()]),
+    members: z.union([z.array(MemberOutSchema), z.null()]),
+    average_mmr: z.union([z.number().int(), z.null()]),
+    effective_mmr_cap: z.union([z.number().int(), z.null()]),
+    registered_at: z.string().datetime({ offset: true }),
+  })
+  .strict();
+export type SeasonTeamOut = z.infer<typeof SeasonTeamOutSchema>;
+
+export const ViewerBlockSchema = z
+  .object({
+    pk: z.union([z.number().int(), z.null()]),
+    can_manage: z.boolean(),
+    can_staff: z.boolean(),
+    team_id: z.union([z.number().int(), z.null()]),
+    is_captain: z.boolean(),
+    can_register: z.boolean(),
+    roster_locked: z.boolean(),
+  })
+  .strict();
+export type ViewerBlock = z.infer<typeof ViewerBlockSchema>;
+
+export const SeasonDetailSchema = z
+  .object({
+    pk: z.number().int(),
+    league_id: z.number().int(),
+    number: z.number().int(),
+    name: z.string(),
+    description: z.string(),
+    status: z.enum([
+      'draft',
+      'registration_open',
+      'registration_closed',
+      'regular_season',
+      'playoffs',
+      'completed',
+      'cancelled',
+    ]),
+    registration_opens_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    registration_closes_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    roster_lock_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+    season_starts_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    roster_min: z.number().int(),
+    roster_max: z.number().int(),
+    mmr_cap: z.union([z.number().int(), z.null()]),
+    format: z.enum(['single_round_robin', 'double_round_robin', 'swiss']),
+    swiss_rounds: z.union([z.number().int(), z.null()]),
+    match_best_of: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    points_model: z.enum(['game_points', 'three_one_zero']),
+    tiebreakers: z.array(
+      z.enum([
+        'head_to_head',
+        'game_diff',
+        'game_wins',
+        'buchholz_or_sb',
+        'coin_flip_seed',
+      ]),
+    ),
+    match_weekday: z.number().int(),
+    match_time: z.string().time(),
+    timezone: z.string(),
+    reschedule_window_days: z.number().int(),
+    playoff_size: z.union([
+      z.literal(0),
+      z.literal(2),
+      z.literal(4),
+      z.literal(8),
+    ]),
+    playoff_best_of: z.union([z.literal(1), z.literal(3), z.literal(5)]),
+    divisions: z.array(DivisionOutSchema),
+    team_count: z.number().int(),
+    current_round: z.union([z.number().int(), z.null()]),
+    viewer: ViewerBlockSchema,
+  })
+  .strict();
+export type SeasonDetail = z.infer<typeof SeasonDetailSchema>;
+
+export const SeasonApiSchema = z
+  .object({
+    settings_body: SeasonSettingsBodySchema,
+    settings: SeasonSettingsOutSchema,
+    season_create: SeasonCreateSchema,
+    season_update: SeasonUpdateSchema,
+    transition_request: TransitionRequestSchema,
+    division_create: DivisionCreateSchema,
+    division_update: DivisionUpdateSchema,
+    division: DivisionOutSchema,
+    season_detail: SeasonDetailSchema,
+    season_list: SeasonListOutSchema,
+    member_ref: MemberRefSchema,
+    team_registration: TeamRegistrationSchema,
+    member_add: MemberAddSchema,
+    member_role_change: MemberRoleChangeSchema,
+    team_rename: TeamRenameSchema,
+    team_decision: TeamDecisionSchema,
+    division_assign: DivisionAssignSchema,
+    season_team: SeasonTeamOutSchema,
+    eligible_users: EligibleUsersOutSchema,
+    schedule_generate: ScheduleGenerateSchema,
+    season_match: SeasonMatchOutSchema,
+    report_request: ReportRequestSchema,
+    report_response_request: ReportResponseRequestSchema,
+    result_request: ResultRequestSchema,
+    cancel_request: CancelRequestSchema,
+    reschedule_request: RescheduleRequestSchema,
+    reschedule_respond: RescheduleRespondSchema,
+    schedule_set: ScheduleSetSchema,
+    proposal: ProposalOutSchema,
+    error: SeasonErrorOutSchema,
+  })
+  .strict();
+export type SeasonApi = z.infer<typeof SeasonApiSchema>;

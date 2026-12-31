@@ -189,12 +189,15 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Django REST Framework — internal service token accepted globally alongside session auth
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "discordbot.activity_auth.ActivityAuthentication",
+        "discordbot.activity.auth.ActivityAuthentication",
         "rest_framework.authentication.SessionAuthentication",
         "common.internal_api.auth.InternalServiceAuth",
     ],
     "EXCEPTION_HANDLER": "app.exception_handler.exception_handler",
-    "DEFAULT_THROTTLE_RATES": {"discord_permission_refresh": "5/min"},
+    "DEFAULT_THROTTLE_RATES": {
+        "discord_permission_refresh": "5/min",
+        "seasons_member_lookup": "30/min",
+    },
 }
 
 # Every entry must be async capable: one sync-only middleware makes each ASGI request
@@ -454,6 +457,8 @@ CACHEOPS = {
     # Member notification policy and preferences; MessageDelivery is not cached.
     "notifications.orgnotificationpolicy": {"ops": "all", "timeout": 60 * 60},
     "notifications.notificationpreference": {"ops": "all", "timeout": 60 * 60},
+    # Profile only: a @cached_as sample on the league retrieve; rows are not cached.
+    "seasons.leagueseasonsettings": {"ops": (), "timeout": 60 * 60},
 }
 
 # DISABLE_CACHE turns off all cacheops Redis I/O (no connection attempts). We
