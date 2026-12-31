@@ -72,6 +72,7 @@ Every log MUST include `system` and `subsystem` kwargs. These are the primary Gr
 | `org` | `views` | — | `org/views.py` | Org admin actions (user delete/merge) |
 | `org` | `features` | — | `org/features.py` | Locked feature switch writes (`org_feature_set`, after commit) |
 | `org` | `settings` | — | `org/settings_service.py` | OrgSettings lazy create and admin updates |
+| `org` | `theme` | — | `org/theme/service.py` | Organization theme writes after commit (`org_theme_updated`; `base` is null after a reset) and stored JSON that no longer validates (warning `org_theme_invalid`) |
 | `org` | `promoters` | — | `org/views_features.py` | Promoter add/remove (`org_promoter_added`, `org_promoter_removed`) |
 | `org` | `contributions` | — | `org/contributions/services.py` | Ledger writes: awards, host/helper sync, manual award edit/delete, point values and rescores, merge reassign, user-delete cleanup |
 | `org` | `standing` | — | `org/standing/periods.py` | Invalid org timezone fallback (`org_timezone_invalid`) |
