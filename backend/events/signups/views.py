@@ -25,10 +25,16 @@ from events.eligibility import (
 from events.eligibility.membership import membership_facts
 from events.eligibility_contract.reasons import ReasonCode
 from events.exceptions import SpotTransferRefused
-from events.models import Event, EventSignup
+from events.models import Event, EventRosterSeat, EventSignup
 from events.permissions import has_event_staff_access
 from events.ready_check import staff_confirm_signup
-from events.rosters.staff import PlacementFacts
+from events.rosters.schemas import PlaceSignupIn, template_error_messages
+from events.rosters.staff import (
+    PlacementFacts,
+    PlacementTarget,
+    seat_role_ids,
+    staff_place,
+)
 from events.schemas import SignupInputPatch, StaffFriendIdIn
 from events.signups.admission import (
     SignupRefused,
@@ -535,6 +541,53 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
 
         return Response(
             EventSignupSerializer(result, context={"request": request}).data
+        )
+
+    @action(detail=True, methods=["post"])
+    def place(self, request: Request, pk: str | None = None) -> Response:
+        """Staff place a signup on a roster's main or fill list, or in a seat."""
+        signup = self.get_object()
+        event = signup.event
+        if not has_event_staff_access(request.user, event):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        try:
+            body = PlaceSignupIn.model_validate(request.data)
+        except PydanticValidationError as exc:
+            return Response(
+                {"error": "; ".join(template_error_messages(exc))},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        seat = (
+            EventRosterSeat.objects.nocache()
+            .filter(pk=body.seat_id, roster__event=event, roster__key=body.roster_key)
+            .first()
+            if body.seat_id is not None
+            else None
+        )
+        facts = PlacementFacts(
+            membership_facts(event, signup.user),
+            seat_role_ids(event, signup.user, seat) if seat is not None else None,
+        )
+        try:
+            result = staff_place(
+                signup,
+                target=PlacementTarget(
+                    body.roster_key,
+                    body.list,
+                    seat_id=body.seat_id,
+                    force_main=body.force_main,
+                ),
+                actor=SignupActor.for_request_on(
+                    request, signup.user, event, staff_only=True
+                ),
+                reason=body.reason,
+                acknowledged=body.acknowledged_codes,
+                facts=facts,
+            )
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            EventSignupSerializer(result.signup, context={"request": request}).data
         )
 
     @action(detail=True, methods=["post"])

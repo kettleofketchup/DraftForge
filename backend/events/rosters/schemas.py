@@ -156,6 +156,29 @@ class GrantSeatIn(_Request):
     )
 
 
+class PlaceSignupIn(_Request):
+    roster_key: RosterKey
+    list: Literal["main", "fill", "seat"]
+    seat_id: int | None = None
+    force_main: bool = False
+    reason: str = Field(default="", max_length=2000)
+    acknowledged_codes: list[Annotated[str, Field(max_length=64)]] = Field(
+        default_factory=list, max_length=100
+    )
+
+    @model_validator(mode="after")
+    def _combination(self) -> Self:
+        if (self.list == "seat") != (self.seat_id is not None):
+            raise PydanticCustomError(
+                "place_seat_id", "seat_id is required for a seat, and only for one."
+            )
+        if self.force_main and self.list != "main":
+            raise PydanticCustomError(
+                "place_force_main", "force_main applies only to the main list."
+            )
+        return self
+
+
 class ReleaseSeatIn(_Request):
     reason: str = Field(default="", max_length=2000)
     to: Literal["fill", "none"] = "fill"
@@ -168,6 +191,7 @@ class EventRostersApi(BaseModel):
     hold_seat_in: HoldSeatIn
     grant_seat_in: GrantSeatIn
     release_seat_in: ReleaseSeatIn
+    place_signup_in: PlaceSignupIn
 
 
 def template_error_messages(exc: ValidationError) -> list[str]:

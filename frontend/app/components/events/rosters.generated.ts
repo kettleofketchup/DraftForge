@@ -63,6 +63,18 @@ export const HoldSeatInSchema = z
   .strict();
 export type HoldSeatIn = z.infer<typeof HoldSeatInSchema>;
 
+export const PlaceSignupInSchema = z
+  .object({
+    roster_key: z.string().regex(new RegExp('^[a-z0-9][a-z0-9_-]{0,31}$')),
+    list: z.enum(['main', 'fill', 'seat']),
+    seat_id: z.union([z.number().int(), z.null()]),
+    force_main: z.boolean(),
+    reason: z.string().max(2000),
+    acknowledged_codes: z.array(z.string().max(64)).max(100).optional(),
+  })
+  .strict();
+export type PlaceSignupIn = z.infer<typeof PlaceSignupInSchema>;
+
 export const ReleaseSeatInSchema = z
   .object({ reason: z.string().max(2000), to: z.enum(['fill', 'none']) })
   .strict();
@@ -113,5 +125,6 @@ export const EventRostersApiSchema = z.object({
   hold_seat_in: HoldSeatInSchema,
   grant_seat_in: GrantSeatInSchema,
   release_seat_in: ReleaseSeatInSchema,
+  place_signup_in: PlaceSignupInSchema,
 });
 export type EventRostersApi = z.infer<typeof EventRostersApiSchema>;
