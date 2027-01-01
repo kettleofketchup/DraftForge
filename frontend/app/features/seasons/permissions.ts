@@ -1,4 +1,9 @@
-import type { SeasonDetail, SeasonStatus, SeasonUpdate } from './schemas';
+import type {
+  SeasonDetail,
+  SeasonStatus,
+  SeasonTeamOut,
+  SeasonUpdate,
+} from './schemas';
 
 export interface SeasonPermissions {
   canManage: boolean;
@@ -120,4 +125,56 @@ export function lockedFieldHint(
   if (playoffSizeLowerOnly(season.status))
     return 'Fixed once registration closes; only the playoff size can be lowered.';
   return 'Fixed at this stage of the season.';
+}
+
+/** Whether the roster picker may query `eligible-users` (it 403s for everyone else). */
+export function canPickMembers(
+  viewer: Pick<
+    SeasonDetail['viewer'],
+    'can_register' | 'is_captain' | 'roster_locked' | 'can_manage'
+  >,
+): boolean {
+  return (
+    viewer.can_register ||
+    (viewer.is_captain && !viewer.roster_locked) ||
+    viewer.can_manage
+  );
+}
+
+/** Statuses before the regular season, while members may still leave on their own. */
+const LEAVABLE_STATUSES: readonly SeasonStatus[] = [
+  'draft',
+  'registration_open',
+  'registration_closed',
+];
+
+const ACTIVE_TEAM_STATUSES: readonly SeasonTeamOut['status'][] = [
+  'pending',
+  'approved',
+];
+
+/** A non-captain member may leave an active team until the regular season starts. */
+export function canLeaveTeam(
+  season: Pick<SeasonDetail, 'status'>,
+  team: Pick<SeasonTeamOut, 'status' | 'captain'>,
+  viewerPk: number | null,
+): boolean {
+  return (
+    viewerPk !== null &&
+    team.captain?.pk !== viewerPk &&
+    ACTIVE_TEAM_STATUSES.includes(team.status) &&
+    LEAVABLE_STATUSES.includes(season.status)
+  );
+}
+
+/** Captains withdraw their own team only while the roster is unlocked. */
+export function canWithdrawTeam(
+  viewer: Pick<SeasonDetail['viewer'], 'is_captain' | 'roster_locked'>,
+  team: Pick<SeasonTeamOut, 'status'>,
+): boolean {
+  return (
+    viewer.is_captain &&
+    !viewer.roster_locked &&
+    ACTIVE_TEAM_STATUSES.includes(team.status)
+  );
 }

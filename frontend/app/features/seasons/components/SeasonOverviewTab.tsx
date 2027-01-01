@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { PrimaryButton } from '~/components/ui/buttons';
 import { Card } from '~/components/ui/card';
 import {
   formatDateTime,
@@ -9,7 +11,11 @@ import {
 import { seasonPermissions } from '../permissions';
 import { useSeasonTeams } from '../queries';
 import type { SeasonDetail } from '../schemas';
+import { LeaveTeamButton } from './LeaveTeamButton';
+import { RegisterTeamDialog } from './RegisterTeamDialog';
+import { RosterEditor } from './RosterEditor';
 import { ViewerTeamCard } from './ViewerTeamCard';
+import { WithdrawTeamButton } from './WithdrawTeamButton';
 
 interface Props {
   season: SeasonDetail;
@@ -41,6 +47,7 @@ export function SeasonOverviewTab({ season }: Props) {
   const teamId = season.viewer.team_id;
   const { data: teams } = useSeasonTeams(teamId ? season.pk : undefined);
   const viewerTeam = teams?.find((t) => t.pk === teamId) ?? null;
+  const [registering, setRegistering] = useState(false);
   const tz = season.timezone;
   const playoffs =
     season.playoff_size === 0
@@ -49,11 +56,42 @@ export function SeasonOverviewTab({ season }: Props) {
 
   return (
     <div className="flex flex-col gap-4" data-testid="season-overview">
+      {perms.canRegister && !teamId && (
+        <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <span>Registration is open. Captains register a team here.</span>
+          <PrimaryButton
+            size="sm"
+            type="button"
+            onClick={() => setRegistering(true)}
+            data-testid="season-register-team"
+          >
+            Register team
+          </PrimaryButton>
+        </Card>
+      )}
+      {registering && (
+        <RegisterTeamDialog
+          seasonId={season.pk}
+          leagueId={season.league_id}
+          onOpenChange={setRegistering}
+        />
+      )}
       {viewerTeam && (
         <ViewerTeamCard
           team={viewerTeam}
           isCaptain={perms.isCaptain}
           rosterLocked={perms.rosterLocked}
+          roster={
+            perms.isCaptain ? (
+              <RosterEditor season={season} team={viewerTeam} />
+            ) : undefined
+          }
+          actions={
+            <>
+              <WithdrawTeamButton season={season} team={viewerTeam} />
+              <LeaveTeamButton season={season} team={viewerTeam} />
+            </>
+          }
         />
       )}
       {season.description && (

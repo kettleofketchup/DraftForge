@@ -1,7 +1,8 @@
 import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { Badge } from '~/components/ui/badge';
-import { SecondaryButton } from '~/components/ui/buttons';
+import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
 import { Card } from '~/components/ui/card';
 import {
   SEASON_STATUS_LABELS,
@@ -10,6 +11,7 @@ import {
   seasonTitle,
 } from '../format';
 import type { SeasonListItem } from '../schemas';
+import { RegisterTeamDialog } from './RegisterTeamDialog';
 
 interface Props {
   leagueId: number;
@@ -21,6 +23,8 @@ export function seasonHref(leagueId: number, seasonId: number): string {
 }
 
 export function SeasonListRow({ leagueId, season }: Props) {
+  const navigate = useNavigate();
+  const [registering, setRegistering] = useState(false);
   return (
     <Card
       className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -42,15 +46,36 @@ export function SeasonListRow({ leagueId, season }: Props) {
           {seasonRowSummary(season)}
         </span>
       </div>
-      <SecondaryButton asChild size="sm" className="w-full sm:w-auto">
-        <Link
-          to={seasonHref(leagueId, season.pk)}
-          data-testid={`season-row-view-${season.pk}`}
-        >
-          View season
-          <ArrowRight className="ml-1 h-4 w-4" />
-        </Link>
-      </SecondaryButton>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        {season.viewer_can_register && (
+          <PrimaryButton
+            size="sm"
+            type="button"
+            className="w-full sm:w-auto"
+            onClick={() => setRegistering(true)}
+            data-testid={`season-row-register-${season.pk}`}
+          >
+            Register team
+          </PrimaryButton>
+        )}
+        <SecondaryButton asChild size="sm" className="w-full sm:w-auto">
+          <Link
+            to={seasonHref(leagueId, season.pk)}
+            data-testid={`season-row-view-${season.pk}`}
+          >
+            View season
+            <ArrowRight className="ml-1 h-4 w-4" />
+          </Link>
+        </SecondaryButton>
+      </div>
+      {registering && (
+        <RegisterTeamDialog
+          seasonId={season.pk}
+          leagueId={leagueId}
+          onOpenChange={setRegistering}
+          onRegistered={() => navigate(seasonHref(leagueId, season.pk))}
+        />
+      )}
     </Card>
   );
 }
