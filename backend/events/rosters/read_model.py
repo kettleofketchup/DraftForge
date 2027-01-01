@@ -2,6 +2,7 @@
 
 from django.db.models import F, Q, QuerySet
 
+from discordbot.services.roles import guild_role_display
 from events.constants import (
     SEAT_HOLDING_STATUSES,
     RosterPlacement,
@@ -45,12 +46,20 @@ def _entry(signup: EventSignup) -> RosterEntry:
     )
 
 
-def _seat_view(seat: EventRosterSeat, *, staff: bool) -> RosterSeatView:
+def _seat_view(
+    seat: EventRosterSeat, *, staff: bool, roles: dict[str, tuple[str, int]]
+) -> RosterSeatView:
+    role_id = seat.role_id or ""
+    name, color = (
+        roles.get(role_id, ("", 0)) if seat.kind == SeatKind.PRIORITY else ("", 0)
+    )
     return RosterSeatView(
         id=seat.pk,
         kind=seat.kind,
         label=seat.label,
-        role_id=seat.role_id or "",
+        role_id=role_id,
+        role_name=name,
+        role_color=color,
         signup=seat.signup_id,
         held_for_discord_id=seat.held_for_discord_id if staff else "",
         held_for_note=seat.held_for_note if staff else "",
@@ -67,6 +76,18 @@ def roster_view(event: Event, *, staff: bool) -> RosterView:
     seats_by_roster: dict[int, list[EventRosterSeat]] = {}
     for seat in EventRosterSeat.objects.nocache().filter(roster__event=event):
         seats_by_roster.setdefault(seat.roster_id, []).append(seat)
+    priority_roles = {
+        seat.role_id
+        for seats in seats_by_roster.values()
+        for seat in seats
+        if seat.kind == SeatKind.PRIORITY and seat.role_id
+    }
+    guild_id = event.organization.discord_server_id
+    roles = (
+        guild_role_display(guild_id, priority_roles)
+        if priority_roles and guild_id
+        else {}
+    )
     rows = list(
         EventSignup.objects.nocache()
         .filter(event=event)
@@ -108,10 +129,14 @@ def roster_view(event: Event, *, staff: bool) -> RosterView:
                 main=[_entry(r) for r in main],
                 fill=[_entry(r) for r in fill_rows if on(r, roster.pk)],
                 seats=[
-                    _seat_view(s, staff=staff) for s in seats if s.kind != SeatKind.HELD
+                    _seat_view(s, staff=staff, roles=roles)
+                    for s in seats
+                    if s.kind != SeatKind.HELD
                 ],
                 held=[
-                    _seat_view(s, staff=staff) for s in seats if s.kind == SeatKind.HELD
+                    _seat_view(s, staff=staff, roles=roles)
+                    for s in seats
+                    if s.kind == SeatKind.HELD
                 ],
             )
         )

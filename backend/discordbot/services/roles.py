@@ -91,6 +91,25 @@ def _get_roles_cached(guild_id: str) -> list[dict[str, Any]]:
     return roles
 
 
+def guild_role_display(guild_id: str, role_ids: set[str]) -> dict[str, tuple[str, int]]:
+    """Name and colour of the requested roles; {} when Discord is unreachable."""
+    try:
+        roles = _get_roles_cached(guild_id)
+    except requests.RequestException:
+        log.warning(
+            "guild_roles_unavailable",
+            system="events",
+            subsystem="rosters",
+            guild_id=guild_id,
+        )
+        return {}
+    return {
+        str(role["id"]): (role["name"], int(role.get("color", 0)))
+        for role in roles
+        if str(role["id"]) in role_ids
+    }
+
+
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_discord_roles(request: Request, pk: int) -> Response:

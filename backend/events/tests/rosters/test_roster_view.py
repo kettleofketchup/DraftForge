@@ -1,7 +1,10 @@
+import json
 from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
 
+import requests
+from django.core.cache import cache
 from django.utils import timezone as tz
 from rest_framework.test import APIClient
 
@@ -18,6 +21,8 @@ from org.models import OrgUser
 from org.models_conduct import AttendanceOutcome, OrgConductSettings
 
 ROLE_ID = "555555555555555555"
+OTHER_ROLE_ID = "666666666666666666"
+GUILD_ID = "4242"
 ENTRY_KEYS = {
     "signup",
     "user",
@@ -162,3 +167,70 @@ class RosterViewTests(RosterTestCase):
         self.assertEqual(
             APIClient().get("/api/events/999999/rosters/").status_code, 404
         )
+
+    def priority_event(self) -> Event:
+        return self.gated_event(
+            roster(
+                "main",
+                3,
+                seats=[
+                    {"kind": "priority", "count": 1, "role_id": ROLE_ID},
+                    {"kind": "reserved", "count": 1},
+                ],
+            )
+        )
+
+    def link_guild(self) -> None:
+        self.org.discord_server_id = GUILD_ID
+        self.org.save()
+        self.addCleanup(cache.delete, f"discord_roles_{GUILD_ID}")
+        cache.delete(f"discord_roles_{GUILD_ID}")
+
+    def test_priority_role_display_for_every_viewer(self, _notify: object) -> None:
+        self.link_guild()
+        cache.set(
+            f"discord_roles_{GUILD_ID}",
+            [
+                {"id": ROLE_ID, "name": "Support", "color": 3447003},
+                {"id": OTHER_ROLE_ID, "name": "Secretrole", "color": 15158332},
+            ],
+        )
+        event = self.priority_event()
+        payload = self.view_as(event, None)
+        by_kind = {s["kind"]: s for s in payload["rosters"][0]["seats"]}
+        self.assertEqual(
+            (by_kind["priority"]["role_name"], by_kind["priority"]["role_color"]),
+            ("Support", 3447003),
+        )
+        self.assertEqual(
+            (by_kind["reserved"]["role_name"], by_kind["reserved"]["role_color"]),
+            ("", 0),
+        )
+        self.assertNotIn("Secretrole", json.dumps(payload))
+
+    def test_role_fetch_error_leaves_blanks(self, _notify: object) -> None:
+        self.link_guild()
+        event = self.priority_event()
+        with patch(
+            "discordbot.services.roles._fetch_guild_roles",
+            side_effect=requests.ConnectionError,
+        ):
+            seats = self.view_as(event, None)["rosters"][0]["seats"]
+        priority = next(s for s in seats if s["kind"] == "priority")
+        self.assertEqual((priority["role_name"], priority["role_color"]), ("", 0))
+
+    def test_no_discord_call_without_priority_seats(self, _notify: object) -> None:
+        self.link_guild()
+        reserved_only = self.gated_event(
+            roster("main", 3, seats=[{"kind": "reserved", "count": 1}])
+        )
+        with patch("events.rosters.read_model.guild_role_display") as display:
+            self.view_as(reserved_only, None)
+        display.assert_not_called()
+
+        self.org.discord_server_id = ""
+        self.org.save()
+        event = self.priority_event()
+        with patch("events.rosters.read_model.guild_role_display") as display:
+            self.view_as(event, None)
+        display.assert_not_called()
