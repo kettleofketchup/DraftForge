@@ -21,6 +21,7 @@ from events.constants import (
     MultiRosterFit,
 )
 from events.models import Event, EventRoster, EventSignup
+from events.rosters.schemas import RosterTemplate
 from events.signups.admission import admit_signup
 from events.signups.ledger import SignupActor
 from org.models import Organization, OrgUser, PlayerDotaProfile
@@ -101,7 +102,7 @@ def _mmr_gate(*, min: int | None = None, max: int | None = None) -> dict[str, An
 
 
 def _gated_template() -> dict[str, Any]:
-    return {
+    raw = {
         "rosters": [
             {
                 "key": STAFF_PLACEMENT_UPPER_KEY,
@@ -119,6 +120,7 @@ def _gated_template() -> dict[str, Any]:
             },
         ]
     }
+    return RosterTemplate.model_validate(raw).model_dump(mode="json")
 
 
 def _event_fields(org: Organization, host: CustomUser, name: str) -> dict[str, Any]:

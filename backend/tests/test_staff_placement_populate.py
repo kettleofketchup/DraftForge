@@ -9,6 +9,7 @@ from app.models import CustomUser
 from events.constants import Commitment, RosterPlacement, SignupStatus
 from events.models import Event, EventSignup
 from events.rosters.placement import decide_placement, event_rosters, open_general_seats
+from events.rosters.schemas import RosterTemplate
 from events.signups.placement import placement_violations
 from org.models import Organization, OrgUser
 from org.settings_constants import StaffOverridePolicy, default_warning_codes
@@ -98,6 +99,15 @@ class StaffPlacementPopulateTest(TestCase):
         self.assertEqual(response.status_code, 400)
         org = Organization.objects.get(pk=STAFF_PLACEMENT_ORG.pk)
         self.assertEqual(get_org_settings(org).staff_override_policy, "silent")
+
+    def test_gated_template_is_stored_normalized(self) -> None:
+        event = Event.objects.nocache().get(pk=self.data["gated_event_pk"])
+        self.assertEqual(
+            event.roster_template,
+            RosterTemplate.model_validate(event.roster_template).model_dump(
+                mode="json"
+            ),
+        )
 
     def test_gated_event_has_awaiting_sort_and_out_of_range_rows(self) -> None:
         event = Event.objects.nocache().get(pk=self.data["gated_event_pk"])
