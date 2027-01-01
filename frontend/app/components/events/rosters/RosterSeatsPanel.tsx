@@ -9,7 +9,7 @@ import type { UserType } from '~/components/user/types';
 import { useResolvedUsers } from '~/hooks/useResolvedUsers';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
-import { GrantSeatDialog, type GrantCandidate } from './GrantSeatDialog';
+import { GrantSeatDialog, grantCandidates } from './GrantSeatDialog';
 import { HoldSeatDialog } from './HoldSeatDialog';
 import { ReleaseSeatDialog } from './ReleaseSeatDialog';
 import { RosterSeatTile, type SeatOccupant } from './RosterSeatTile';
@@ -17,14 +17,6 @@ import { seatName, type SeatLike } from './seats';
 import { useRosterSeatMutations, useStaffRosterSeats } from './useRosterSeats';
 
 const log = getLogger('RosterSeatsPanel');
-
-const GRANTABLE = new Set([
-  'rsvp',
-  'pending_approval',
-  'approved',
-  'confirmed',
-  'waitlisted',
-]);
 
 /** Staff seat board: reserved, captain and held seats per roster, with their actions. */
 export function RosterSeatsPanel({
@@ -75,17 +67,8 @@ export function RosterSeatsPanel({
       ),
     [rosters],
   );
-  const candidates: GrantCandidate[] = useMemo(
-    () =>
-      signups.flatMap((signup) => {
-        const user = userByPk.get(signup.user);
-        if (!user || seatedIds.has(signup.id)) return [];
-        const maybe =
-          signup.status === 'tentative' || signup.commitment === 'maybe';
-        if (maybe ? !grantSeat?.maybe_allowed : !GRANTABLE.has(signup.status))
-          return [];
-        return [{ signup, user }];
-      }),
+  const candidates = useMemo(
+    () => grantCandidates(signups, userByPk, seatedIds, grantSeat),
     [signups, userByPk, seatedIds, grantSeat],
   );
 
