@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import type { AddMemberPayload } from '~/components/api/api';
 import { isStaffReasonRequiredError } from '~/components/api/overridesAPI';
 import { EventStateBadge } from '~/components/events';
+import { HintBadge } from '~/components/events/HintBadge';
 import { PendingReasonsBadge } from '~/components/events/PendingReasonsBadge';
 import { SignupFriendIdBadge } from '~/components/events/SignupFriendIdBadge';
 import { SignupInLineSince } from '~/components/events/SignupInLineSince';
@@ -33,13 +34,7 @@ import {
   WAITLIST_HOLD_LABELS,
   type WaitlistRow,
 } from '~/components/events/waitlistOrder';
-import { Badge } from '~/components/ui/badge';
 import { PrimaryButton } from '~/components/ui/buttons';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '~/components/ui/tooltip';
 import { AddUserModal } from '~/components/user/AddUserModal';
 import type { UserType } from '~/components/user/types';
 import { ConductBadge, type ConductMemberLookup } from '~/features/conduct';
@@ -56,29 +51,6 @@ import {
 } from './SignupActionsProvider';
 import { SignupRow } from './SignupRow';
 import type { SignupRowSurface } from './signupRowActions';
-
-function HintBadge({
-  hint,
-  variant = 'outline',
-  testId,
-  children,
-}: {
-  hint: string;
-  variant?: 'outline' | 'secondary';
-  testId: string;
-  children: ReactNode;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Badge variant={variant} tabIndex={0} data-testid={testId}>
-          {children}
-        </Badge>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-64">{hint}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 /** Signups tab showing participants and admin actions */
 export function EventSignupsTab({

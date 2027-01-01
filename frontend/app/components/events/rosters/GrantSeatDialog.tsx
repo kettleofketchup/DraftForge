@@ -45,6 +45,7 @@ export function GrantSeatDialog({
   candidates,
   submitting,
   onGrant,
+  initialSignupId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -52,6 +53,8 @@ export function GrantSeatDialog({
   candidates: GrantCandidate[];
   submitting: boolean;
   onGrant: (values: GrantSeatFormValues) => Promise<boolean>;
+  /** Preselects this member when the dialog opens. */
+  initialSignupId?: number;
 }) {
   const form = useForm<GrantSeatFormValues>({
     resolver: zodResolver(grantSeatFormSchema),
@@ -61,9 +64,9 @@ export function GrantSeatDialog({
   const [query, setQuery] = useState('');
   const { reset } = form;
   useEffect(() => {
-    reset({ reason: '' });
+    reset({ reason: '', signup_id: initialSignupId });
     setQuery('');
-  }, [open, seat?.id, reset]);
+  }, [open, seat?.id, initialSignupId, reset]);
 
   const byPk = useMemo(
     () => new Map(candidates.map((c) => [c.user.pk, c.signup])),
