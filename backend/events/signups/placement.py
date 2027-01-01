@@ -6,13 +6,13 @@ from collections.abc import Iterable
 from datetime import datetime
 
 from app.models import CustomUser
-from events.constants import EventState
+from events.constants import Commitment, EventState
 from events.eligibility.checks.window import window_reasons
 from events.eligibility.context import MembershipFacts
 from events.eligibility.evaluate import evaluate_signup
 from events.eligibility.membership import membership_facts, requires_membership
 from events.eligibility.steam import event_requires_friend_id, stored_not_found_reason
-from events.eligibility_contract.reasons import Reason, ReasonCode
+from events.eligibility_contract.reasons import Reason, ReasonCode, Severity
 from events.models import Event
 from events.signup_windows import accepting_states
 from events.signups.overrides import Violation
@@ -65,16 +65,24 @@ def placement_violations(
     actor: CustomUser | None,
     now: datetime,
     membership: MembershipFacts | None = None,
+    include_approval: bool = True,
+    include_window: bool = True,
+    intent: Commitment = Commitment.MAIN,
 ) -> list[Violation]:
     """Every eligibility rule a self sign-up by ``user`` would be refused or
     held for right now; staff placement overrides them all. Event state and
-    duplicate signups are not eligibility and stay the caller's refusals."""
+    duplicate signups are not eligibility and stay the caller's refusals.
+
+    For a row that already exists, ``include_approval=False`` drops the
+    needs-approval reasons and ``include_window=False`` the sign-up window."""
     if membership is None and requires_membership(event):
         membership = membership_facts(event, user, network=False)
     evaluated = evaluate_signup(
-        event, user, actor=actor, now=now, membership=membership
+        event, user, intent=intent, actor=actor, now=now, membership=membership
     )
-    reasons: list[Reason] = [*evaluated.reasons, *window_reasons(event, user, now=now)]
+    reasons: list[Reason] = list(evaluated.reasons)
+    if include_window:
+        reasons.extend(window_reasons(event, user, now=now))
     flagged = user.steam_account_id
     if (
         flagged is not None
@@ -82,4 +90,6 @@ def placement_violations(
         and event_requires_friend_id(event)
     ):
         reasons.append(stored_not_found_reason(flagged))
+    if not include_approval:
+        reasons = [r for r in reasons if r.severity != Severity.NEEDS_APPROVAL]
     return _violations(reasons)
