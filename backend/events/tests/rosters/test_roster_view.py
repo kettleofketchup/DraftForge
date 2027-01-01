@@ -9,6 +9,7 @@ from django.utils import timezone as tz
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
+from discordbot.services.roles import invalidate_guild_roles
 from events.constants import RosterPlacement, SeatKind
 from events.models import Event, EventRosterSeat
 from events.rosters.placement import event_rosters
@@ -183,8 +184,8 @@ class RosterViewTests(RosterTestCase):
     def link_guild(self) -> None:
         self.org.discord_server_id = GUILD_ID
         self.org.save()
-        self.addCleanup(cache.delete, f"discord_roles_{GUILD_ID}")
-        cache.delete(f"discord_roles_{GUILD_ID}")
+        self.addCleanup(invalidate_guild_roles, GUILD_ID)
+        invalidate_guild_roles(GUILD_ID)
 
     def test_priority_role_display_for_every_viewer(self, _notify: object) -> None:
         self.link_guild()
@@ -211,11 +212,20 @@ class RosterViewTests(RosterTestCase):
     def test_role_fetch_error_leaves_blanks(self, _notify: object) -> None:
         self.link_guild()
         event = self.priority_event()
-        with patch(
-            "discordbot.services.roles._fetch_guild_roles",
-            side_effect=requests.ConnectionError,
+        with (
+            patch(
+                "discordbot.services.roles._fetch_guild_roles",
+                side_effect=requests.ConnectionError,
+            ),
+            patch("discordbot.services.roles.log") as log,
         ):
             seats = self.view_as(event, None)["rosters"][0]["seats"]
+        log.warning.assert_called_once_with(
+            "guild_roles_unavailable",
+            system="events",
+            subsystem="rosters",
+            guild_id=GUILD_ID,
+        )
         priority = next(s for s in seats if s["kind"] == "priority")
         self.assertEqual((priority["role_name"], priority["role_color"]), ("", 0))
 

@@ -20,13 +20,15 @@ from telemetry.logging import get_logger
 log = get_logger(__name__)
 
 ROLES_CACHE_TTL = 600  # 10 minutes
+ROLES_UNAVAILABLE_TTL = 60
+DISPLAY_FETCH_TIMEOUT = 3
 
 
-def _fetch_guild_roles(guild_id: str) -> list[dict[str, Any]]:
+def _fetch_guild_roles(guild_id: str, timeout: float = 10) -> list[dict[str, Any]]:
     """Fetch a guild's roles, excluding @everyone and managed roles."""
     url = f"{settings.DISCORD_API_BASE_URL}/guilds/{guild_id}/roles"
     headers = {"Authorization": f"Bot {settings.DISCORD_BOT_TOKEN}"}
-    response = requests.get(url, headers=headers, timeout=10)
+    response = requests.get(url, headers=headers, timeout=timeout)
     response.raise_for_status()
 
     roles = response.json()
@@ -76,26 +78,33 @@ def _with_above_bot(
     ]
 
 
+def _unavailable_key(guild_id: str) -> str:
+    return f"discord_roles_unavailable_{guild_id}"
+
+
 def invalidate_guild_roles(guild_id: str) -> None:
-    cache.delete(f"discord_roles_{guild_id}")
+    cache.delete_many([f"discord_roles_{guild_id}", _unavailable_key(guild_id)])
 
 
-def _get_roles_cached(guild_id: str) -> list[dict[str, Any]]:
+def _get_roles_cached(guild_id: str, timeout: float = 10) -> list[dict[str, Any]]:
     """Get roles with Redis cache."""
     cache_key = f"discord_roles_{guild_id}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
-    roles = _fetch_guild_roles(guild_id)
+    roles = _fetch_guild_roles(guild_id, timeout=timeout)
     cache.set(cache_key, roles, timeout=ROLES_CACHE_TTL)
     return roles
 
 
 def guild_role_display(guild_id: str, role_ids: set[str]) -> dict[str, tuple[str, int]]:
     """Name and colour of the requested roles; {} when Discord is unreachable."""
+    if cache.get(_unavailable_key(guild_id)):
+        return {}
     try:
-        roles = _get_roles_cached(guild_id)
+        roles = _get_roles_cached(guild_id, timeout=DISPLAY_FETCH_TIMEOUT)
     except requests.RequestException:
+        cache.set(_unavailable_key(guild_id), True, timeout=ROLES_UNAVAILABLE_TTL)
         log.warning(
             "guild_roles_unavailable",
             system="events",
