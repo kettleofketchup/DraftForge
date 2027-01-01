@@ -21,7 +21,7 @@ from events.constants import (
     SignupAction,
     SignupStatus,
 )
-from events.eligibility import evaluate_signup, stamp_eligibility
+from events.eligibility import clear_eligibility, evaluate_signup, stamp_eligibility
 from events.eligibility.context import MembershipFacts
 from events.eligibility_contract.reasons import EligibilityResult
 from events.models import Event, EventRoster, EventRosterSeat, EventSignup
@@ -64,7 +64,6 @@ from events.signals_rosters import seat_assigned
 from events.signups.admission import NOT_ACCEPTING_MESSAGE
 from events.signups.capacity import lock_event
 from events.signups.ledger import SignupActor, require_staff_reason, snapshot
-from events.signups.lifecycle import NO_OPEN_SEAT_MESSAGE, NOT_SORTED_MESSAGE
 from events.signups.line import waitlist_rank
 from events.signups.overrides import (
     OverrideRequired,
@@ -90,6 +89,8 @@ NO_SEAT_SEATED_MESSAGE = (
     "No open seat on {roster}. Seat them over capacity, or move them to its Waitlist."
 )
 UNKNOWN_ROSTER_MESSAGE = "No roster '{key}' on this event."
+NOT_SORTED_MESSAGE = "Place this member on a roster first."
+NO_OPEN_SEAT_MESSAGE = "No open seat on this roster."
 
 _PLACEABLE_STATUSES: frozenset[str] = SEAT_HOLDING_STATUSES | {SignupStatus.WAITLISTED}
 
@@ -360,8 +361,11 @@ def plan_staff_placement(
     rosters: list[EventRoster],
     facts: PlacementFacts,
     require_open_seat: bool,
+    approving: bool = False,
 ) -> PlacementPlan:
-    """Where the row ends up (spec 6.3) and the seating rules that breaks."""
+    """Where the row ends up (spec 6.3) and the seating rules that breaks.
+
+    Approving a row that holds any seat on its roster changes only its status."""
     roster = _resolve_roster(event, signup, target, rosters)
     if target.list == "seat":
         return _plan_seat(event, signup, roster, target, rosters=rosters, facts=facts)
@@ -382,7 +386,7 @@ def plan_staff_placement(
             return _unchanged(roster, RosterPlacement.FILL)
         return _plan_fill(event, signup, roster, fallback=False)
 
-    if in_general_here:
+    if in_general_here or (approving and seated and current is not None):
         return _unchanged(roster, RosterPlacement.MAIN)
     free = open_general_seats(event, roster, first=first)
     if free is None or free > 0:
@@ -470,12 +474,21 @@ def _main_status(event: Event, signup: EventSignup) -> list[str]:
     return ["status", "waitlist_position", *stamped]
 
 
+def _approve_status(signup: EventSignup) -> list[str]:
+    signup.status = SignupStatus.APPROVED
+    signup.waitlist_position = None
+    return ["status", "waitlist_position", *clear_eligibility(signup), "updated_at"]
+
+
 def _apply(
     event: Event, signup: EventSignup, plan: PlacementPlan, *, action: SignupAction
 ) -> list[str]:
     fields: list[str] = ["updated_at"]
     if plan.placement == RosterPlacement.MAIN:
-        fields += _main_status(event, signup)
+        if action == SignupAction.APPROVED:
+            fields += _approve_status(signup)
+        else:
+            fields += _main_status(event, signup)
         fields += seat_on(signup, plan.roster)
     else:
         if signup.status != SignupStatus.WAITLISTED:
@@ -509,8 +522,10 @@ def _extra(
     from_placement: str,
     from_roster_key: str | None,
     prompted: list[str],
+    merged: dict[str, Any] | None,
 ) -> dict[str, Any]:
     extra: dict[str, Any] = {
+        **(merged or {}),
         "roster_key": plan.roster.key,
         "list": target.list,
         "seat_id": target.seat_id,
@@ -539,8 +554,13 @@ def staff_place(
     require_open_seat: bool = False,
     eligibility: EligibilityMode = "existing",
     check_state: bool = True,
+    extra: dict[str, Any] | None = None,
 ) -> StaffPlacementResult:
-    """Place the row where staff asked (RS-23), never displacing a seated member."""
+    """Place the row where staff asked (RS-23), never displacing a seated member.
+
+    ``action=APPROVED`` always approves and records, even when the place is unchanged.
+    """
+    approving = action == SignupAction.APPROVED
     event = lock_event(signup.event)
     _reread_signup(signup)
     signup.event = event
@@ -553,8 +573,9 @@ def staff_place(
         rosters=rosters,
         facts=facts,
         require_open_seat=require_open_seat,
+        approving=approving,
     )
-    if not plan.changed:
+    if not plan.changed and not approving:
         return StaffPlacementResult(signup, plan, [], [])
 
     violations = collect_violations(
@@ -605,6 +626,10 @@ def staff_place(
             event, plan.seat, signup, granted_by=actor.user
         )
         fields = _flags(signup, plan, action=action, fields=fields)
+    elif not plan.changed:
+        fields = _approve_status(signup)
+        if signup.roster_id is None:
+            fields += seat_on(signup, plan.roster)
     else:
         if prior_seat is not None:
             empty_seat(prior_seat)
@@ -616,12 +641,13 @@ def staff_place(
     else:
         _roster_remove_if_left(signup)
 
-    extra = _extra(
+    ledger_extra = _extra(
         target,
         plan,
         from_placement=from_placement,
         from_roster_key=prior_roster.key if prior_roster is not None else None,
         prompted=prompted,
+        merged=extra,
     )
     entry = _record_leaf(
         signup,
@@ -629,11 +655,11 @@ def staff_place(
         actor=actor,
         action=action,
         before=before,
-        after=snapshot(signup, extra=extra, waitlist_rank=waitlist_rank(signup)),
+        after=snapshot(signup, extra=ledger_extra, waitlist_rank=waitlist_rank(signup)),
         reason=reason,
         rules_overridden=overridden,
     )
-    if seated and not was_seated and event.state == EventState.ROLL_CALL:
+    if seated and (approving or not was_seated) and event.state == EventState.ROLL_CALL:
         enrol_signup_if_live(signup, actor=actor)
     _log_placed(event, signup, target, plan, actor, overridden, prompted)
     left_roster = prior_roster is not None and prior_roster.pk != plan.roster.pk
@@ -652,7 +678,7 @@ def staff_place(
     seats = [s for s in (prior_seat, plan.seat) if s is not None]
     invalidate_after_commit(signup, event, *seats)
     transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
-    if seated:
+    if seated and plan.changed:
         _send_seat_assigned(signup, event, plan.roster)
     return StaffPlacementResult(signup, plan, overridden, prompted)
 

@@ -4,7 +4,6 @@ from collections.abc import Collection, Sequence
 from typing import Any
 
 from django.db import transaction
-from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
@@ -12,10 +11,11 @@ from events import discord as events_discord
 from events.constants import (
     Commitment,
     EventState,
+    RosterPlacement,
     SignupAction,
     SignupStatus,
 )
-from events.eligibility import clear_eligibility, evaluate_signup
+from events.eligibility import evaluate_signup
 from events.eligibility.context import MembershipFacts
 from events.models import Event, EventSignup, EventTeam
 from events.ready_check_constants import (
@@ -26,13 +26,14 @@ from events.ready_check_constants import (
 from events.ready_check_core import enrol_signup_if_live, live_ready_check
 from events.roster import _roster_add_if_joins, _roster_remove_if_left
 from events.rosters.maybe import is_maybe_in_line
-from events.rosters.placement import (
-    HELD_PLACEMENTS,
-    clear_placement,
-    event_rosters,
-    has_open_seat_for,
-    release_and_refill,
-    seat_on,
+from events.rosters.placement import clear_placement, release_and_refill
+from events.rosters.staff import NO_OPEN_SEAT_MESSAGE as NO_OPEN_SEAT_MESSAGE
+from events.rosters.staff import NOT_SORTED_MESSAGE as NOT_SORTED_MESSAGE
+from events.rosters.staff import (
+    PlacementFacts,
+    PlacementTarget,
+    collect_violations,
+    staff_place,
 )
 from events.signups.admission import (
     NOT_ACCEPTING_MESSAGE,
@@ -47,7 +48,7 @@ from events.signups.overrides import (
     check_overrides,
     org_override_settings,
 )
-from events.signups.placement import placement_violations, staff_placement_states
+from events.signups.placement import staff_placement_states
 from events.signups.recording import (
     _by_member,
     _ranked_snapshot,
@@ -271,8 +272,14 @@ def _placement_overrides(
     acknowledged_codes: Collection[str],
     membership: MembershipFacts | None,
 ) -> list[str]:
-    violations = placement_violations(
-        event, user, actor=actor.user, now=timezone.now(), membership=membership
+    violations = collect_violations(
+        event,
+        None,
+        user,
+        actor=actor,
+        facts=PlacementFacts(membership, None),
+        eligibility="new",
+        seating=[],
     )
     try:
         return check_overrides(
@@ -342,6 +349,9 @@ def staff_add_signup(
         reason=reason,
         rules_overridden=overridden,
     )
+    if signup.placement == RosterPlacement.MAIN and not signup.placement_locked:
+        signup.placement_locked = True
+        signup.save(update_fields=["placement_locked", "updated_at"])
     if event.state == EventState.ROLL_CALL:
         lock_event(event)
         enrol_signup_if_live(signup, actor=actor)
@@ -362,20 +372,16 @@ def approve_signup(
     *,
     actor: SignupActor,
     reason: str = "",
+    acknowledged_codes: Collection[str] = (),
+    facts: PlacementFacts | None = None,
 ) -> EventSignup:
-    """Approve a signup, optionally setting the user's MMR."""
+    """Approve a signup onto its roster's main list, optionally setting the
+    user's MMR first; a 409 rolls the MMR back (RS-38)."""
     lock_event(signup.event)
     _reread_signup(signup)
     if signup.status not in APPROVABLE_STATUSES:
         raise ValueError(f"Cannot approve signup in '{signup.status}' status.")
-    _check_seat_for_approval(signup)
-    reason = _require_reason(
-        signup, actor=actor, action=SignupAction.APPROVED, reason=reason
-    )
-    in_roll_call = signup.event.state == EventState.ROLL_CALL
-    before = _ranked_snapshot(signup)
     extra: dict[str, Any] | None = None
-
     if mmr_override is not None:
         if signup.event.organization_id is None:
             raise ValueError("Cannot set MMR for an event without an organization.")
@@ -391,43 +397,19 @@ def approve_signup(
             log_unchanged=True,
         )
         extra = {"mmr_override": mmr_override, "game_type": int(game_type)}
-
-    signup.status = SignupStatus.APPROVED
-    signup.waitlist_position = None
-    cleared = clear_eligibility(signup)
-    placed = seat_on(signup, signup.roster or event_rosters(signup.event)[0])
-    signup.save(
-        update_fields=["status", "waitlist_position", *cleared, *placed, "updated_at"]
-    )
-    _roster_add_if_joins(signup)
-    _record_leaf(
+    return staff_place(
         signup,
-        event=signup.event,
+        target=PlacementTarget(None, "main"),
         actor=actor,
-        action=SignupAction.APPROVED,
-        before=before,
-        extra=extra,
         reason=reason,
-    )
-    if in_roll_call:
-        enrol_signup_if_live(signup, actor=actor)
-    invalidate_after_commit(signup, signup.event)
-    transaction.on_commit(lambda: events_discord.notify_signup_changed(signup.event))
-    return signup
-
-
-NOT_SORTED_MESSAGE = "Place this member on a roster first."
-NO_OPEN_SEAT_MESSAGE = "No open seat on this roster."
-
-
-def _check_seat_for_approval(signup: EventSignup) -> None:
-    """A fill-list member is approved only into an open seat."""
-    if signup.status != SignupStatus.WAITLISTED:
-        return
-    if signup.placement in HELD_PLACEMENTS:
-        raise ValueError(NOT_SORTED_MESSAGE)
-    if not has_open_seat_for(signup.event, signup):
-        raise ValueError(NO_OPEN_SEAT_MESSAGE)
+        acknowledged=acknowledged_codes,
+        facts=facts or PlacementFacts(None, None),
+        action=SignupAction.APPROVED,
+        require_open_seat=True,
+        eligibility="none",
+        check_state=False,
+        extra=extra,
+    ).signup
 
 
 @transaction.atomic

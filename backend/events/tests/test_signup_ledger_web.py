@@ -221,7 +221,7 @@ class SignupLedgerWebTests(EventTestCase):
         self.client.force_authenticate(self.admin)
         url = reverse("event-signup-approve", args=[signup.pk])
         with patch(
-            "events.signups.lifecycle._record_leaf",
+            "events.rosters.staff._record_leaf",
             side_effect=ValueError("ledger refused"),
         ):
             response = self.client.post(url, {"mmr": 4200}, format="json")

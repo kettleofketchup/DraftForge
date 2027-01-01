@@ -28,6 +28,7 @@ from events.exceptions import SpotTransferRefused
 from events.models import Event, EventSignup
 from events.permissions import has_event_staff_access
 from events.ready_check import staff_confirm_signup
+from events.rosters.staff import PlacementFacts
 from events.schemas import SignupInputPatch, StaffFriendIdIn
 from events.signups.admission import (
     SignupRefused,
@@ -492,6 +493,7 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
         signup = self.get_object()
         if not has_event_staff_access(request.user, signup.event):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        override = parse_override_request(request.data)
         reason = parse_staff_reason(request.data)
 
         mmr_override = None
@@ -513,6 +515,9 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
                         {"error": str(e)}, status=status.HTTP_400_BAD_REQUEST
                     )
 
+        facts = PlacementFacts(
+            membership_facts(signup.event, signup.user, network=False), None
+        )
         try:
             with transaction.atomic():
                 result = approve_signup(
@@ -522,6 +527,8 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
                         request, signup.user, signup.event, staff_only=True
                     ),
                     reason=reason,
+                    acknowledged_codes=override.acknowledged_codes,
+                    facts=facts,
                 )
         except ValueError as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)

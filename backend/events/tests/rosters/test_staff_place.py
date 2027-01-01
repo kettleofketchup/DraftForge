@@ -2,6 +2,8 @@ from collections.abc import Collection
 from typing import Any
 from unittest.mock import patch
 
+from rest_framework.test import APIClient
+
 from events.constants import (
     ActorRole,
     Commitment,
@@ -10,6 +12,7 @@ from events.constants import (
     RestrictedMemberPolicy,
     RosterPlacement,
     SignupAction,
+    SignupCloseMode,
     SignupMeans,
     SignupStatus,
     StaffReasonPolicy,
@@ -24,6 +27,7 @@ from events.rosters.placement import (
 from events.rosters.seat_grant import SEAT_NOT_ON_ROSTER_MESSAGE
 from events.rosters.seats import grant_seat
 from events.rosters.staff import (
+    NO_OPEN_SEAT_MESSAGE,
     NO_SEAT_SEATED_MESSAGE,
     NOT_PLACEABLE_MESSAGE,
     PlacementFacts,
@@ -33,17 +37,23 @@ from events.rosters.staff import (
 )
 from events.signups.admission import NOT_ACCEPTING_MESSAGE
 from events.signups.ledger import SignupActor
-from events.signups.lifecycle import cancel_signup, create_tentative_signup
+from events.signups.lifecycle import (
+    approve_signup,
+    cancel_signup,
+    create_tentative_signup,
+    staff_add_signup,
+)
 from events.signups.overrides import (
     OverrideReasonRequired,
     OverrideRequired,
     StaffReasonRequired,
 )
+from events.signups.reinstate import reinstate_signup
 from events.tests.actors import SYSTEM
 from events.tests.rosters.helpers import RosterTestCase, mmr_gate, roster
 from org.conduct.eligibility import Tier
-from org.models import MemberRsvpRestriction, OrgUser
-from org.settings_constants import StaffOverridePolicy
+from org.models import MemberRsvpRestriction, OrgUser, OrgUserGameMmr
+from org.settings_constants import ALL_CODES, StaffOverridePolicy
 from tests.helpers.override_policy import set_org_override_policy
 
 TWO = (roster("a", 1), roster("b", 1))
@@ -746,3 +756,270 @@ class FlagAndLedgerTests(StaffPlaceCase):
             self.place(held, "a")
         self.place(held, "a", reason="Sorted")
         self.assertEqual(self.fresh(held).placement, RosterPlacement.MAIN)
+
+
+LOW = roster("low", 1, [mmr_gate(max=3000)])
+HIGH_OPEN = roster("high", 2, [mmr_gate(min=4000)])
+
+
+class ApproveViaStaffPlaceTests(StaffPlaceCase):
+    def approve(self, signup: EventSignup, **kwargs: Any) -> EventSignup:
+        return approve_signup(self.fresh(signup), actor=self.staff, **kwargs)
+
+    def approved_entry(self, signup: EventSignup) -> SignupLedgerEntry:
+        return SignupLedgerEntry.objects.filter(
+            signup=signup, action=SignupAction.APPROVED
+        ).latest("pk")
+
+    def stored_mmr(self, user: Any) -> int:
+        return OrgUserGameMmr.objects.get(
+            org_user__user=user, org_user__organization=self.org
+        ).mmr
+
+    def distant_fill(self, **fields: Any) -> EventSignup:
+        event = self.gated_event(HIGH2, **fields)
+        row = self.rsvp(event, self.member(3600))
+        self.assertEqual(
+            (row.status, row.placement, row.fill_tier),
+            (SignupStatus.WAITLISTED, RosterPlacement.FILL, 1),
+        )
+        return row
+
+    def test_approve_null_roster_fill_row_uses_gate_roster_not_first(self) -> None:
+        event = self.gated_event(LOW, HIGH_OPEN)
+        row = self.rsvp(event, self.member(4500))
+        EventSignup.objects.filter(pk=row.pk).update(
+            status=SignupStatus.WAITLISTED,
+            placement=RosterPlacement.FILL,
+            roster=None,
+            fill_tier=0,
+            waitlist_position=1,
+        )
+        approved = self.approve(row)
+        self.assertEqual(
+            (approved.status, approved.placement, approved.roster_id),
+            (SignupStatus.APPROVED, RosterPlacement.MAIN, self.key(event, "high")),
+        )
+
+    def test_approve_open_seat_only_on_first_roster_raises_no_open_seat(
+        self,
+    ) -> None:
+        event = self.gated_event(LOW, HIGH)
+        self.rsvp(event, self.member(4500))
+        row = self.rsvp(event, self.member(4500))
+        self.assertEqual(
+            (row.placement, row.roster_id),
+            (RosterPlacement.FILL, self.key(event, "high")),
+        )
+        self.assertEqual(
+            open_general_seats(event, event_rosters(event)[0], first=True), 1
+        )
+        with self.assertRaisesMessage(ValueError, NO_OPEN_SEAT_MESSAGE):
+            self.approve(row)
+        self.assertEqual(self.fresh(row).status, SignupStatus.WAITLISTED)
+
+    def test_approve_pending_on_exactly_full_roster_succeeds(self) -> None:
+        event = self.make_event(max_players=1, require_mmr_verified=True)
+        row = self.rsvp(event, self.make_user())
+        self.assertEqual(row.status, SignupStatus.PENDING_APPROVAL)
+        self.assertEqual(self.approve(row).status, SignupStatus.APPROVED)
+
+    def test_approve_gate_distant_fill_row_prompts_gate(self) -> None:
+        row = self.distant_fill()
+        set_org_override_policy(self.org, StaffOverridePolicy.CONFIRM, ["gate_outside"])
+        with self.assertRaises(OverrideRequired) as ctx:
+            self.approve(row)
+        self.assertEqual([v.code for v in ctx.exception.violations], ["gate_outside"])
+        self.assertEqual(self.fresh(row).status, SignupStatus.WAITLISTED)
+        approved = self.approve(row, acknowledged_codes=["gate_outside"], reason="Ok")
+        self.assertEqual(approved.placement, RosterPlacement.MAIN)
+        self.assertEqual(self.approved_entry(row).rules_overridden, ["gate_outside"])
+
+    def test_approve_mmr_inside_gate_no_warning(self) -> None:
+        row = self.distant_fill()
+        set_org_override_policy(self.org, StaffOverridePolicy.CONFIRM, ["gate_outside"])
+        approved = self.approve(row, mmr_override=4200)
+        self.assertEqual(
+            (approved.status, approved.placement),
+            (SignupStatus.APPROVED, RosterPlacement.MAIN),
+        )
+        self.assertEqual(self.approved_entry(row).rules_overridden, [])
+        self.assertEqual(self.stored_mmr(row.user), 4200)
+
+    def test_approve_mmr_rolled_back_on_409(self) -> None:
+        row = self.distant_fill()
+        set_org_override_policy(self.org, StaffOverridePolicy.CONFIRM, ["gate_outside"])
+        with self.assertRaises(OverrideRequired):
+            self.approve(row, mmr_override=3700)
+        self.assertEqual(self.stored_mmr(row.user), 3600)
+        self.approve(
+            row, mmr_override=3700, acknowledged_codes=["gate_outside"], reason="Ok"
+        )
+        self.assertEqual(self.stored_mmr(row.user), 3700)
+        self.assertEqual(self.approved_entry(row).after["extra"]["mmr_override"], 3700)
+
+    def test_approve_always_records_approved(self) -> None:
+        event = self.make_event(auto_approve=False)
+        row = self.rsvp(event, self.make_user())
+        self.assertEqual(row.status, SignupStatus.RSVP)
+        self.approve(row)
+        self.assertEqual(
+            SignupLedgerEntry.objects.filter(
+                signup=row, action=SignupAction.APPROVED
+            ).count(),
+            1,
+        )
+        self.assertEqual(self.staff_entries(row), 0)
+        filled = self.distant_fill()
+        self.approve(filled)
+        self.assertEqual(self.approved_entry(filled).after["extra"]["list"], "main")
+        self.assertEqual(self.staff_entries(filled), 0)
+
+    def test_admin_add_then_approve_no_409_on_manual_approval_confirm(self) -> None:
+        event = self.make_event(auto_approve=False, min_mmr=3000)
+        user = self.make_user()
+        set_org_override_policy(self.org, StaffOverridePolicy.CONFIRM, list(ALL_CODES))
+        with self.assertRaises(OverrideRequired) as ctx:
+            staff_add_signup(event, user, actor=self.staff)
+        codes = [v.code for v in ctx.exception.violations]
+        signup = staff_add_signup(
+            event, user, actor=self.staff, acknowledged_codes=codes, reason="Known"
+        )
+        self.assertTrue(signup.staff_placed)
+        self.assertNotEqual(signup.status, SignupStatus.APPROVED)
+        self.assertEqual(self.approve(signup).status, SignupStatus.APPROVED)
+
+    def test_admin_add_full_event_fill_unlocked_then_promoted(self) -> None:
+        event = self.make_event(max_players=1)
+        seated = self.rsvp(event, self.make_user())
+        added = staff_add_signup(event, self.make_user(), actor=self.staff)
+        self.assertEqual(
+            (added.status, added.placement, added.placement_locked),
+            (SignupStatus.WAITLISTED, RosterPlacement.FILL, False),
+        )
+        cancel_signup(seated, actor=SYSTEM)
+        self.assertEqual(self.fresh(added).placement, RosterPlacement.MAIN)
+
+    def test_admin_add_main_locked(self) -> None:
+        event = self.make_event()
+        added = staff_add_signup(event, self.make_user(), actor=self.staff)
+        row = self.fresh(added)
+        self.assertEqual(row.placement, RosterPlacement.MAIN)
+        self.assertTrue(row.placement_locked)
+        self.assertTrue(row.staff_placed)
+
+    def test_approve_api_ack_codes(self) -> None:
+        row = self.distant_fill()
+        set_org_override_policy(self.org, StaffOverridePolicy.CONFIRM, ["gate_outside"])
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        url = f"/api/events/signups/{row.pk}/approve/"
+        response = client.post(url, {}, format="json")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data["code"], "override_required")
+        self.assertEqual(
+            [v["code"] for v in response.data["violations"]], ["gate_outside"]
+        )
+        response = client.post(
+            url,
+            {"acknowledged_codes": ["gate_outside"], "reason": "Covering"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], SignupStatus.APPROVED)
+
+    def test_approve_in_upcoming_succeeds(self) -> None:
+        event = self.make_event(auto_approve=False)
+        row = self.rsvp(event, self.make_user())
+        Event.objects.filter(pk=event.pk).update(state=EventState.UPCOMING)
+        self.assertEqual(self.approve(row).status, SignupStatus.APPROVED)
+
+    def test_approve_in_progress_close_mode_roll_call_succeeds(self) -> None:
+        event = self.make_event(
+            auto_approve=False, signup_close_mode=SignupCloseMode.ROLL_CALL
+        )
+        row = self.rsvp(event, self.make_user())
+        Event.objects.filter(pk=event.pk).update(state=EventState.IN_PROGRESS)
+        self.assertEqual(self.approve(row).status, SignupStatus.APPROVED)
+
+    def test_approve_roster_null_pending_on_exactly_full_max_players_succeeds(
+        self,
+    ) -> None:
+        event = self.make_event(max_players=1, require_mmr_verified=True)
+        row = self.rsvp(event, self.make_user())
+        EventSignup.objects.filter(pk=row.pk).update(roster=None)
+        self.assertEqual(self.approve(row).status, SignupStatus.APPROVED)
+        self.assertEqual(self.approved_entry(row).rules_overridden, [])
+
+    def test_approve_roster_null_rsvp_single_roster_is_status_only(self) -> None:
+        event = self.make_event(auto_approve=False)
+        row = self.rsvp(event, self.make_user())
+        EventSignup.objects.filter(pk=row.pk).update(roster=None)
+        approved = self.approve(row)
+        self.assertEqual(
+            (approved.status, approved.placement, approved.roster_id),
+            (SignupStatus.APPROVED, RosterPlacement.MAIN, event_rosters(event)[0].pk),
+        )
+        extra = self.approved_entry(row).after["extra"]
+        self.assertEqual(extra["roster_key"], event_rosters(event)[0].key)
+        self.assertEqual(self.approved_entry(row).rules_overridden, [])
+
+    def test_approve_pending_blocking_reason_under_silent_no_prompt(self) -> None:
+        event = self.make_event(require_mmr_verified=True)
+        row = self.rsvp(event, self.make_user())
+        self.assertEqual(row.status, SignupStatus.PENDING_APPROVAL)
+        with patch(CONDUCT, return_value=Tier.BLOCK):
+            approved = self.approve(row)
+        self.assertEqual(approved.status, SignupStatus.APPROVED)
+        self.assertEqual(self.approved_entry(row).rules_overridden, [])
+
+    def test_approve_restricted_maybe_fill_row_no_rsvp_restricted(self) -> None:
+        event = self.make_event(
+            restricted_member_policy=RestrictedMemberPolicy.MAYBE_ONLY, **FILL_MAYBE
+        )
+        user = self.make_user()
+        self.restrict(user)
+        maybe = self.maybe(event, user)
+        self.assertEqual(
+            (maybe.status, maybe.placement),
+            (SignupStatus.WAITLISTED, RosterPlacement.FILL),
+        )
+        approved = self.approve(maybe)
+        self.assertEqual(approved.status, SignupStatus.APPROVED)
+        self.assertEqual(
+            self.approved_entry(maybe).rules_overridden, ["maybe_forced_main"]
+        )
+
+    def test_approve_maybe_fill_row_with_open_seat_prompts_maybe_forced_main(
+        self,
+    ) -> None:
+        event = self.make_event(**FILL_MAYBE)
+        maybe = self.maybe(event, self.make_user())
+        set_org_override_policy(
+            self.org, StaffOverridePolicy.CONFIRM, ["maybe_forced_main"]
+        )
+        with self.assertRaises(OverrideRequired) as ctx:
+            self.approve(maybe)
+        self.assertEqual(
+            [v.code for v in ctx.exception.violations], ["maybe_forced_main"]
+        )
+        self.assertEqual(self.fresh(maybe).status, SignupStatus.WAITLISTED)
+        approved = self.approve(
+            maybe, acknowledged_codes=["maybe_forced_main"], reason="Short"
+        )
+        self.assertEqual(
+            (approved.status, approved.placement, approved.commitment),
+            (SignupStatus.APPROVED, RosterPlacement.MAIN, Commitment.MAYBE),
+        )
+
+    def test_approve_does_not_set_staff_placed_and_reinstate_still_evaluates(
+        self,
+    ) -> None:
+        event = self.make_event(require_mmr_verified=True)
+        row = self.rsvp(event, self.make_user())
+        approved = self.approve(row)
+        self.assertFalse(approved.staff_placed)
+        cancel_signup(approved, actor=SYSTEM)
+        with patch(CONDUCT, return_value=Tier.BLOCK):
+            back = reinstate_signup(self.fresh(row), actor=self.staff)
+        self.assertEqual(back.status, SignupStatus.PENDING_APPROVAL)
