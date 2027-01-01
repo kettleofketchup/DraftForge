@@ -42,11 +42,13 @@ import {
   EventRosterSeatOutSchema,
   GrantSeatInSchema,
   HoldSeatInSchema,
+  PlaceSignupInSchema,
   ReleaseSeatInSchema,
   RosterSeatViewSchema,
   type EventRosterSeatOut,
   type GrantSeatIn,
   type HoldSeatIn,
+  type PlaceSignupIn,
   type ReleaseSeatIn,
 } from '~/components/events/rosters.generated';
 
@@ -339,11 +341,12 @@ function reasonPayload(reason?: string): { reason: string } | undefined {
 
 export async function approveSignup(
   signupId: number,
-  opts?: { mmr?: number; reason?: string },
+  opts?: { mmr?: number; reason?: string; acknowledged_codes?: string[] },
 ): Promise<EventSignupType> {
   const body = {
     ...(opts?.mmr != null ? { mmr: opts.mmr } : {}),
     ...reasonPayload(opts?.reason),
+    ...acknowledgedPayload(opts?.acknowledged_codes),
   };
   const { data } = await axios.post(
     `/events/signups/${signupId}/approve/`,
@@ -419,6 +422,8 @@ const staffRosterSeatsSchema = z.object({
       id: z.number(),
       key: z.string(),
       name: z.string(),
+      capacity: z.number().nullable(),
+      general_capacity: z.number().nullable(),
       open_seats: z.number().nullable(),
       seats: z.array(RosterSeatViewSchema),
       held: z.array(RosterSeatViewSchema),
@@ -457,6 +462,43 @@ export async function grantRosterSeat(
     GrantSeatInSchema.parse(body),
   );
   return rosterSeatChangeSchema.parse(data);
+}
+
+/** `/place/` body; optional fields take the backend defaults when omitted. */
+export type PlaceSignupBody = Pick<PlaceSignupIn, 'roster_key' | 'list'> &
+  Partial<Omit<PlaceSignupIn, 'roster_key' | 'list'>>;
+
+const placeSignupPayloadSchema = PlaceSignupInSchema.partial({
+  seat_id: true,
+  force_main: true,
+  reason: true,
+});
+
+/** Staff place a signup on a roster's main list, fill list or a seat. */
+export async function placeSignup(
+  signupId: number,
+  {
+    roster_key,
+    list,
+    seat_id,
+    force_main,
+    reason,
+    acknowledged_codes,
+  }: PlaceSignupBody,
+): Promise<EventSignupType> {
+  const payload = placeSignupPayloadSchema.parse({
+    roster_key,
+    list,
+    ...(seat_id != null ? { seat_id } : {}),
+    ...(force_main !== undefined ? { force_main } : {}),
+    ...reasonPayload(reason),
+    ...acknowledgedPayload(acknowledged_codes),
+  });
+  const { data } = await axios.post(
+    `/events/signups/${signupId}/place/`,
+    payload,
+  );
+  return eventSignupSchema.parse(data);
 }
 
 export async function releaseRosterSeat(

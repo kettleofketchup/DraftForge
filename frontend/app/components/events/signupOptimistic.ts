@@ -11,6 +11,7 @@ export const SIGNUP_ACTIONS = [
   'reinstate',
   'void_withdrawal',
   'transfer',
+  'place',
 ] as const;
 
 export type SignupAction = (typeof SIGNUP_ACTIONS)[number];
@@ -23,7 +24,8 @@ export interface PendingSignupAction {
 /**
  * The status the server will give a signup after `action`, or null when it
  * depends on server-side state (reinstate and void_withdrawal can restore
- * any held status, or land on the back of the waitlist; transfer may swap).
+ * any held status, or land on the back of the waitlist; transfer may swap;
+ * place may change status or only the roster).
  */
 export function optimisticSignupStatus(
   action: SignupAction,
@@ -44,6 +46,7 @@ export function optimisticSignupStatus(
     case 'reinstate':
     case 'void_withdrawal':
     case 'transfer':
+    case 'place':
       return null;
   }
 }

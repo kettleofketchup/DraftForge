@@ -15,10 +15,9 @@ import type {
   GrantSeatIn,
   ReleaseSeatIn,
 } from '~/components/events/rosters.generated';
-import { invalidateSignupHistory } from '~/hooks/useEvent';
+import { invalidateSignupHistory, staffRosterSeatsKey } from '~/hooks/useEvent';
 
-export const staffRosterSeatsKey = (eventId: number) =>
-  ['event-roster-seats', eventId] as const;
+export { staffRosterSeatsKey };
 
 function invalidateSeats(queryClient: QueryClient, eventId: number): void {
   void queryClient.invalidateQueries({ queryKey: ['event', eventId] });
