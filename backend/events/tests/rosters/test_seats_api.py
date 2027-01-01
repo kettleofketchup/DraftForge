@@ -134,6 +134,12 @@ class SeatApiTests(RosterTestCase):
         self.assertEqual(
             staff_view["rosters"][0]["held"][0]["held_for_note"], "Last season's coach"
         )
+        self.as_outsider()
+        member_view = self.client.get(f"/api/events/{event.pk}/rosters/")
+        self.assertEqual(member_view.status_code, 200)
+        held = member_view.json()["rosters"][0]["held"][0]
+        self.assertEqual((held["held_for_note"], held["held_for_discord_id"]), ("", ""))
+        self.client.force_authenticate(user=self.admin)
 
         self.assertEqual(self.client.delete(self.url(seat)).status_code, 204)
         self.assertFalse(EventRosterSeat.objects.filter(pk=seat.pk).exists())

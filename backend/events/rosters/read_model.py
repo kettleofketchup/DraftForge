@@ -1,9 +1,6 @@
-"""Who is on which roster list, for staff tooling and the ready check."""
-
-from datetime import datetime
+"""Who is on which roster list, for the roster board and the ready check."""
 
 from django.db.models import F, Q, QuerySet
-from pydantic import BaseModel
 
 from events.constants import (
     SEAT_HOLDING_STATUSES,
@@ -13,47 +10,21 @@ from events.constants import (
 )
 from events.models import Event, EventRosterSeat, EventSignup
 from events.rosters.placement import event_rosters, roster_capacity
-from events.rosters.schemas import RosterSeatView
+from events.rosters.schemas import (
+    RosterEntry,
+    RosterListView,
+    RosterSeatView,
+    RosterView,
+)
 from events.signups.line import HELD_PLACEMENTS
-from org.standing import api as standing
-from org.standing.cache import StandingCache
 
-
-class RosterEntry(BaseModel):
-    signup: int
-    user: int
-    status: str
-    commitment: str
-    fill_tier: int | None
-    placement_locked: bool
-    forced: bool
-    priority_role_id: str
-    line_seq: int | None
-    signed_up_at: datetime | None
-    placed_at: datetime | None
-    in_special_seat: bool
-    seat_kind: str | None
-
-
-class RosterListView(BaseModel):
-    id: int
-    key: str
-    name: str
-    capacity: int | None
-    special_seats: int
-    general_capacity: int | None
-    open_seats: int | None
-    main: list[RosterEntry]
-    fill: list[RosterEntry]
-    # Reserved, captain and priority seats; their occupants are also in main.
-    seats: list[RosterSeatView]
-    held: list[RosterSeatView]
-
-
-class RosterView(BaseModel):
-    rosters: list[RosterListView]
-    awaiting_sort: list[RosterEntry]
-    out_of_range: list[RosterEntry]
+__all__ = [
+    "RosterEntry",
+    "RosterListView",
+    "RosterView",
+    "roster_view",
+    "ready_check_population",
+]
 
 
 def _entry(signup: EventSignup) -> RosterEntry:
@@ -74,19 +45,23 @@ def _entry(signup: EventSignup) -> RosterEntry:
     )
 
 
-def _seat_view(seat: EventRosterSeat) -> RosterSeatView:
+def _seat_view(seat: EventRosterSeat, *, staff: bool) -> RosterSeatView:
     return RosterSeatView(
         id=seat.pk,
         kind=seat.kind,
         label=seat.label,
+        role_id=seat.role_id or "",
         signup=seat.signup_id,
-        held_for_discord_id=seat.held_for_discord_id,
-        held_for_note=seat.held_for_note,
+        held_for_discord_id=seat.held_for_discord_id if staff else "",
+        held_for_note=seat.held_for_note if staff else "",
     )
 
 
-def roster_view(event: Event) -> RosterView:
-    """Seating follows status (see placement); held lists follow placement."""
+def roster_view(event: Event, *, staff: bool) -> RosterView:
+    """Seating follows status (see placement); held lists follow placement.
+
+    Fill is public line order, not promotion order; held-seat details are staff-only.
+    """
     rosters = event_rosters(event)
     first_pk = rosters[0].pk
     seats_by_roster: dict[int, list[EventRosterSeat]] = {}
@@ -106,10 +81,7 @@ def roster_view(event: Event) -> RosterView:
         for r in rows
         if r.status == SignupStatus.WAITLISTED and r.placement not in HELD_PLACEMENTS
     ]
-    fill_rows = sorted(
-        standing.promotion_order(event, fill_rows, cache=StandingCache()),
-        key=lambda r: r.fill_tier or 0,
-    )
+    fill_rows = sorted(fill_rows, key=lambda r: r.fill_tier or 0)
 
     def on(row: EventSignup, roster_pk: int) -> bool:
         return (row.roster_id or first_pk) == roster_pk
@@ -135,8 +107,12 @@ def roster_view(event: Event) -> RosterView:
                 open_seats=None if general is None else max(0, general - in_general),
                 main=[_entry(r) for r in main],
                 fill=[_entry(r) for r in fill_rows if on(r, roster.pk)],
-                seats=[_seat_view(s) for s in seats if s.kind != SeatKind.HELD],
-                held=[_seat_view(s) for s in seats if s.kind == SeatKind.HELD],
+                seats=[
+                    _seat_view(s, staff=staff) for s in seats if s.kind != SeatKind.HELD
+                ],
+                held=[
+                    _seat_view(s, staff=staff) for s in seats if s.kind == SeatKind.HELD
+                ],
             )
         )
     return RosterView(

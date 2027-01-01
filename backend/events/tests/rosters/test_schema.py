@@ -17,7 +17,11 @@ from events.constants import (
     SeatKind,
 )
 from events.rosters import schemas
-from events.rosters.schemas import RosterTemplate, template_error_messages
+from events.rosters.schemas import (
+    EventRostersApi,
+    RosterTemplate,
+    template_error_messages,
+)
 
 ROLE_ID = "123456789012345678"
 
@@ -168,4 +172,16 @@ class ExporterTest(SimpleTestCase):
         defs = json.loads(result.stdout)["schema"]["$defs"]
         self.assertLessEqual(
             {"RosterTemplate", "EventRosterOut", "GateSpec"}, defs.keys()
+        )
+
+
+class RosterViewSchemaTest(SimpleTestCase):
+    def test_export_includes_roster_view(self) -> None:
+        defs = EventRostersApi.model_json_schema(mode="serialization")["$defs"]
+        self.assertLessEqual({"RosterView", "RosterEntry"}, defs.keys())
+        entry = defs["RosterEntry"]
+        self.assertEqual(set(entry["required"]), set(entry["properties"]))
+        seat = defs["RosterSeatView"]
+        self.assertLessEqual(
+            {"role_id", "role_name", "role_color"}, set(seat["required"])
         )
