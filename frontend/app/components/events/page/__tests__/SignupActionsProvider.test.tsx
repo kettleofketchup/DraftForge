@@ -65,20 +65,8 @@ function renderPage(active: EventSignupType[], removed: EventSignupType[]) {
             spotTransfer={{ event, signups: all }}
             onShowHistory={vi.fn()}
           >
-            <EventSignupsTab
-              surface="board"
-              signups={active}
-              isAdmin
-              eventId={1}
-              orgId={1}
-              state="signups_open"
-            />
-            <EventSignupsTab
-              surface="removed"
-              signups={removed}
-              isAdmin
-              state="signups_open"
-            />
+            <EventSignupsTab surface="maybe" signups={active} isAdmin />
+            <EventSignupsTab surface="removed" signups={removed} isAdmin />
           </SignupActionsProvider>
         </MemoryRouter>
       </TooltipProvider>

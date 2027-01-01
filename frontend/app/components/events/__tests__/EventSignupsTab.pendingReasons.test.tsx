@@ -108,12 +108,9 @@ function renderTab(signups: EventSignupType[], isAdmin: boolean) {
             currentUserId={1}
           >
             <EventSignupsTab
-              surface="board"
+              surface="maybe"
               signups={signups}
               isAdmin={isAdmin}
-              eventId={1}
-              orgId={1}
-              state="signups_open"
             />
           </SignupActionsProvider>
         </MemoryRouter>

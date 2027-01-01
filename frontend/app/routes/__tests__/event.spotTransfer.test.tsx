@@ -20,6 +20,8 @@ import { TooltipProvider } from '~/components/ui/tooltip';
 import type { UserType } from '~/index';
 import { useUserStore } from '~/store/userStore';
 
+import { openRowMenu, rosterViewFor } from './rosterViewHarness';
+
 const h = vi.hoisted(() => ({
   manage: false,
   allowTransfer: true,
@@ -28,6 +30,11 @@ const h = vi.hoisted(() => ({
   transferSpot: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  getRosterView: vi.fn(),
+}));
+vi.mock('~/components/api/eventsAPI', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/components/api/eventsAPI')>()),
+  getRosterView: h.getRosterView,
 }));
 vi.mock('sonner', () => ({
   toast: { error: h.toastError, success: h.toastSuccess },
@@ -192,7 +199,7 @@ function renderPage(viewerPk: number) {
     >
       <TooltipProvider>
         <SharedPopoverProvider>
-          <MemoryRouter initialEntries={[`/events/${baseEvent.id}/signups`]}>
+          <MemoryRouter initialEntries={[`/events/${baseEvent.id}/roster`]}>
             <Routes>
               <Route path="events/:eventId/:tab?" element={<EventPage />} />
             </Routes>
@@ -235,6 +242,11 @@ const transferred = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.getRosterView.mockResolvedValue(
+    rosterViewFor([
+      { id: 101, user: 21, status: 'approved', holds_seat: true },
+    ]),
+  );
   h.manage = false;
   h.allowTransfer = true;
   h.allowUserSignups = true;
@@ -292,11 +304,12 @@ describe('event page member spot transfer', () => {
 });
 
 describe('event page staff spot transfer', () => {
-  it('keeps the staff Transfer button when self sign-ups are off', () => {
+  it('keeps the staff Transfer button when self sign-ups are off', async () => {
     h.manage = true;
     h.allowUserSignups = false;
     renderPage(1);
-    expect(screen.getByTestId('signup-transfer-btn')).toBeTruthy();
+    await openRowMenu(101);
+    expect(await screen.findByTestId('signup-transfer-btn')).toBeTruthy();
   });
 
   it('toasts after an override retry with the dialog closed', async () => {
@@ -320,7 +333,8 @@ describe('event page staff spot transfer', () => {
       )
       .mockResolvedValueOnce(transferred);
     renderPage(1);
-    fireEvent.click(screen.getByTestId('signup-transfer-btn'));
+    await openRowMenu(101);
+    fireEvent.click(await screen.findByTestId('signup-transfer-btn'));
     await screen.findByTestId('transfer-spot-dialog');
     fireEvent.click(screen.getByTestId('transfer-spot-option-31'));
     fireEvent.click(screen.getByTestId('transfer-spot-confirm'));

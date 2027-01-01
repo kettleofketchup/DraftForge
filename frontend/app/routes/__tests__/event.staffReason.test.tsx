@@ -18,9 +18,12 @@ import type {
   EventSignupType,
   StaffReasonPolicy,
 } from '~/components/events/schemas';
+import { SharedPopoverProvider } from '~/components/ui/shared-popover-context';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import type { UserType } from '~/index';
 import { useUserStore } from '~/store/userStore';
+
+import { openRowMenu, rosterViewFor } from './rosterViewHarness';
 
 const h = vi.hoisted(() => ({
   policy: 'optional' as StaffReasonPolicy,
@@ -50,6 +53,11 @@ const h = vi.hoisted(() => ({
   toastError: vi.fn(),
   added: vi.fn(),
   addError: vi.fn(),
+  getRosterView: vi.fn(),
+}));
+vi.mock('~/components/api/eventsAPI', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/components/api/eventsAPI')>()),
+  getRosterView: h.getRosterView,
 }));
 vi.mock('sonner', () => ({ toast: { error: h.toastError, success: vi.fn() } }));
 vi.mock('~/components/api/api', async (importOriginal) => ({
@@ -209,15 +217,15 @@ vi.mock('~/components/user/AddUserModal', () => ({
 
 import EventPage from '../event';
 
+function tabFor(status: string): string {
+  if (status === 'tentative') return 'tentative';
+  if (['cancelled', 'rejected', 'dropped'].includes(status)) return 'removed';
+  return 'roster';
+}
+const onBoard = () => tabFor(h.status) === 'roster';
+
 function renderPage() {
-  const tab =
-    h.status === 'waitlisted'
-      ? 'waitlist'
-      : h.status === 'tentative'
-        ? 'tentative'
-        : ['cancelled', 'rejected', 'dropped'].includes(h.status)
-          ? 'removed'
-          : 'signups';
+  const tab = tabFor(h.status);
   render(
     <QueryClientProvider
       client={
@@ -225,20 +233,40 @@ function renderPage() {
       }
     >
       <TooltipProvider>
-        <MemoryRouter initialEntries={[`/events/${baseEvent.id}/${tab}`]}>
-          <Routes>
-            <Route path="events/:eventId/:tab?" element={<EventPage />} />
-          </Routes>
-        </MemoryRouter>
+        <SharedPopoverProvider>
+          <MemoryRouter initialEntries={[`/events/${baseEvent.id}/${tab}`]}>
+            <Routes>
+              <Route path="events/:eventId/:tab?" element={<EventPage />} />
+            </Routes>
+          </MemoryRouter>
+        </SharedPopoverProvider>
       </TooltipProvider>
     </QueryClientProvider>,
   );
 }
-function rowButton(label: string) {
+/** On the board, opens the row menu when staff have one; elsewhere actions are inline. */
+async function openActions() {
+  if (!onBoard()) return;
+  await screen.findByTestId('board-row-101');
+  if (screen.queryByTestId('board-row-menu-101') === null) return;
+  await openRowMenu(101);
+  await screen.findByRole('menu');
+}
+async function rowButton(label: string) {
+  if (onBoard()) {
+    await openActions();
+    return screen.getByRole('menuitem', { name: new RegExp(`^${label}`) });
+  }
   return within(screen.getByTestId('event-signup-row-101')).getByRole(
     'button',
     { name: label },
   );
+}
+async function rowAction(testId: string) {
+  await openActions();
+  return onBoard()
+    ? screen.getByTestId(testId)
+    : within(screen.getByTestId('event-signup-row-101')).getByTestId(testId);
 }
 async function sendReason(reason = 'correction') {
   fireEvent.change(screen.getByTestId('staff-reason-input'), {
@@ -250,7 +278,7 @@ async function sendReason(reason = 'correction') {
   fireEvent.click(screen.getByTestId('staff-reason-confirm'));
 }
 async function openRecap() {
-  fireEvent.click(screen.getByTestId('approve-signup-101'));
+  fireEvent.click(await rowAction('approve-signup-101'));
   await act(async () => {
     fireEvent.click(screen.getByTestId('mmr-modal-approve'));
   });
@@ -301,6 +329,16 @@ beforeEach(() => {
   h.allowTransfer = false;
   h.state = 'signups_open';
   h.canVoid = true;
+  h.getRosterView.mockImplementation(async () =>
+    rosterViewFor([
+      {
+        id: 101,
+        user: 21,
+        status: h.status,
+        holds_seat: h.status !== 'waitlisted',
+      },
+    ]),
+  );
   useUserStore.setState({
     currentUser: { pk: 1, username: 'viewer' } as UserType,
   } as never);
@@ -316,7 +354,7 @@ describe('event signup staff reasons', () => {
   ])('optional %s %s fires without a prompt', async (status, label, action) => {
     h.status = status;
     renderPage();
-    fireEvent.click(rowButton(label));
+    fireEvent.click(await rowButton(label));
     await waitFor(() =>
       expect(h.actions[action].mutateAsync).toHaveBeenCalledWith({ id: 101 }),
     );
@@ -331,7 +369,7 @@ describe('event signup staff reasons', () => {
     h.policy = 'all_staff_changes';
     h.status = status;
     renderPage();
-    fireEvent.click(rowButton(label));
+    fireEvent.click(await rowButton(label));
     expect(h.actions[action].mutateAsync).not.toHaveBeenCalled();
     await sendReason();
     await waitFor(() =>
@@ -348,7 +386,7 @@ describe('event signup staff reasons', () => {
       currentUser: { pk: 21, username: 'player' } as UserType,
     } as never);
     renderPage();
-    fireEvent.click(rowButton('Waitlist'));
+    fireEvent.click(await rowButton('Waitlist'));
     await waitFor(() =>
       expect(h.actions.demote.mutateAsync).toHaveBeenCalledWith({ id: 101 }),
     );
@@ -358,7 +396,7 @@ describe('event signup staff reasons', () => {
   it('requires a placement reason for Waitlist', async () => {
     h.policy = 'placements';
     renderPage();
-    fireEvent.click(rowButton('Waitlist'));
+    fireEvent.click(await rowButton('Waitlist'));
     expect(screen.getByTestId('staff-reason-dialog')).toBeTruthy();
     expect(h.actions.demote.mutateAsync).not.toHaveBeenCalled();
     await sendReason();
@@ -408,7 +446,7 @@ describe('event signup staff reasons', () => {
 
   it('records the inline Remove reason', async () => {
     renderPage();
-    fireEvent.click(rowButton('Remove'));
+    fireEvent.click(await rowButton('Remove'));
     expect(screen.getByTestId('staff-reason-input')).toHaveAccessibleName(
       'Reason (optional)',
     );
@@ -426,7 +464,7 @@ describe('event signup staff reasons', () => {
     async (policy) => {
       h.policy = policy;
       renderPage();
-      fireEvent.click(screen.getByTestId('approve-signup-101'));
+      fireEvent.click(await rowAction('approve-signup-101'));
       fireEvent.click(screen.getByTestId('mmr-modal-reject'));
       if (policy === 'all_staff_changes') {
         expect(screen.getByTestId('staff-reason-dialog')).toBeTruthy();
@@ -445,7 +483,7 @@ describe('event signup staff reasons', () => {
   it('prompts separately for each staff add', async () => {
     h.policy = 'placements';
     renderPage();
-    fireEvent.click(screen.getByTestId('admin-add-signup-btn'));
+    fireEvent.click(await screen.findByTestId('admin-add-signup-btn'));
     for (const id of [5, 6]) {
       fireEvent.click(screen.getByTestId(`mock-add-${id}`));
       await sendReason(`reason ${id}`);
@@ -465,7 +503,7 @@ describe('event signup staff reasons', () => {
   it('cancelling the required staff-add reason refuses the add', async () => {
     h.policy = 'placements';
     renderPage();
-    fireEvent.click(screen.getByTestId('admin-add-signup-btn'));
+    fireEvent.click(await screen.findByTestId('admin-add-signup-btn'));
     fireEvent.click(screen.getByTestId('mock-add-5'));
     fireEvent.click(screen.getByTestId('staff-reason-cancel'));
     await waitFor(() =>
@@ -478,7 +516,7 @@ describe('event signup staff reasons', () => {
 
   it('optional staff add has no extra prompt', async () => {
     renderPage();
-    fireEvent.click(screen.getByTestId('admin-add-signup-btn'));
+    fireEvent.click(await screen.findByTestId('admin-add-signup-btn'));
     fireEvent.click(screen.getByTestId('mock-add-5'));
     await waitFor(() =>
       expect(h.actions.adminAdd.mutateAsync).toHaveBeenCalledWith({
@@ -495,7 +533,7 @@ describe('event signup staff reasons', () => {
       response: { status: 400, data: { error: 'reason_required' } },
     });
     renderPage();
-    fireEvent.click(screen.getByTestId('admin-add-signup-btn'));
+    fireEvent.click(await screen.findByTestId('admin-add-signup-btn'));
     fireEvent.click(screen.getByTestId('mock-add-5'));
     await screen.findByTestId('staff-reason-dialog');
     expect(screen.getByLabelText('Reason (recorded in signup history)')).toBe(
@@ -526,7 +564,7 @@ describe('event signup staff reasons', () => {
     };
     h.actions.adminAdd.mutateAsync.mockRejectedValue(error);
     renderPage();
-    fireEvent.click(screen.getByTestId('admin-add-signup-btn'));
+    fireEvent.click(await screen.findByTestId('admin-add-signup-btn'));
     fireEvent.click(screen.getByTestId('mock-add-5'));
     await screen.findByTestId('staff-reason-dialog');
     await sendReason('updated policy');
@@ -540,7 +578,7 @@ describe('event signup staff reasons', () => {
       response: { data: { error: 'Cannot remove this signup.' } },
     });
     renderPage();
-    fireEvent.click(rowButton('Remove'));
+    fireEvent.click(await rowButton('Remove'));
     await sendReason('retain this');
     await waitFor(() =>
       expect(h.toastError).toHaveBeenCalledWith('Cannot remove this signup.'),
@@ -554,7 +592,7 @@ describe('event signup staff reasons', () => {
       response: { data: { error: 'Cannot demote this signup.' } },
     });
     renderPage();
-    fireEvent.click(rowButton('Waitlist'));
+    fireEvent.click(await rowButton('Waitlist'));
     await waitFor(() =>
       expect(h.toastError).toHaveBeenCalledWith('Cannot demote this signup.'),
     );
@@ -576,19 +614,20 @@ describe('event page void withdrawal', () => {
 
   it.each(['dropped', 'approved', 'waitlisted'])(
     'Void withdrawal is hidden on %s rows',
-    (status) => {
+    async (status) => {
       h.status = status;
       renderPage();
+      await openActions();
       expect(screen.queryByTestId('event-void-withdrawal-btn')).toBeNull();
     },
   );
 
-  it('Void withdrawal is hidden when the server would refuse the void', () => {
+  it('Void withdrawal is hidden when the server would refuse the void', async () => {
     h.status = 'cancelled';
     h.canVoid = false;
     renderPage();
     expect(screen.queryByTestId('event-void-withdrawal-btn')).toBeNull();
-    expect(rowButton('Restore')).toBeTruthy();
+    expect(await rowButton('Restore')).toBeTruthy();
   });
 
   it('Void withdrawal is hidden from members', () => {
@@ -699,7 +738,7 @@ describe('event page void withdrawal', () => {
       axiosError(400, { error: refusal }),
     );
     renderPage();
-    fireEvent.click(rowButton('Restore'));
+    fireEvent.click(await rowButton('Restore'));
     await waitFor(() =>
       expect(h.toastError).toHaveBeenCalledExactlyOnceWith(refusal),
     );
@@ -734,29 +773,28 @@ describe('event page void withdrawal', () => {
 describe('event page staff spot transfer', () => {
   it.each(['approved', 'rsvp', 'confirmed', 'waitlisted', 'tentative'])(
     'shows Transfer on a %s row when the setting is on',
-    (status) => {
+    async (status) => {
       h.allowTransfer = true;
       h.status = status;
       renderPage();
-      expect(
-        within(screen.getByTestId('event-signup-row-101')).getByTestId(
-          'signup-transfer-btn',
-        ),
-      ).toHaveAccessibleName('Transfer place');
+      expect(await rowAction('signup-transfer-btn')).toHaveAccessibleName(
+        'Transfer place',
+      );
     },
   );
 
-  it('shows Transfer during roll call', () => {
+  it('shows Transfer during roll call', async () => {
     h.allowTransfer = true;
     h.state = 'roll_call';
     h.status = 'approved';
     renderPage();
-    expect(screen.getByTestId('signup-transfer-btn')).toBeTruthy();
+    expect(await rowAction('signup-transfer-btn')).toBeTruthy();
   });
 
-  it('hides Transfer when the setting is off', () => {
+  it('hides Transfer when the setting is off', async () => {
     h.status = 'approved';
     renderPage();
+    await openActions();
     expect(screen.getByTestId('event-signup-row-101')).toBeTruthy();
     expect(screen.queryByTestId('signup-transfer-btn')).toBeNull();
   });
@@ -772,20 +810,23 @@ describe('event page staff spot transfer', () => {
     },
   );
 
-  it.each(['draft', 'in_progress'])('hides Transfer in %s', (state) => {
+  it.each(['draft', 'in_progress'])('hides Transfer in %s', async (state) => {
     h.allowTransfer = true;
     h.state = state;
     h.status = 'approved';
     renderPage();
+    await openActions();
     expect(screen.getByTestId('event-signup-row-101')).toBeTruthy();
     expect(screen.queryByTestId('signup-transfer-btn')).toBeNull();
   });
 
-  it('hides Transfer from members', () => {
+  it('hides Transfer from members', async () => {
     h.allowTransfer = true;
     h.manage = false;
     h.status = 'approved';
     renderPage();
+    await openActions();
+    expect(screen.queryByTestId('board-row-menu-101')).toBeNull();
     expect(screen.queryByTestId('signup-transfer-btn')).toBeNull();
   });
 
@@ -793,7 +834,7 @@ describe('event page staff spot transfer', () => {
     h.allowTransfer = true;
     h.status = 'approved';
     renderPage();
-    fireEvent.click(screen.getByTestId('signup-transfer-btn'));
+    fireEvent.click(await rowAction('signup-transfer-btn'));
     const dialog = await screen.findByTestId('transfer-spot-dialog');
     expect(within(dialog).getByText('Transfer place')).toBeTruthy();
     expect(

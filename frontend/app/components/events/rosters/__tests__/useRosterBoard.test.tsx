@@ -9,7 +9,6 @@ vi.mock('~/components/api/axios', () => ({ default: { get } }));
 
 import type { RosterView } from '~/components/events/rosters.generated';
 import { rosterBoardKey, useRosterBoard } from '../useRosterBoard';
-import { useStaffRosterSeats } from '../useRosterSeats';
 
 const heldSeat = {
   id: 11,
@@ -90,39 +89,5 @@ describe('useRosterBoard', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     await client.invalidateQueries({ queryKey: ['event-signups', 7] });
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-  });
-});
-
-describe('useStaffRosterSeats', () => {
-  beforeEach(() => {
-    get.mockReset();
-  });
-
-  it('selects seat fields from the shared board query', async () => {
-    get.mockResolvedValue({ data: view });
-    const { client, wrapper } = setup();
-    const { result } = renderHook(() => useStaffRosterSeats(7, true), {
-      wrapper,
-    });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual({
-      rosters: [
-        {
-          id: 1,
-          key: 'main',
-          name: 'Sign Ups',
-          open_seats: 4,
-          seats: [],
-          held: [heldSeat],
-        },
-      ],
-    });
-    expect(client.getQueryData(rosterBoardKey(7))).toEqual(view);
-  });
-
-  it('does not fetch while disabled', () => {
-    const { wrapper } = setup();
-    renderHook(() => useStaffRosterSeats(7, false), { wrapper });
-    expect(get).not.toHaveBeenCalled();
   });
 });
