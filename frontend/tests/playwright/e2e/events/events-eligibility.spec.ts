@@ -17,7 +17,7 @@ import {
   type EligibilityScenario,
   type EligibilityUiData,
 } from '../../fixtures/eligibility-ui';
-import { postWithCsrf } from '../../fixtures/events';
+import { openRosterTab, postWithCsrf } from '../../fixtures/events';
 
 test.describe.configure({ mode: 'default' });
 
@@ -140,7 +140,7 @@ test.describe('Event eligibility (@cicd)', () => {
     const [row] = await signupsFor(context, scenario);
     expect(row.status).toBe('pending_approval');
 
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     await expect(
       page.getByTestId(`event-signup-status-${row.id}`),
     ).toBeVisible();
@@ -149,7 +149,7 @@ test.describe('Event eligibility (@cicd)', () => {
     );
 
     await openEvent(page, context, data.host_pk, scenario.event_pk);
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     const badge = page.getByTestId(`signup-hold-reason-${row.id}`);
     await expect(badge).toContainText('At last check: Profile incomplete');
     await badge.click();
@@ -173,7 +173,7 @@ test.describe('Event eligibility (@cicd)', () => {
     });
     expect(fixed.ok()).toBe(true);
     await openEvent(page, context, data.host_pk, scenario.event_pk);
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     await expect(
       page.getByTestId(`signup-hold-reason-${row.id}`),
     ).toContainText('No unmet rules');

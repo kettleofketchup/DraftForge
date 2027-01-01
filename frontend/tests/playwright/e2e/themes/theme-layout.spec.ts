@@ -49,9 +49,9 @@ const PAGES: Array<{
     ready: '[data-testid=bracket-match-node]',
   },
   {
-    name: 'event signups',
-    path: (s) => `/events/${s.signupsEventPk}/signups`,
-    ready: '[role=tabpanel][data-state=active] img',
+    name: 'event roster',
+    path: (s) => `/events/${s.signupsEventPk}/roster`,
+    ready: '[data-testid=roster-board] [data-testid^="event-signup-row-"] img',
     // With staff buttons, names overlap the status at 375px in every theme, neon included.
     anonymous: true,
   },

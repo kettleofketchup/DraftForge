@@ -208,10 +208,7 @@ test.describe('button hover ring audit (@cicd)', () => {
     }) => {
       test.setTimeout(90_000);
       await page.setViewportSize(SIZES[vp]);
-      await visitAndWaitForHydration(
-        page,
-        `/events/${signup.event_pk}/signups`,
-      );
+      await visitAndWaitForHydration(page, `/events/${signup.event_pk}/roster`);
       await prepareLayoutProbe(page);
       const trigger = page.locator(`${PLAYER_TRIGGER}:visible`).first();
       await expect(trigger, 'no player trigger on the page').toBeVisible({

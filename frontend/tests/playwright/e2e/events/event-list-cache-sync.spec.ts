@@ -15,7 +15,7 @@ import {
   type EventInfo,
 } from '../../fixtures';
 import { API_URL } from '../../fixtures/base-url';
-import { getCsrfToken } from '../../fixtures/events';
+import { getCsrfToken, openRosterTab } from '../../fixtures/events';
 import {
   closeAddUserModal,
   searchAndAddUser,
@@ -159,7 +159,7 @@ test.describe('Events - list stays in sync with the event page (@cicd)', () => {
 
     await card.click();
     await expect(page).toHaveURL(new RegExp(`/events/${event.id}`));
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     await page.getByTestId('admin-add-signup-btn').click();
     await waitForAddUserModal(page);
     const [response] = await Promise.all([

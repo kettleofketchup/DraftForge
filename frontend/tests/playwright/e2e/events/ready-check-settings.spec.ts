@@ -12,6 +12,8 @@ import {
   getEventsTestData,
   loginAsUser,
   loginEventAdmin,
+  openBoardRowMenu,
+  openRosterTab,
   patchWithCsrf,
   resetEventsData,
   tempEventName,
@@ -301,13 +303,17 @@ test.describe.serial('Events - Ready check settings (@cicd)', () => {
     const { dropped, approved } = await getDemoSignups(context, eventId);
     await visitAndWaitForHydration(page, `/events/${eventId}`);
 
-    await expect(page.getByTestId('event-tab-signups')).toContainText('(6)');
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
+    await expect(page.getByTestId('roster-main-count-main')).toHaveText(
+      /^6[/ ]/,
+    );
     const approvedRow = page.getByTestId(`event-signup-row-${approved.id}`);
     await expect(approvedRow).toBeVisible({ timeout: 10000 });
+    const menu = await openBoardRowMenu(page, approved.id);
     await expect(
-      approvedRow.getByRole('button', { name: 'Remove' }),
+      menu.getByTestId(`signup-remove-${approved.id}`),
     ).toBeVisible();
+    await page.keyboard.press('Escape');
 
     await expect(page.getByTestId('event-tab-removed')).toContainText('(1)');
     await page.getByTestId('event-tab-removed').click();
@@ -315,7 +321,7 @@ test.describe.serial('Events - Ready check settings (@cicd)', () => {
     await expect(droppedRow).toBeVisible({ timeout: 10000 });
     await expect(droppedRow).toContainText('Dropped');
     await expect(
-      droppedRow.getByRole('button', { name: 'Remove' }),
+      droppedRow.getByTestId(`signup-remove-${dropped.id}`),
     ).toHaveCount(0);
     await expect(droppedRow.getByTestId('event-restore-btn')).toHaveCount(0);
   });

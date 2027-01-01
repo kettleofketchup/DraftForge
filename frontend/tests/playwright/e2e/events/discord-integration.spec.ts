@@ -9,11 +9,13 @@
  */
 
 import {
+  boardRowAction,
   expect,
   getEventsTestData,
   loginEventAdmin,
   loginEventPlayer,
   loginEventPlayer4,
+  openRosterTab,
   resetEventsData,
   setApprovedMmr,
   test,
@@ -372,16 +374,16 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     await loginEventAdmin(context);
     await visitAndWaitForHydration(page, `/events/${event.id}`);
 
-    // 4. Click Signups tab
-    await page.getByTestId('event-tab-signups').click();
+    // 4. Open the Roster tab
+    await openRosterTab(page);
 
-    // 5. Verify player is in the signups list
+    // 5. Verify player is on the roster board
     await expect(page.getByTestId(`event-signup-row-${signup.id}`)).toBeVisible(
       { timeout: 10000 },
     );
 
     // 6. Click the Approve button — opens MMR approval modal (Dota 2 event)
-    await page.getByTestId(`approve-signup-${signup.id}`).click();
+    await boardRowAction(page, signup.id, `approve-signup-${signup.id}`);
 
     // 7. Verify modal opened with player name in the dialog title
     const dialog = page.locator('[role="dialog"]');
@@ -499,11 +501,11 @@ test.describe('Events - Discord Integration (@cicd)', () => {
 
     await loginEventAdmin(context);
     await visitAndWaitForHydration(page, `/events/${event.id}`);
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     await expect(page.getByTestId(`event-signup-row-${signup.id}`)).toBeVisible(
       { timeout: 10000 },
     );
-    await page.getByTestId(`approve-signup-${signup.id}`).click();
+    await boardRowAction(page, signup.id, `approve-signup-${signup.id}`);
 
     const dialog = page.locator('[role="dialog"]');
     await expect(dialog).toBeVisible({ timeout: 5000 });
@@ -564,11 +566,11 @@ test.describe('Events - Discord Integration (@cicd)', () => {
 
     await loginEventAdmin(context);
     await visitAndWaitForHydration(page, `/events/${event.id}`);
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     await expect(page.getByTestId(`event-signup-row-${signup.id}`)).toBeVisible(
       { timeout: 10000 },
     );
-    await page.getByTestId(`approve-signup-${signup.id}`).click();
+    await boardRowAction(page, signup.id, `approve-signup-${signup.id}`);
 
     const dialog = page.locator('[role="dialog"]');
     await expect(dialog).toBeVisible({ timeout: 5000 });
@@ -635,11 +637,11 @@ test.describe('Events - Discord Integration (@cicd)', () => {
 
     await loginEventAdmin(context);
     await visitAndWaitForHydration(page, `/events/${event.id}`);
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     await expect(page.getByTestId(`event-signup-row-${signup.id}`)).toBeVisible(
       { timeout: 10000 },
     );
-    await page.getByTestId(`approve-signup-${signup.id}`).click();
+    await boardRowAction(page, signup.id, `approve-signup-${signup.id}`);
 
     const dialog = page.locator('[role="dialog"]');
     await expect(dialog).toBeVisible({ timeout: 5000 });
@@ -739,7 +741,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     await visitAndWaitForHydration(page, `/events/${event.id}`);
     await orgUsersLoaded;
 
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     const signupRow = page.getByTestId(`event-signup-row-${signup.id}`);
     await expect(signupRow).toBeVisible({ timeout: 10000 });
 

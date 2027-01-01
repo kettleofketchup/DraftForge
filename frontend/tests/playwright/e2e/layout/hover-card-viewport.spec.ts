@@ -53,7 +53,7 @@ async function visit(page: Page, path: string): Promise<void> {
 const CASES: HoverCase[] = [
   {
     name: 'event signup row',
-    open: (page) => visit(page, `/events/${signups.event_pk}/signups`),
+    open: (page) => visit(page, `/events/${signups.event_pk}/roster`),
     trigger:
       '[data-testid^="event-signup-row-"] [role=button][aria-label^="View profile for"]',
     desktopWidth: 400,

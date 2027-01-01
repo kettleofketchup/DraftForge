@@ -1,8 +1,10 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import {
+  boardRowAction,
   expect,
   getEventsTestData,
   loginEventAdmin,
+  openRosterTab,
   postWithCsrf,
   test,
   visitAndWaitForHydration,
@@ -89,9 +91,9 @@ async function signupFor(
   return waitlisted;
 }
 
-async function openSignups(page: Page, eventId: number) {
+async function openRoster(page: Page, eventId: number) {
   await visitAndWaitForHydration(page, `/events/${eventId}`);
-  await page.getByTestId('event-tab-signups').click();
+  await openRosterTab(page);
 }
 
 async function expectStatus(
@@ -150,8 +152,8 @@ test.describe('Staff reason policy (@cicd)', () => {
   }) => {
     const eventId = await createEvent(context, 'placements');
     const signup = await signupFor(context, eventId, 'approved');
-    await openSignups(page, eventId);
-    await page.getByTestId(`waitlist-signup-${signup.id}`).click();
+    await openRoster(page, eventId);
+    await boardRowAction(page, signup.id, `waitlist-signup-${signup.id}`);
     const dialog = page.getByTestId('staff-reason-dialog');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId('staff-reason-confirm')).toBeDisabled();
@@ -173,9 +175,8 @@ test.describe('Staff reason policy (@cicd)', () => {
   }) => {
     const eventId = await createEvent(context, 'placements');
     const signup = await signupFor(context, eventId, 'waitlisted');
-    await openSignups(page, eventId);
-    await page.getByTestId('event-tab-waitlist').click();
-    await page.getByTestId(`approve-signup-${signup.id}`).click();
+    await openRoster(page, eventId);
+    await boardRowAction(page, signup.id, `approve-signup-${signup.id}`);
     await page.getByTestId('mmr-input').fill('3000');
     await page.getByTestId('mmr-modal-approve').click();
     await expect(page.getByTestId('mmr-confirm-approve')).toBeDisabled();
@@ -193,8 +194,8 @@ test.describe('Staff reason policy (@cicd)', () => {
   }) => {
     const eventId = await createEvent(context, 'placements');
     const signup = await signupFor(context, eventId, 'pending');
-    await openSignups(page, eventId);
-    await page.getByTestId(`approve-signup-${signup.id}`).click();
+    await openRoster(page, eventId);
+    await boardRowAction(page, signup.id, `approve-signup-${signup.id}`);
     await page.getByTestId('mmr-modal-reject').click();
     await expect(page.getByTestId('mmr-modal-reject')).not.toBeVisible();
     await expect(page.getByTestId('staff-reason-dialog')).toHaveCount(0);
@@ -206,7 +207,7 @@ test.describe('Staff reason policy (@cicd)', () => {
     page,
   }) => {
     const eventId = await createEvent(context, 'placements');
-    await openSignups(page, eventId);
+    await openRoster(page, eventId);
     await page.getByTestId('admin-add-signup-btn').click();
     await waitForAddUserModal(page);
     await searchUser(page, 'event_player_1');
@@ -244,8 +245,8 @@ test.describe('Staff reason policy (@cicd)', () => {
   }) => {
     const eventId = await createEvent(context, 'all_staff_changes');
     const signup = await signupFor(context, eventId, 'pending');
-    await openSignups(page, eventId);
-    await page.getByTestId(`approve-signup-${signup.id}`).click();
+    await openRoster(page, eventId);
+    await boardRowAction(page, signup.id, `approve-signup-${signup.id}`);
     await page.getByTestId('mmr-modal-reject').click();
     const dialog = page.getByTestId('staff-reason-dialog');
     await expect(dialog).toBeVisible();

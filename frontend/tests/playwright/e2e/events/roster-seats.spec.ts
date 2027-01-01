@@ -20,6 +20,7 @@ import {
 import { API_URL } from '../../fixtures/base-url';
 import {
   CreatedEvents,
+  openRosterTab,
   patchWithCsrf,
   postWithCsrf,
   tempEventName,
@@ -156,7 +157,7 @@ test.describe('Staff-granted seats (@cicd)', () => {
     const eventId = await createSeatEvent(context, TEMPLATE);
 
     await visitAndWaitForHydration(page, `/events/${eventId}`);
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     const board = page.getByTestId('roster-seats-panel');
     await expect(board).toBeVisible();
 
@@ -192,7 +193,7 @@ test.describe('Staff-granted seats (@cicd)', () => {
     const captain = seats.find((s) => s.kind === 'captain')!;
 
     await page.reload();
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     await expect(
       board.getByTestId(`roster-seat-chip-${captain.id}`),
     ).toHaveText(/Captain.*Open/);
@@ -283,7 +284,7 @@ test.describe('Staff-granted seats (@cicd)', () => {
     expect(grantResp.ok(), await grantResp.text()).toBeTruthy();
 
     await visitAndWaitForHydration(page, `/events/${eventId}`);
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     const board = page.getByTestId('roster-seats-panel');
     await expect(board.getByTestId('roster-seats-count')).toHaveText(
       '1 of 4 filled',

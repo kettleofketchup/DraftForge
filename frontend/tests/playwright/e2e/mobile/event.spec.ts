@@ -45,4 +45,19 @@ test.describe('Event detail on mobile', () => {
       page.locator('[data-testid="page-nav-trigger"]'),
     ).toBeVisible();
   });
+
+  test('page-nav opens the Roster board without horizontal overflow', async ({
+    page,
+  }) => {
+    await page.getByTestId('page-nav-trigger').click();
+    await page.getByTestId('page-nav-roster').click();
+    await expect(page).toHaveURL(new RegExp(`/events/${eventPk}/roster$`));
+    await expect(page.getByTestId('roster-board')).toBeVisible();
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth,
+    );
+    expect(overflow, 'horizontal overflow on the Roster tab').toBe(false);
+  });
 });

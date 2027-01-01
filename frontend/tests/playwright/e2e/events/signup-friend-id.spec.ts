@@ -1,7 +1,10 @@
 import type { BrowserContext } from '@playwright/test';
 import {
+  boardRowAction,
   expect,
   loginEventAdmin,
+  openBoardRowMenu,
+  openRosterTab,
   test,
   visitAndWaitForHydration,
 } from '../../fixtures';
@@ -59,13 +62,13 @@ test.describe('Events - fill a missing Friend ID on a held signup (@cicd)', () =
     await loginEventAdmin(context);
 
     await visitAndWaitForHydration(page, `/events/${data.event_id}`);
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     const reason = page.getByTestId(`signup-hold-reason-${signupId}`);
     await expect(reason).toContainText('Steam friend ID missing', {
       timeout: 10_000,
     });
 
-    await page.getByTestId(`signup-set-friend-id-${signupId}`).click();
+    await boardRowAction(page, signupId, `signup-set-friend-id-${signupId}`);
     const dialog = page.getByTestId('staff-friend-id-dialog');
     await expect(dialog).toBeVisible();
     await dialog
@@ -75,9 +78,12 @@ test.describe('Events - fill a missing Friend ID on a held signup (@cicd)', () =
 
     await expect(dialog).toBeHidden({ timeout: 10_000 });
     await expect(reason).toContainText('No unmet rules', { timeout: 10_000 });
+    const menu = await openBoardRowMenu(page, signupId);
+    await expect(menu.getByTestId(`signup-remove-${signupId}`)).toBeVisible();
     await expect(
-      page.getByTestId(`signup-set-friend-id-${signupId}`),
+      menu.getByTestId(`signup-set-friend-id-${signupId}`),
     ).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await expect(
       page.getByTestId(`event-signup-status-${signupId}`),
     ).toContainText('Pending');

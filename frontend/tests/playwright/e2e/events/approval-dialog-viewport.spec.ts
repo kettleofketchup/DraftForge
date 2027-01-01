@@ -1,8 +1,10 @@
 import {
+  boardRowAction,
   expect,
   getEventsTestData,
   loginEventAdmin,
   loginEventPlayer,
+  openRosterTab,
   resetEventsData,
   setApprovedMmr,
   test,
@@ -77,15 +79,15 @@ test.describe('Events - approval dialog fits the viewport (@cicd)', () => {
 
       await loginEventAdmin(context);
       await visitAndWaitForHydration(page, `/events/${event.id}`);
-      await page.getByTestId('event-tab-signups').click();
+      await openRosterTab(page);
       await expect(
         page.getByTestId(`event-signup-row-${signup.id}`),
       ).toBeVisible({ timeout: 10000 });
-      await page.getByTestId(`approve-signup-${signup.id}`).click();
+      await boardRowAction(page, signup.id, `approve-signup-${signup.id}`);
 
       const dialog = page.locator('[role="dialog"]');
       await expect(dialog).toBeVisible({ timeout: 5000 });
-      // The signups tab is desktop-only chrome; resize once the dialog is open.
+      // The roster tab is desktop-only chrome; resize once the dialog is open.
       await page.setViewportSize({
         width: viewport.width,
         height: viewport.height,

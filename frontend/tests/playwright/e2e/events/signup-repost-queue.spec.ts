@@ -119,7 +119,7 @@ test.describe('Signup repost queue safety', () => {
       });
     });
     await page.goto(`${BASE_URL}/events/${eventId}`);
-    await expect(page.getByTestId('event-tab-signups')).toBeVisible();
+    await expect(page.getByTestId('event-tab-roster')).toBeVisible();
     await expect(page.getByTestId('event-tab-discord')).toHaveCount(0);
     await expect(page.getByTestId('fire-task-signup_post')).toHaveCount(0);
     expect(queueRequests).toHaveLength(0);

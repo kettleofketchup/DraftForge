@@ -2,6 +2,7 @@ import {
   expect,
   getEventsTestData,
   loginEventLeagueStaff,
+  openRosterTab,
   postWithCsrf,
   resetEventsData,
   test,
@@ -26,8 +27,8 @@ test.describe('Event staff permissions — league staff @cicd', () => {
     await expect(page.getByTestId('event-edit-btn')).toBeVisible();
     await expect(page.getByTestId('event-start-rollcall-btn')).toBeVisible();
 
-    // Admin-add button on the Signups tab
-    await page.getByRole('tab', { name: /signups/i }).click();
+    // Admin-add button on the Roster tab
+    await openRosterTab(page);
     await expect(page.getByTestId('admin-add-signup-btn')).toBeVisible();
   });
 

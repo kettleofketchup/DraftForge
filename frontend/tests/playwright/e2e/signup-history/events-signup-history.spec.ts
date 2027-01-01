@@ -9,7 +9,12 @@
  */
 
 import type { BrowserContext, Locator, Page } from '@playwright/test';
-import { expect, test, visitAndWaitForHydration } from '../../fixtures';
+import {
+  boardRowAction,
+  expect,
+  test,
+  visitAndWaitForHydration,
+} from '../../fixtures';
 import { loginAsUser } from '../../fixtures/auth';
 import { API_URL } from '../../fixtures/base-url';
 import {
@@ -263,7 +268,7 @@ test.describe('Staff sign-up history (@cicd)', () => {
     }) => {
       const signup = await signupOf(context, data.promoted_pk);
       await visitAndWaitForHydration(page, `/events/${data.event_pk}`);
-      await openTab(page, 'signups');
+      await openTab(page, 'roster');
       await expect(
         page.getByTestId(`event-signup-row-${signup.id}`),
       ).toBeVisible({ timeout: 10000 });
@@ -328,7 +333,8 @@ test.describe('Staff sign-up history (@cicd)', () => {
     await visitAndWaitForHydration(page, `/events/${data.event_pk}`);
     await expect(page.getByTestId('event-tab-details')).toBeVisible();
     await expect(page.getByTestId('event-tab-history')).toHaveCount(0);
-    await openTab(page, 'signups');
+    await openTab(page, 'roster');
+    await expect(page.getByTestId('roster-board')).toBeVisible();
     await expect(
       page.locator('[data-testid^="signup-history-btn-"]'),
     ).toHaveCount(0);
@@ -391,14 +397,17 @@ test.describe('Staff sign-up history (@cicd)', () => {
     await expectNoPageScroll(page, 'long-nickname filter');
     await expectCellsFit(table, 'long-nickname filter');
 
-    for (const [tab, signup] of [
-      ['waitlist', waitlisted],
-      ['signups', rsvp],
+    await openTab(page, 'roster');
+    for (const [column, signup] of [
+      ['roster-main-main', rsvp],
+      ['roster-fill-main', waitlisted],
     ] as const) {
-      await openTab(page, tab);
-      const row = page.getByTestId(`event-signup-row-${signup.id}`);
+      const row = page
+        .getByTestId(column)
+        .getByTestId(`event-signup-row-${signup.id}`);
       await expect(row).toBeVisible({ timeout: 10000 });
-      await expectNoPageScroll(page, `${tab} tab`);
+      await expectNoPageScroll(page, `${column} column`);
+      await row.scrollIntoViewIfNeeded();
       await expect(row).toBeInViewport();
       await expect(
         page.getByTestId(`signup-history-btn-user-${signup.user}`),
@@ -431,14 +440,14 @@ test.describe('Staff sign-up history (@cicd)', () => {
     const before = (await historyPage(context, '?action=demoted')).length;
 
     await visitAndWaitForHydration(page, `/events/${data.event_pk}`);
-    await openTab(page, 'signups');
+    await openTab(page, 'roster');
     await expect(page.getByTestId(`event-signup-row-${target.id}`)).toBeVisible(
       { timeout: 10000 },
     );
     const demoted = page.waitForResponse(
       (r) => r.url().includes(`/signups/${target.id}/demote/`) && r.ok(),
     );
-    await page.getByTestId(`waitlist-signup-${target.id}`).click();
+    await boardRowAction(page, target.id, `waitlist-signup-${target.id}`);
     await demoted;
 
     const table = await openHistoryTab(page);

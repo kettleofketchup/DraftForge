@@ -3,6 +3,7 @@ import {
   expect,
   loginAsUser,
   loginEventAdmin,
+  openRosterTab,
   test,
   visitAndWaitForHydration,
 } from '../../fixtures';
@@ -288,7 +289,7 @@ test.describe('Events - Steam Friend ID check at signup (@cicd)', () => {
 
       const staffPage = await staff.newPage();
       await visitAndWaitForHydration(staffPage, `/events/${eventId}`);
-      await staffPage.getByTestId('event-tab-signups').click();
+      await openRosterTab(staffPage);
       await expect(
         staffPage.getByTestId(`signup-friend-id-unconfirmed-${unreachable.id}`),
       ).toBeVisible({ timeout: 10000 });

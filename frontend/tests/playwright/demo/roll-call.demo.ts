@@ -312,18 +312,18 @@ test.describe('Roll Call Demo', () => {
     await page.waitForTimeout(1500);
 
     // =========================================================================
-    // Step 3 — Click Signups tab
+    // Step 3 — Click Roster tab
     // =========================================================================
-    console.log('Step 3: Click Signups tab');
-    const signupsTab = page.locator('[data-testid="event-tab-signups"]');
-    await signupsTab.waitFor({ state: 'visible', timeout: 10000 });
-    await demoClick(page, signupsTab, 250);
+    console.log('Step 3: Click Roster tab');
+    const rosterTab = page.locator('[data-testid="event-tab-roster"]');
+    await rosterTab.waitFor({ state: 'visible', timeout: 10000 });
+    await demoClick(page, rosterTab, 250);
     await page.waitForTimeout(1000);
 
     // =========================================================================
-    // Step 4 — Scroll down to show UserStrips with avatars, positions, MMR
+    // Step 4 — Scroll down to show the roster board rows
     // =========================================================================
-    console.log('Step 4: Scroll through signups');
+    console.log('Step 4: Scroll through the roster');
     await smoothScroll(page, 600, 2000);
     await page.waitForTimeout(500);
 
