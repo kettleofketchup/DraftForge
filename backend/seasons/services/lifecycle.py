@@ -32,7 +32,7 @@ from seasons.models.choices import (
     SeasonStatus,
     TeamStatus,
 )
-from seasons.services import schedule
+from seasons.services import playoffs, schedule
 from seasons.services.audit import Actor, actor_id, log_season
 from seasons.services.reschedule import supersede_pending_for
 from telemetry.logging import get_logger
@@ -81,8 +81,12 @@ ALLOWED: dict[str, set[str]] = {
         SeasonStatus.REGULAR_SEASON,
         SeasonStatus.CANCELLED,
     },
-    SeasonStatus.REGULAR_SEASON: {SeasonStatus.COMPLETED, SeasonStatus.CANCELLED},
-    SeasonStatus.PLAYOFFS: {SeasonStatus.CANCELLED},
+    SeasonStatus.REGULAR_SEASON: {
+        SeasonStatus.PLAYOFFS,
+        SeasonStatus.COMPLETED,
+        SeasonStatus.CANCELLED,
+    },
+    SeasonStatus.PLAYOFFS: {SeasonStatus.COMPLETED, SeasonStatus.CANCELLED},
 }
 PLAYOFF_SIZE_LOWERING_STATUSES: frozenset[str] = frozenset(
     {SeasonStatus.REGISTRATION_CLOSED, SeasonStatus.REGULAR_SEASON}
@@ -293,6 +297,15 @@ def _check_transition(season: Season, to: str, now: datetime) -> None:
                 "This season has playoffs; move it to playoffs instead.",
             )
         _check_regular_done(season, now)
+    if to == SeasonStatus.PLAYOFFS:
+        if season.playoff_size <= 0:
+            raise errors.season_error(
+                errors.BAD_TRANSITION,
+                "This season has no playoffs; complete it instead.",
+            )
+        _check_regular_done(season, now)
+    if to == SeasonStatus.COMPLETED and season.status == SeasonStatus.PLAYOFFS:
+        playoffs.check_final_decided(season)
 
 
 def _check_regular_done(season: Season, now: datetime) -> None:
@@ -408,6 +421,9 @@ def transition(
         details: dict[str, Any] = {"from": previous, "to": to, "at": now.isoformat()}
         if to == SeasonStatus.REGULAR_SEASON:
             details["matches"] = len(schedule.generate_regular_schedule(locked, actor))
+        elif to == SeasonStatus.PLAYOFFS:
+            created = playoffs.generate_playoffs(locked, actor, now=now)
+            details["playoff_matches"] = len(created)
         elif to == SeasonStatus.CANCELLED and previous in STARTED_STATUSES:
             details.update(_cancel_matches(locked, previous, now))
         locked.status = to

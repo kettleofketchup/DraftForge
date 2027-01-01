@@ -7,6 +7,8 @@ from rest_framework import serializers
 from seasons.models import Division, Season, SeasonTeam, SeasonTeamMember
 from seasons.permissions import can_manage, can_register, can_staff, is_captain
 from seasons.selectors import ACTIVE_TEAM_STATUSES, roster_locked
+from seasons.serializers.match import team_slim
+from seasons.services.playoffs import season_champion
 from seasons.services.rounds import season_current_round, total_regular_rounds
 
 SEASON_CONFIG_FIELDS: tuple[str, ...] = (
@@ -115,6 +117,7 @@ class SeasonListItemSerializer(serializers.ModelSerializer):
     current_round = serializers.SerializerMethodField()
     total_regular_rounds = serializers.SerializerMethodField()
     viewer_can_register = serializers.SerializerMethodField()
+    champion = serializers.SerializerMethodField()
 
     class Meta:
         model = Season
@@ -130,6 +133,7 @@ class SeasonListItemSerializer(serializers.ModelSerializer):
             "current_round",
             "total_regular_rounds",
             "viewer_can_register",
+            "champion",
         )
         read_only_fields = fields
 
@@ -145,3 +149,7 @@ class SeasonListItemSerializer(serializers.ModelSerializer):
     def get_viewer_can_register(self, season: Season) -> bool:
         now = self.context.get("now") or timezone.now()
         return can_register(self.context["request"].user, season, now)
+
+    def get_champion(self, season: Season) -> dict[str, Any] | None:
+        team = season_champion(season, _now(self.context))
+        return team_slim(team)

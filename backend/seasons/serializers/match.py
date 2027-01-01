@@ -8,6 +8,7 @@ from rest_framework import serializers
 from seasons.models import RescheduleProposal, Season, SeasonMatch, SeasonTeam
 from seasons.models.choices import MatchStatus, ProposalStatus
 from seasons.permissions import MatchViewer
+from seasons.services.guards import match_ready_error
 from seasons.services.reschedule import can_propose, can_respond, can_withdraw
 from seasons.services.results import report_denial, respond_denial, staff_denial
 
@@ -23,7 +24,7 @@ def with_match_details(matches: QuerySet[SeasonMatch]) -> QuerySet[SeasonMatch]:
     )
 
 
-def _team(team: SeasonTeam | None) -> dict[str, Any] | None:
+def team_slim(team: SeasonTeam | None) -> dict[str, Any] | None:
     if team is None:
         return None
     return {"pk": team.pk, "name": team.name, "status": team.status}
@@ -102,7 +103,8 @@ class SeasonMatchSerializer(serializers.ModelSerializer):
     def get_viewer(self, match: SeasonMatch) -> dict[str, bool]:
         viewer, season = self.match_viewer, self.season
         return {
-            "can_staff": staff_denial(viewer, match) is None,
+            "can_staff": staff_denial(viewer, match) is None
+            and match_ready_error(match) is None,
             "can_report": report_denial(viewer, match, season, self.now) is None,
             "can_respond": respond_denial(viewer, match, season) is None,
             "can_propose_reschedule": can_propose(viewer, match, season, self.now),
@@ -111,10 +113,10 @@ class SeasonMatchSerializer(serializers.ModelSerializer):
         }
 
     def get_team_a(self, match: SeasonMatch) -> dict[str, Any] | None:
-        return _team(match.team_a)
+        return team_slim(match.team_a)
 
     def get_team_b(self, match: SeasonMatch) -> dict[str, Any] | None:
-        return _team(match.team_b)
+        return team_slim(match.team_b)
 
     def get_games(self, match: SeasonMatch) -> list[dict[str, Any]]:
         return [
