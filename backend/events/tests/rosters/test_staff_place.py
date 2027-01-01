@@ -21,6 +21,7 @@ from events.rosters.placement import (
     open_general_seats,
     sync_placement_from_status,
 )
+from events.rosters.seat_grant import SEAT_NOT_ON_ROSTER_MESSAGE
 from events.rosters.seats import grant_seat
 from events.rosters.staff import (
     NO_SEAT_SEATED_MESSAGE,
@@ -682,11 +683,11 @@ class RefusalTests(StaffPlaceCase):
         with self.assertRaisesMessage(ValueError, "No roster 'zzz' on this event."):
             self.place(held, "zzz")
 
-    def test_seat_list_not_supported_yet(self) -> None:
+    def test_seat_list_without_seat_id_refused(self) -> None:
         event = self.gated_event(*TWO)
         held = self.rsvp(event, self.make_user())
-        with self.assertRaises(NotImplementedError):
-            self.place(held, "a", "seat")
+        with self.assertRaisesMessage(ValueError, SEAT_NOT_ON_ROSTER_MESSAGE):
+            self.place(held, "a", "seat", reason="r")
 
 
 class FlagAndLedgerTests(StaffPlaceCase):

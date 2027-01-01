@@ -44,7 +44,11 @@ export const EventRosterOutSchema = z.object({
 export type EventRosterOut = z.infer<typeof EventRosterOutSchema>;
 
 export const GrantSeatInSchema = z
-  .object({ signup_id: z.number().int(), reason: z.string().max(2000) })
+  .object({
+    signup_id: z.number().int(),
+    reason: z.string().max(2000),
+    acknowledged_codes: z.array(z.string().max(64)).max(100).optional(),
+  })
   .strict();
 export type GrantSeatIn = z.infer<typeof GrantSeatInSchema>;
 

@@ -12,7 +12,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.models import CustomUser
-from events.constants import ActorRole, SignupMeans
+from events.constants import ActorRole, SignupAction, SignupMeans
+from events.eligibility.membership import membership_facts
 from events.models import Event, EventRosterSeat, EventSignup
 from events.permissions import has_event_staff_access
 from events.rosters.materialize import ensure_rosters
@@ -26,9 +27,14 @@ from events.rosters.schemas import (
 from events.rosters.seats import (
     SeatRefused,
     cancel_hold,
-    grant_seat,
     hold_seat,
     release_seat,
+)
+from events.rosters.staff import (
+    PlacementFacts,
+    PlacementTarget,
+    seat_role_ids,
+    staff_place,
 )
 from events.signups.ledger import SignupActor
 from events.signups.serializers import EventSignupSerializer
@@ -41,7 +47,7 @@ def _invalid(exc: PydanticValidationError) -> Response:
     )
 
 
-def _refused(exc: SeatRefused) -> Response:
+def _refused(exc: ValueError) -> Response:
     return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -135,16 +141,24 @@ class EventRosterSeatViewSet(viewsets.GenericViewSet):
         signup = get_object_or_404(
             EventSignup.objects.nocache(), pk=body.signup_id, event=event
         )
+        facts = PlacementFacts(
+            membership_facts(event, signup.user),
+            seat_role_ids(event, signup.user, seat),
+        )
         try:
-            seat = grant_seat(
-                seat,
+            result = staff_place(
                 signup,
+                target=PlacementTarget(seat.roster.key, "seat", seat_id=seat.pk),
                 actor=_staff_actor(request, event, signup.user),
                 reason=body.reason,
+                acknowledged=body.acknowledged_codes,
+                facts=facts,
+                action=SignupAction.SEAT_GRANTED,
             )
-        except SeatRefused as exc:
+        except ValueError as exc:
             return _refused(exc)
-        return self._changed(request, seat, signup)
+        seat = self.get_queryset().get(pk=seat.pk)
+        return self._changed(request, seat, result.signup)
 
     @action(detail=True, methods=["post"])
     def release(self, request: Request, pk: str | None = None) -> Response:

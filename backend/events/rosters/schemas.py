@@ -151,6 +151,9 @@ class HoldSeatIn(_Request):
 class GrantSeatIn(_Request):
     signup_id: int
     reason: str = Field(default="", max_length=2000)
+    acknowledged_codes: list[Annotated[str, Field(max_length=64)]] = Field(
+        default_factory=list, max_length=100
+    )
 
 
 class ReleaseSeatIn(_Request):

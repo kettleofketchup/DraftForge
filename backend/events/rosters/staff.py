@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from discordbot.services.discord_members import get_member_role_ids
 from events import discord as events_discord
 from events.constants import (
     SEAT_HOLDING_STATUSES,
@@ -36,15 +37,28 @@ from events.rosters.placement import (
     event_rosters,
     next_waitlist_position,
     open_general_seats,
+    refill_event,
     release_and_refill,
     roster_capacity,
     seat_on,
     special_seat_count,
 )
+from events.rosters.seat_grant import (
+    SEAT_NOT_ON_ROSTER_MESSAGE,
+    SEAT_REMOVED_MESSAGE,
+    SEAT_STATE_MESSAGE,
+    SEAT_TAKEN_MESSAGE,
+    SeatRefused,
+    may_take_special_seat,
+    require_seat_reason,
+    write_seat_grant,
+)
 from events.rosters.violations import (
     gate_violation,
     maybe_forced_main_violation,
+    maybe_special_seat_violation,
     over_capacity_violation,
+    role_mismatch_violation,
 )
 from events.signals_rosters import seat_assigned
 from events.signups.admission import NOT_ACCEPTING_MESSAGE
@@ -112,6 +126,24 @@ class StaffPlacementResult:
     plan: PlacementPlan
     overridden: list[str]
     prompted: list[str]
+
+
+def seat_role_ids(
+    event: Event, user: CustomUser, seat: EventRosterSeat
+) -> frozenset[str] | None:
+    """The member's guild roles for a role-gated seat; None when unknown.
+    Calls Discord: never under the event lock."""
+    if not seat.role_id:
+        return None
+    org = event.organization
+    guild = str(org.discord_server_id or "") if org is not None else ""
+    discord_id = str(user.discordId or "")
+    if not guild or not discord_id:
+        return None
+    roles = get_member_role_ids(guild, discord_id, network=True)
+    if roles is None:
+        return None
+    return roles.role_ids if roles.in_guild else frozenset()
 
 
 def collect_violations(
@@ -261,6 +293,65 @@ def _plan_main(
     )
 
 
+def _plan_seat(
+    event: Event,
+    signup: EventSignup,
+    roster: EventRoster,
+    target: PlacementTarget,
+    *,
+    rosters: list[EventRoster],
+    facts: PlacementFacts,
+) -> PlacementPlan:
+    seat = (
+        EventRosterSeat.objects.select_for_update()
+        .nocache()
+        .filter(pk=target.seat_id, roster_id=roster.pk)
+        .first()
+        if target.seat_id is not None
+        else None
+    )
+    if seat is None:
+        raise SeatRefused(SEAT_NOT_ON_ROSTER_MESSAGE)
+    seat.roster = roster
+    if seat.signup_id == signup.pk:
+        return PlacementPlan(
+            roster=roster,
+            placement=RosterPlacement.MAIN,
+            seat=seat,
+            forced=False,
+            lock=True,
+            violations=[],
+            changed=False,
+        )
+    if seat.signup_id is not None:
+        raise SeatRefused(SEAT_TAKEN_MESSAGE)
+    violations: list[Violation] = []
+    current = _current_roster(signup, rosters)
+    already_here = (
+        signup.status in SEAT_HOLDING_STATUSES
+        and current is not None
+        and current.pk == roster.pk
+    )
+    if not already_here:
+        gate = gate_violation(event.organization_id, signup.user_id, roster)
+        if gate is not None:
+            violations.append(gate)
+    role = role_mismatch_violation(seat, facts.role_ids)
+    if role is not None:
+        violations.append(role)
+    if not may_take_special_seat(signup, seat):
+        violations.append(maybe_special_seat_violation(seat))
+    return PlacementPlan(
+        roster=roster,
+        placement=RosterPlacement.MAIN,
+        seat=seat,
+        forced=False,
+        lock=True,
+        violations=violations,
+        changed=True,
+    )
+
+
 def plan_staff_placement(
     event: Event,
     signup: EventSignup,
@@ -271,9 +362,9 @@ def plan_staff_placement(
     require_open_seat: bool,
 ) -> PlacementPlan:
     """Where the row ends up (spec 6.3) and the seating rules that breaks."""
-    if target.list == "seat":
-        raise NotImplementedError("Seat placement is not supported yet.")
     roster = _resolve_roster(event, signup, target, rosters)
+    if target.list == "seat":
+        return _plan_seat(event, signup, roster, target, rosters=rosters, facts=facts)
     first = roster.pk == rosters[0].pk
     seated = signup.status in SEAT_HOLDING_STATUSES
     special = EventRosterSeat.objects.nocache().filter(signup=signup).exists()
@@ -314,6 +405,12 @@ def plan_staff_placement(
 def _check_placeable(
     event: Event, signup: EventSignup, target: PlacementTarget, *, check_state: bool
 ) -> None:
+    if target.list == "seat":
+        if check_state and event.state not in staff_placement_states(event):
+            raise SeatRefused(SEAT_STATE_MESSAGE)
+        if signup.status in REMOVED_SIGNUP_STATUSES:
+            raise SeatRefused(SEAT_REMOVED_MESSAGE)
+        return
     if check_state and event.state not in staff_placement_states(event):
         raise ValueError(NOT_ACCEPTING_MESSAGE)
     if signup.status in REMOVED_SIGNUP_STATUSES:
@@ -386,8 +483,19 @@ def _apply(
             signup.waitlist_position = next_waitlist_position(event)
             fields += ["status", "waitlist_position"]
         fields += _to_fill(signup, event, locked=plan.lock, roster=plan.roster, tier=0)
+    return _flags(signup, plan, action=action, fields=fields)
+
+
+def _flags(
+    signup: EventSignup,
+    plan: PlacementPlan,
+    *,
+    action: SignupAction,
+    fields: list[str],
+) -> list[str]:
     signup.forced = plan.forced
     signup.placement_locked = plan.lock
+    fields = [*fields, "forced", "placement_locked"]
     if not plan.fallback and action != SignupAction.APPROVED:
         signup.staff_placed = True
         fields.append("staff_placed")
@@ -402,7 +510,7 @@ def _extra(
     from_roster_key: str | None,
     prompted: list[str],
 ) -> dict[str, Any]:
-    return {
+    extra: dict[str, Any] = {
         "roster_key": plan.roster.key,
         "list": target.list,
         "seat_id": target.seat_id,
@@ -413,6 +521,9 @@ def _extra(
         "placement": str(plan.placement),
         "prompted": prompted,
     }
+    if plan.seat is not None:
+        extra["seat_kind"] = plan.seat.kind
+    return extra
 
 
 @transaction.atomic
@@ -464,15 +575,18 @@ def staff_place(
         reason=reason,
         acknowledged=acknowledged,
     )
-    reason = require_staff_reason(
-        event_id=event.pk,
-        policy=event.staff_reason_policy,
-        actor=actor,
-        subject_id=signup.user_id,
-        action=action,
-        from_status=signup.status,
-        reason=reason,
-    )
+    if plan.seat is not None:
+        reason = require_seat_reason(reason)
+    else:
+        reason = require_staff_reason(
+            event_id=event.pk,
+            policy=event.staff_reason_policy,
+            actor=actor,
+            subject_id=signup.user_id,
+            action=action,
+            from_status=signup.status,
+            reason=reason,
+        )
 
     before = _ranked_snapshot(signup)
     prior_status = signup.status
@@ -485,9 +599,17 @@ def staff_place(
         .filter(signup=signup)
         .first()
     )
-    if prior_seat is not None:
-        empty_seat(prior_seat)
-    signup.save(update_fields=_apply(event, signup, plan, action=action))
+    left_general = False
+    if plan.seat is not None:
+        fields, left_general = write_seat_grant(
+            event, plan.seat, signup, granted_by=actor.user
+        )
+        fields = _flags(signup, plan, action=action, fields=fields)
+    else:
+        if prior_seat is not None:
+            empty_seat(prior_seat)
+        fields = _apply(event, signup, plan, action=action)
+    signup.save(update_fields=fields)
     seated = plan.placement == RosterPlacement.MAIN
     if seated:
         _roster_add_if_joins(signup)
@@ -515,7 +637,10 @@ def staff_place(
         enrol_signup_if_live(signup, actor=actor)
     _log_placed(event, signup, target, plan, actor, overridden, prompted)
     left_roster = prior_roster is not None and prior_roster.pk != plan.roster.pk
-    if was_seated and (left_roster or not seated):
+    if plan.seat is not None:
+        if left_general:
+            refill_event(event, cause=entry, actor=actor, exclude=(signup.pk,))
+    elif was_seated and (left_roster or not seated):
         release_and_refill(
             signup,
             prior_status=prior_status,
@@ -524,7 +649,8 @@ def staff_place(
             actor=actor,
             exclude=(signup.pk,),
         )
-    invalidate_after_commit(signup, event, *([prior_seat] if prior_seat else []))
+    seats = [s for s in (prior_seat, plan.seat) if s is not None]
+    invalidate_after_commit(signup, event, *seats)
     transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
     if seated:
         _send_seat_assigned(signup, event, plan.roster)
@@ -562,6 +688,9 @@ def _log_placed(
         "list": target.list,
         "forced": plan.forced,
     }
+    if plan.seat is not None:
+        common["seat_id"] = plan.seat.pk
+        common["seat_kind"] = plan.seat.kind
     log.info(
         "staff_placed",
         placement=str(plan.placement),

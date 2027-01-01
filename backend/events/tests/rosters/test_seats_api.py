@@ -6,7 +6,11 @@ from rest_framework.test import APIClient
 from events.constants import SeatKind, SignupAction, SignupStatus
 from events.models import Event, EventRosterSeat, EventSignup, SignupLedgerEntry
 from events.rosters.placement import event_rosters
+from events.signups.lifecycle import create_tentative_signup
+from events.tests.actors import SYSTEM
 from events.tests.rosters.helpers import RosterTestCase, roster
+from org.settings_constants import StaffOverridePolicy
+from tests.helpers.override_policy import set_org_override_policy
 
 TEMPLATE = roster("main", 3, seats=[{"kind": "captain", "count": 1}])
 
@@ -75,6 +79,68 @@ class SeatApiTests(RosterTestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("taken", response.json()["error"])
+
+    def test_grant_maybe_into_non_maybe_seat_409_under_confirm(self) -> None:
+        set_org_override_policy(
+            self.org, StaffOverridePolicy.CONFIRM, ["maybe_special_seat"]
+        )
+        maybe = create_tentative_signup(self.event, self.make_user(), actor=SYSTEM)
+        response = self.client.post(
+            self.url(self.captain, "grant"),
+            {"signup_id": maybe.pk, "reason": "r"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 409, response.content)
+        body = response.json()
+        self.assertFalse(body["blocked"])
+        self.assertEqual(
+            [v["code"] for v in body["violations"]], ["maybe_special_seat"]
+        )
+        self.assertIsNone(EventRosterSeat.objects.get(pk=self.captain.pk).signup_id)
+
+    def test_grant_maybe_into_non_maybe_seat_200_under_silent(self) -> None:
+        maybe = create_tentative_signup(self.event, self.make_user(), actor=SYSTEM)
+        response = self.client.post(
+            self.url(self.captain, "grant"),
+            {"signup_id": maybe.pk, "reason": "r"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["seat"]["signup"], maybe.pk)
+
+    def test_grant_api_ack_codes_confirm_then_200(self) -> None:
+        set_org_override_policy(
+            self.org, StaffOverridePolicy.CONFIRM, ["maybe_special_seat"]
+        )
+        maybe = create_tentative_signup(self.event, self.make_user(), actor=SYSTEM)
+        response = self.client.post(
+            self.url(self.captain, "grant"),
+            {
+                "signup_id": maybe.pk,
+                "reason": "Captain pick",
+                "acknowledged_codes": ["maybe_special_seat"],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        body: dict[str, Any] = response.json()
+        self.assertEqual(body["seat"]["signup"], maybe.pk)
+        self.assertEqual(body["signup"]["status"], SignupStatus.APPROVED)
+        entry = SignupLedgerEntry.objects.get(
+            signup=maybe, action=SignupAction.SEAT_GRANTED
+        )
+        self.assertEqual(entry.rules_overridden, ["maybe_special_seat"])
+
+    def test_grant_api_non_staff_403_before_discord_lookup(self) -> None:
+        self.as_outsider()
+        with patch("events.rosters.staff.get_member_role_ids") as lookup:
+            response = self.client.post(
+                self.url(self.captain, "grant"),
+                {"signup_id": self.waiting[0].pk, "reason": "r"},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 403)
+        lookup.assert_not_called()
 
     def test_grant_signup_of_another_event_is_404(self) -> None:
         other = self.gated_event(roster("main", 2))
