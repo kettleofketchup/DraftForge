@@ -88,6 +88,7 @@ type Row = {
   context?: BoardRowContext;
   rank?: number;
   place?: BoardRowPlace;
+  extraBadgeLabels?: string[];
 };
 
 function renderRows(rows: Row[], isAdmin = true) {
@@ -103,6 +104,7 @@ function renderRows(rows: Row[], isAdmin = true) {
           rank={r.rank}
           isAdmin={isAdmin}
           place={r.place}
+          extraBadgeLabels={r.extraBadgeLabels}
         />
       ))}
     </Harness>,
@@ -246,6 +248,10 @@ describe('BoardRow', () => {
     expect(
       within(approve).getByTestId(`approve-held-hint-${id}`),
     ).toHaveTextContent('Place them on a roster before approving.');
+    expect(approve).toHaveClass('data-[disabled]:opacity-100');
+    expect(
+      within(approve).getByTestId(`approve-held-hint-${id}`),
+    ).not.toHaveClass('group-data-[disabled]:opacity-50');
   });
 });
 
@@ -315,6 +321,31 @@ describe('BoardRow Sort / Place', () => {
 });
 
 describe('BoardRow times', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows relative times with the absolute time in the row title', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-03T12:00:00Z'));
+    const r = row({
+      status: 'waitlisted',
+      signed_up_at: '2027-01-01T12:00:00Z',
+      placed_at: '2027-01-03T11:00:00Z',
+    });
+    renderRows([{ ...r, extraBadgeLabels: ['MMR 4200', 'Conduct ok'] }]);
+    const id = r.entry.signup;
+    expect(screen.getByTestId(`board-signed-up-at-${id}`)).toHaveTextContent(
+      '2d',
+    );
+    expect(screen.getByTestId(`board-placed-at-${id}`)).toHaveTextContent('1h');
+    const title = screen.getByTestId(`board-row-${id}`).getAttribute('title');
+    expect(title).toContain('MMR 4200');
+    expect(title).toContain('Conduct ok');
+    expect(title).toMatch(/Signed up .*2027/);
+    expect(title).toMatch(/Placed .*2027/);
+  });
+
   const dateTimeIn = (testId: string) =>
     screen.getByTestId(testId).querySelector('time')?.getAttribute('dateTime');
 

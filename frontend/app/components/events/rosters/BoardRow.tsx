@@ -1,4 +1,4 @@
-import { EllipsisVertical, Lock } from 'lucide-react';
+import { Clock, CornerDownRight, EllipsisVertical, Lock } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 
 import {
@@ -16,12 +16,11 @@ import {
 } from '~/components/events/page/signupRowActions';
 import type { RosterEntry } from '~/components/events/rosters.generated';
 import type { EventSignupType } from '~/components/events/schemas';
-import { HistoryTime } from '~/components/events/signupHistoryColumns';
+import { formatHistoryTime } from '~/components/events/signupHistory';
 import {
   historySubjectFor,
   SignupHistoryButton,
 } from '~/components/events/SignupHistorySheet';
-import { SignupInLineSince } from '~/components/events/SignupInLineSince';
 import {
   MAYBE_HINT,
   WAITLIST_HOLD_HINTS,
@@ -37,12 +36,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu';
+import { LazyTooltip } from '~/components/ui/tooltip';
 import { DisplayName } from '~/components/user/avatar';
 import type { UserType } from '~/components/user/types';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { useResolvedUsers } from '~/hooks/useResolvedUsers';
 import { cn } from '~/lib/utils';
 
+import { compactAgo } from './boardTime';
 import { PlaceButton } from './PlaceButton';
 import type {
   BoardRowContext,
@@ -64,6 +65,39 @@ const PLACEABLE: ReadonlySet<BoardRowContext> = new Set([
   'awaiting',
   'out_of_range',
 ]);
+
+function BoardTime({
+  iso,
+  label,
+  icon: Icon,
+  eventTimezone,
+  testId,
+}: {
+  iso: string | null | undefined;
+  label: string;
+  icon: typeof Clock;
+  eventTimezone?: string;
+  testId: string;
+}) {
+  if (!iso) {
+    return (
+      <span data-testid={testId} className="inline-flex items-center gap-1">
+        <Icon className="size-3" aria-hidden />
+        <span className="sr-only">{label}</span>—
+      </span>
+    );
+  }
+  const { full } = formatHistoryTime(iso, eventTimezone);
+  return (
+    <LazyTooltip content={`${label} ${full}`}>
+      <span data-testid={testId} className="inline-flex items-center gap-1">
+        <Icon className="size-3" aria-hidden />
+        <span className="sr-only">{label}</span>
+        <time dateTime={iso}>{compactAgo(iso)}</time>
+      </span>
+    </LazyTooltip>
+  );
+}
 
 export type BoardRowPlace = {
   options: PlaceOption[];
@@ -103,14 +137,19 @@ function RowMenu({
               disabled={action.disabled}
               onSelect={action.run}
               className={cn(
-                'min-h-9 cursor-pointer items-start gap-2.5 rounded-md px-3 py-2 text-sm hover:bg-selection/20 focus:bg-selection/20',
+                'group min-h-9 cursor-pointer items-start gap-2.5 rounded-md px-3 py-2 text-sm hover:bg-selection/20 focus:bg-selection/20 data-[disabled]:opacity-100',
                 action.variant === 'destructive' &&
                   'text-error focus:text-error',
               )}
             >
-              <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <Icon
+                className="mt-0.5 size-4 shrink-0 group-data-[disabled]:opacity-50"
+                aria-hidden
+              />
               <span className="flex min-w-0 flex-col">
-                <span>{action.label}</span>
+                <span className="group-data-[disabled]:opacity-50">
+                  {action.label}
+                </span>
                 {action.hint && (
                   <span
                     className="text-xs text-muted-foreground"
@@ -141,6 +180,7 @@ export function BoardRow({
   isAdmin,
   seat,
   extraBadges,
+  extraBadgeLabels,
   place,
 }: {
   entry: RosterEntry;
@@ -152,6 +192,8 @@ export function BoardRow({
   seat?: SeatLike;
   /** MMR, conduct and similar; shown only when the row is wide enough. */
   extraBadges?: ReactNode;
+  /** Text of `extraBadges`, kept in the row tooltip when they are clipped. */
+  extraBadgeLabels?: string[];
   place?: BoardRowPlace;
 }) {
   const { event } = useSignupActionsContext();
@@ -180,6 +222,11 @@ export function BoardRow({
     maybe && 'Maybe',
     entry.forced && 'Forced',
     entry.placement_locked && 'Staff placed',
+    ...(extraBadgeLabels ?? []),
+    signedUpAt &&
+      `Signed up ${formatHistoryTime(signedUpAt, event.timezone).full}`,
+    entry.placed_at &&
+      `Placed ${formatHistoryTime(entry.placed_at, event.timezone).full}`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -272,30 +319,21 @@ export function BoardRow({
             )}
           </div>
         </div>
-        <div className="hidden shrink-0 flex-col items-end text-xs text-muted-foreground @lg:flex">
-          <span data-testid={`board-signed-up-at-${id}`}>
-            {signedUpAt ? (
-              <SignupInLineSince
-                signup={{ id, status, signed_up_at: signedUpAt }}
-                eventTimezone={event.timezone}
-              />
-            ) : (
-              '—'
-            )}
-          </span>
-          <span data-testid={`board-placed-at-${id}`}>
-            {entry.placed_at ? (
-              <>
-                placed{' '}
-                <HistoryTime
-                  iso={entry.placed_at}
-                  eventTimezone={event.timezone}
-                />
-              </>
-            ) : (
-              '—'
-            )}
-          </span>
+        <div className="hidden shrink-0 flex-col items-end gap-0.5 font-mono text-xs leading-tight text-muted-foreground @xs:flex">
+          <BoardTime
+            iso={signedUpAt}
+            label="Signed up"
+            icon={Clock}
+            eventTimezone={event.timezone}
+            testId={`board-signed-up-at-${id}`}
+          />
+          <BoardTime
+            iso={entry.placed_at}
+            label="Placed"
+            icon={CornerDownRight}
+            eventTimezone={event.timezone}
+            testId={`board-placed-at-${id}`}
+          />
         </div>
         {signup && (history || isAdmin) && (
           <div className="flex shrink-0 items-center gap-1">
