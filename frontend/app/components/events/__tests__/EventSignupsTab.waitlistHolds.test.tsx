@@ -6,8 +6,9 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { EventSignupsTab } from '~/components/events/page/EventSignupsTab';
+import { SignupActionsProvider } from '~/components/events/page/SignupActionsProvider';
 import type { EventRosterOut } from '~/components/events/rosters.generated';
-import type { EventSignupType } from '~/components/events/schemas';
+import type { EventSignupType, EventType } from '~/components/events/schemas';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import type { useSignupActionMutations } from '~/hooks/useEvent';
 import { resetGameType } from '~/test-utils/gameType';
@@ -73,23 +74,36 @@ const rosters = [
   { id: 20, name: 'Lower', order: 1 },
 ] as unknown as EventRosterOut[];
 
+const event = {
+  id: 1,
+  organization: 1,
+  auto_approve: true,
+  staff_reason_policy: undefined,
+} as unknown as EventType;
+
 function renderTab(signups: EventSignupType[]) {
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
         <MemoryRouter>
-          <EventSignupsTab
-            signups={signups}
-            rosters={rosters}
+          <SignupActionsProvider
+            event={event}
             isAdmin
             signupActions={signupActions}
-            eventId={1}
-            orgId={1}
-            state="signups_open"
+            signups={signups}
             currentUserId={1}
-            staffReasonPolicy={undefined}
-          />
+          >
+            <EventSignupsTab
+              surface="maybe"
+              signups={signups}
+              rosters={rosters}
+              isAdmin
+              eventId={1}
+              orgId={1}
+              state="signups_open"
+            />
+          </SignupActionsProvider>
         </MemoryRouter>
       </TooltipProvider>
     </QueryClientProvider>,

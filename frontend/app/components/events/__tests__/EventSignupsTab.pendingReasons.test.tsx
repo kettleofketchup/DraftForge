@@ -12,7 +12,8 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { EventSignupsTab } from '~/components/events/page/EventSignupsTab';
-import type { EventSignupType } from '~/components/events/schemas';
+import { SignupActionsProvider } from '~/components/events/page/SignupActionsProvider';
+import type { EventSignupType, EventType } from '~/components/events/schemas';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import type { useSignupActionMutations } from '~/hooks/useEvent';
 import { resetGameType } from '~/test-utils/gameType';
@@ -84,6 +85,13 @@ function signup(id: number, overrides: Partial<EventSignupType> = {}) {
   } as unknown as EventSignupType;
 }
 
+const event = {
+  id: 1,
+  organization: 1,
+  auto_approve: true,
+  staff_reason_policy: undefined,
+} as unknown as EventType;
+
 function renderTab(signups: EventSignupType[], isAdmin: boolean) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -92,16 +100,22 @@ function renderTab(signups: EventSignupType[], isAdmin: boolean) {
     <QueryClientProvider client={client}>
       <TooltipProvider>
         <MemoryRouter>
-          <EventSignupsTab
-            signups={signups}
+          <SignupActionsProvider
+            event={event}
             isAdmin={isAdmin}
             signupActions={signupActions}
-            eventId={1}
-            orgId={1}
-            state="signups_open"
+            signups={signups}
             currentUserId={1}
-            staffReasonPolicy={undefined}
-          />
+          >
+            <EventSignupsTab
+              surface="board"
+              signups={signups}
+              isAdmin={isAdmin}
+              eventId={1}
+              orgId={1}
+              state="signups_open"
+            />
+          </SignupActionsProvider>
         </MemoryRouter>
       </TooltipProvider>
     </QueryClientProvider>,

@@ -62,6 +62,7 @@ import { MySignupActions } from '~/components/events/MySignupActions';
 import { OnBehalfSignupPicker } from '~/components/events/OnBehalfSignupPicker';
 import { EventDetailsTab } from '~/components/events/page/EventDetailsTab';
 import { EventSignupsTab } from '~/components/events/page/EventSignupsTab';
+import { SignupActionsProvider } from '~/components/events/page/SignupActionsProvider';
 import type {
   EligibilityReason,
   EventSignupType,
@@ -675,166 +676,161 @@ export default function EventPage() {
       <EventLeadershipBanner event={event} access={eventOrgAccess} />
 
       <div>
-        <Tabs value={shownTab} onValueChange={handleTabChange}>
-          {/* Below md the PageNavBar dropdown drives tab switching. */}
-          <TabsList className="hidden md:inline-flex flex-wrap">
-            <TabsTrigger value="details" data-testid="event-tab-details">
-              Details
-            </TabsTrigger>
-            <TabsTrigger value="signups" data-testid="event-tab-signups">
-              Signups ({activeSignups.length})
-            </TabsTrigger>
-            {tentativeSignups.length > 0 && (
-              <TabsTrigger value="tentative" data-testid="event-tab-tentative">
-                Maybe ({tentativeSignups.length})
+        <SignupActionsProvider
+          event={event}
+          isAdmin={isAdmin}
+          signupActions={signupActions}
+          signups={signups ?? []}
+          currentUserId={currentUser?.pk}
+          organization={eventOrg}
+          spotTransfer={spotTransfer}
+          onShowHistory={setHistoryFor}
+        >
+          <Tabs value={shownTab} onValueChange={handleTabChange}>
+            {/* Below md the PageNavBar dropdown drives tab switching. */}
+            <TabsList className="hidden md:inline-flex flex-wrap">
+              <TabsTrigger value="details" data-testid="event-tab-details">
+                Details
               </TabsTrigger>
-            )}
-            <TabsTrigger value="waitlist" data-testid="event-tab-waitlist">
-              Waitlist ({waitlistedSignups.length})
-            </TabsTrigger>
-            {removedSignups.length > 0 && (
-              <TabsTrigger value="removed" data-testid="event-tab-removed">
-                Removed ({removedSignups.length})
+              <TabsTrigger value="signups" data-testid="event-tab-signups">
+                Signups ({activeSignups.length})
               </TabsTrigger>
-            )}
-            {(isAdmin || canManageChannels) && (
-              <TabsTrigger value="discord" data-testid="event-tab-discord">
-                Discord
+              {tentativeSignups.length > 0 && (
+                <TabsTrigger
+                  value="tentative"
+                  data-testid="event-tab-tentative"
+                >
+                  Maybe ({tentativeSignups.length})
+                </TabsTrigger>
+              )}
+              <TabsTrigger value="waitlist" data-testid="event-tab-waitlist">
+                Waitlist ({waitlistedSignups.length})
               </TabsTrigger>
-            )}
-            {isAdmin && (
-              <TabsTrigger value="history" data-testid="event-tab-history">
-                History
-              </TabsTrigger>
-            )}
-          </TabsList>
+              {removedSignups.length > 0 && (
+                <TabsTrigger value="removed" data-testid="event-tab-removed">
+                  Removed ({removedSignups.length})
+                </TabsTrigger>
+              )}
+              {(isAdmin || canManageChannels) && (
+                <TabsTrigger value="discord" data-testid="event-tab-discord">
+                  Discord
+                </TabsTrigger>
+              )}
+              {isAdmin && (
+                <TabsTrigger value="history" data-testid="event-tab-history">
+                  History
+                </TabsTrigger>
+              )}
+            </TabsList>
 
-          <TabsContent value="details">
-            <EventOpsNoticesSlot event={event} />
-            <EventConductSection
-              event={event}
-              org={eventOrg ?? undefined}
-              access={eventOrgAccess}
-            />
-            <EventLeadershipSection event={event} access={eventOrgAccess} />
-            <EventSurveySelection eventId={event.id} access={surveyAccess} />
-            <EventDetailsTab
-              event={event}
-              signedIn={!!currentUser?.pk}
-              staff={
-                <EventStaffSection
-                  event={event}
-                  access={eventOrgAccess}
-                  hasDiscordServer={!!eventOrg?.discord_server_id}
-                />
-              }
-            />
-            {isAdmin && event.event_repeater && (
-              <div className="mt-4">
-                <SubscriberList repeaterId={event.event_repeater} />
-              </div>
-            )}
-          </TabsContent>
-
-          <TabsContent value="signups">
-            <EventSignupsTab
-              signups={activeSignups}
-              seatRosters={event.rosters ?? []}
-              allSignups={signups ?? []}
-              spotTransfer={spotTransfer}
-              autoApprove={event.auto_approve}
-              isAdmin={isAdmin}
-              signupActions={signupActions}
-              organization={eventOrg}
-              currentUserId={currentUser?.pk}
-              staffReasonPolicy={event.staff_reason_policy}
-              conductMemberFor={conductMemberFor}
-              restrictionFor={restrictionFor}
-              eventId={event.id}
-              orgId={event.organization}
-              hasDiscordServer={!!eventOrg?.discord_server_id}
-              state={event.state}
-              signupCloseMode={event.signup_close_mode}
-              eventTimezone={event.timezone}
-              onShowHistory={setHistoryFor}
-            />
-          </TabsContent>
-
-          <TabsContent value="tentative">
-            <EventSignupsTab
-              signups={tentativeSignups}
-              spotTransfer={spotTransfer}
-              isAdmin={isAdmin}
-              signupActions={signupActions}
-              organization={eventOrg}
-              currentUserId={currentUser?.pk}
-              staffReasonPolicy={event.staff_reason_policy}
-              conductMemberFor={conductMemberFor}
-              restrictionFor={restrictionFor}
-              state={event.state}
-              signupCloseMode={event.signup_close_mode}
-              eventTimezone={event.timezone}
-              onShowHistory={setHistoryFor}
-            />
-          </TabsContent>
-
-          <TabsContent value="waitlist">
-            <EventSignupsTab
-              signups={waitlistedSignups}
-              rosters={event.rosters ?? []}
-              spotTransfer={spotTransfer}
-              isAdmin={isAdmin}
-              signupActions={signupActions}
-              organization={eventOrg}
-              currentUserId={currentUser?.pk}
-              staffReasonPolicy={event.staff_reason_policy}
-              conductMemberFor={conductMemberFor}
-              restrictionFor={restrictionFor}
-              state={event.state}
-              signupCloseMode={event.signup_close_mode}
-              eventTimezone={event.timezone}
-              onShowHistory={setHistoryFor}
-            />
-          </TabsContent>
-
-          <TabsContent value="removed">
-            <EventSignupsTab
-              signups={removedSignups}
-              isAdmin={isAdmin}
-              signupActions={signupActions}
-              organization={eventOrg}
-              currentUserId={currentUser?.pk}
-              staffReasonPolicy={event.staff_reason_policy}
-              conductMemberFor={conductMemberFor}
-              state={event.state}
-              signupCloseMode={event.signup_close_mode}
-              eventTimezone={event.timezone}
-              onShowHistory={setHistoryFor}
-            />
-          </TabsContent>
-
-          {(isAdmin || canManageChannels) && (
-            <TabsContent value="discord">
-              <EventDiscordTab
+            <TabsContent value="details">
+              <EventOpsNoticesSlot event={event} />
+              <EventConductSection
                 event={event}
-                isAdmin={isAdmin}
-                guildId={eventOrg?.discord_server_id ?? null}
-                canCheckPermissions={isAdmin && Boolean(eventOrg)}
+                org={eventOrg ?? undefined}
+                access={eventOrgAccess}
               />
+              <EventLeadershipSection event={event} access={eventOrgAccess} />
+              <EventSurveySelection eventId={event.id} access={surveyAccess} />
+              <EventDetailsTab
+                event={event}
+                signedIn={!!currentUser?.pk}
+                staff={
+                  <EventStaffSection
+                    event={event}
+                    access={eventOrgAccess}
+                    hasDiscordServer={!!eventOrg?.discord_server_id}
+                  />
+                }
+              />
+              {isAdmin && event.event_repeater && (
+                <div className="mt-4">
+                  <SubscriberList repeaterId={event.event_repeater} />
+                </div>
+              )}
             </TabsContent>
-          )}
 
-          {isAdmin && currentUser && (
-            <TabsContent value="history">
-              <SignupHistorySection
-                eventId={event.id}
+            <TabsContent value="signups">
+              <EventSignupsTab
+                surface="board"
+                signups={activeSignups}
+                seatRosters={event.rosters ?? []}
+                allSignups={signups ?? []}
+                autoApprove={event.auto_approve}
                 isAdmin={isAdmin}
+                conductMemberFor={conductMemberFor}
+                restrictionFor={restrictionFor}
+                eventId={event.id}
+                orgId={event.organization}
+                hasDiscordServer={!!eventOrg?.discord_server_id}
+                state={event.state}
+                signupCloseMode={event.signup_close_mode}
                 eventTimezone={event.timezone}
-                memberOptions={historyMemberOptions}
               />
             </TabsContent>
-          )}
-        </Tabs>
+
+            <TabsContent value="tentative">
+              <EventSignupsTab
+                surface="maybe"
+                signups={tentativeSignups}
+                isAdmin={isAdmin}
+                conductMemberFor={conductMemberFor}
+                restrictionFor={restrictionFor}
+                state={event.state}
+                signupCloseMode={event.signup_close_mode}
+                eventTimezone={event.timezone}
+              />
+            </TabsContent>
+
+            <TabsContent value="waitlist">
+              <EventSignupsTab
+                surface="maybe"
+                signups={waitlistedSignups}
+                rosters={event.rosters ?? []}
+                isAdmin={isAdmin}
+                conductMemberFor={conductMemberFor}
+                restrictionFor={restrictionFor}
+                state={event.state}
+                signupCloseMode={event.signup_close_mode}
+                eventTimezone={event.timezone}
+              />
+            </TabsContent>
+
+            <TabsContent value="removed">
+              <EventSignupsTab
+                surface="removed"
+                signups={removedSignups}
+                isAdmin={isAdmin}
+                conductMemberFor={conductMemberFor}
+                state={event.state}
+                signupCloseMode={event.signup_close_mode}
+                eventTimezone={event.timezone}
+              />
+            </TabsContent>
+
+            {(isAdmin || canManageChannels) && (
+              <TabsContent value="discord">
+                <EventDiscordTab
+                  event={event}
+                  isAdmin={isAdmin}
+                  guildId={eventOrg?.discord_server_id ?? null}
+                  canCheckPermissions={isAdmin && Boolean(eventOrg)}
+                />
+              </TabsContent>
+            )}
+
+            {isAdmin && currentUser && (
+              <TabsContent value="history">
+                <SignupHistorySection
+                  eventId={event.id}
+                  isAdmin={isAdmin}
+                  eventTimezone={event.timezone}
+                  memberOptions={historyMemberOptions}
+                />
+              </TabsContent>
+            )}
+          </Tabs>
+        </SignupActionsProvider>
       </div>
 
       <SignupHistorySheet
