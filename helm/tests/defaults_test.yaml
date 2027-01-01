@@ -210,6 +210,17 @@ tests:
           path: "spec.template.spec.containers[?(@.name == \"frontend\")].env"
           content: {name: SSR_API_URL, value: "http://backend:8000/api"}
 
+  - it: probes the frontend with a static file instead of a rendered page
+    template: templates/frontend.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - equal:
+          path: "spec.template.spec.containers[?(@.name == \"frontend\")].readinessProbe"
+          value: {httpGet: {path: /favicon.svg, port: 3000}}
+      - equal:
+          path: "spec.template.spec.containers[?(@.name == \"frontend\")].livenessProbe"
+          value: {httpGet: {path: /favicon.svg, port: 3000}}
+
   - it: renders the Service frontend on 3000
     template: templates/frontend.yaml
     documentSelector: {path: kind, value: Service}

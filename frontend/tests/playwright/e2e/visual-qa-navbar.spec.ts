@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, loginUser, test } from '../fixtures';
 
 const VIEWPORTS = [
@@ -20,6 +20,14 @@ async function settleNavbar(page: Page, locale: 'en' | 'es') {
     EXPECTED_LOGIN(locale),
   );
   await page.evaluate(() => document.fonts.ready);
+}
+
+/** The server renders these triggers, so a click can come before hydration. */
+async function openWith(trigger: Locator, panel: Locator) {
+  await expect(async () => {
+    if (!(await panel.isVisible())) await trigger.click();
+    await expect(panel).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
 }
 
 // 1. First-paint matrix (3 viewports × 2 locales = 6)
@@ -65,9 +73,10 @@ for (const locale of LOCALES) {
     const page = await ctx.newPage();
     await page.goto('/tournaments');
     await settleNavbar(page, locale);
-    await page.locator(MOBILE_TOGGLE).click();
-    // Verify the drawer actually opened before screenshotting.
-    await expect(page.locator('[role="dialog"]').first()).toBeVisible();
+    await openWith(
+      page.locator(MOBILE_TOGGLE),
+      page.locator('[role="dialog"]').first(),
+    );
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({
       path: `screenshots/i18n/mobile-drawer-${locale}.png`,
@@ -138,9 +147,8 @@ for (const locale of LOCALES) {
     const page = await ctx.newPage();
     await page.goto('/');
     await settleNavbar(page, locale);
-    await page.locator(`[aria-label="${ariaLabel}"]`).first().click();
     const panel = page.locator('[data-testid="nav-docs-panel"]');
-    await expect(panel).toBeVisible();
+    await openWith(page.locator(`[aria-label="${ariaLabel}"]`).first(), panel);
     await expect(panel).toHaveAttribute('role', 'dialog');
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({

@@ -49,11 +49,11 @@ spec:
               value: http://backend:8000/api
           readinessProbe:
             httpGet:
-              path: /
+              path: /favicon.svg
               port: 3000
           livenessProbe:
             httpGet:
-              path: /
+              path: /favicon.svg
               port: 3000
           resources:
             {{- include "draftforge.requireResources" (dict "name" "frontend" "res" .Values.frontend.resources) | nindent 12 }}

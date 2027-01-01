@@ -91,6 +91,8 @@ ARG VITE_SENTRY_DSN=
 ENV VITE_SENTRY_ENABLED=$VITE_SENTRY_ENABLED
 ENV VITE_SENTRY_DSN=$VITE_SENTRY_DSN
 RUN npm run build
+# A static page here would be served for every host before any loader runs.
+RUN test ! -e build/client/index.html && test ! -e build/client/about/index.html
 
 # ---- Runtime (production) ----
 FROM deps AS runtime
