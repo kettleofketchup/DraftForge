@@ -36,6 +36,7 @@ export const PLACEMENT_ACTIONS: ReadonlySet<string> = new Set([
   'swapped',
   'seat_granted',
   'seat_released',
+  'staff_placed',
 ]);
 
 export function staffReasonMode(

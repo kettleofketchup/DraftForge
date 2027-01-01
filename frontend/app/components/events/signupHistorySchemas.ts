@@ -26,6 +26,7 @@ export const SIGNUP_LEDGER_ACTIONS = [
   'event_cancelled',
   'seat_granted',
   'seat_released',
+  'staff_placed',
 ] as const;
 
 export type SignupLedgerAction = (typeof SIGNUP_LEDGER_ACTIONS)[number];

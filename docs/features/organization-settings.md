@@ -148,14 +148,14 @@ staff place members applies it once that screen uses the check.
 **Seating rules staff are warned about** lists the rules the policy applies to. All of them are
 ticked by default:
 
-| Code                         | Rule                                    |
-| ---------------------------- | --------------------------------------- |
-| `gate_outside`               | Outside the signup gate window          |
-| `gate_out_of_range`          | Outside the gate's allowed range        |
-| `over_capacity`              | Roster over capacity                    |
-| `special_seat_role_mismatch` | Special seat given to the wrong role    |
-| `maybe_special_seat`         | 'Maybe' member placed in a special seat |
-| `maybe_forced_main`          | 'Maybe' member forced into a main seat  |
+| Code                         | Rule                                         |
+| ---------------------------- | -------------------------------------------- |
+| `gate_outside`               | Outside a roster's skill gate                |
+| `gate_out_of_range`          | Outside every band of a roster's skill gate  |
+| `over_capacity`              | Roster over capacity                         |
+| `special_seat_role_mismatch` | Special seat given to the wrong role         |
+| `maybe_special_seat`         | 'Maybe' member placed in a special seat      |
+| `maybe_forced_main`          | 'Maybe' member forced into a main seat       |
 
 Eligibility and team rules (a missing Steam ID, MMR below the minimum, the stand-in cap
 and so on) are not in this list. They always ask staff to confirm with a reason, whatever

@@ -60,6 +60,7 @@ PLACEMENT_FIELDS: tuple[str, ...] = (
     "fill_tier",
     "placed_at",
     "placement_locked",
+    "forced",
 )
 
 
@@ -226,6 +227,7 @@ def apply_decision(
     signup.fill_tier = decision.fill_tier
     signup.placed_at = timezone.now()
     signup.placement_locked = False
+    signup.forced = False
     return ["status", "waitlist_position", *PLACEMENT_FIELDS]
 
 
@@ -270,6 +272,7 @@ def seat_on(signup: EventSignup, roster: EventRoster | None) -> list[str]:
     signup.fill_tier = None
     signup.placed_at = timezone.now()
     signup.placement_locked = False
+    signup.forced = False
     return list(PLACEMENT_FIELDS)
 
 
@@ -295,6 +298,7 @@ def clear_placement(signup: EventSignup) -> list[str]:
     signup.fill_tier = None
     signup.placed_at = None
     signup.placement_locked = False
+    signup.forced = False
     return list(PLACEMENT_FIELDS)
 
 
@@ -319,6 +323,7 @@ def sync_placement_from_status(signup: EventSignup, event: Event) -> list[str]:
         signup.placement = decision.placement
         signup.fill_tier = decision.fill_tier
         signup.placed_at = timezone.now()
+        signup.forced = False
         return list(PLACEMENT_FIELDS)
     if signup.placement == RosterPlacement.NONE and signup.roster_id is None:
         return []
@@ -338,15 +343,27 @@ def requeue_placement(signup: EventSignup, event: Event) -> list[str]:
     return _to_fill(signup, event, locked=False)
 
 
-def _to_fill(signup: EventSignup, event: Event, *, locked: bool) -> list[str]:
-    rosters = event_rosters(event)
-    roster = roster_of(signup, rosters)
-    distance = _classify_user(event, signup.user_id, rosters).distances[roster.pk]
+def _to_fill(
+    signup: EventSignup,
+    event: Event,
+    *,
+    locked: bool,
+    roster: EventRoster | None = None,
+    tier: int | None = None,
+) -> list[str]:
+    """None roster keeps the row's roster; None tier uses its gate distance there."""
+    if roster is None or tier is None:
+        rosters = event_rosters(event)
+        roster = roster_of(signup, rosters) if roster is None else roster
+        if tier is None:
+            distances = _classify_user(event, signup.user_id, rosters).distances
+            tier = distances[roster.pk] or 0
     signup.roster = roster
     signup.placement = RosterPlacement.FILL
-    signup.fill_tier = distance or 0
+    signup.fill_tier = tier
     signup.placed_at = timezone.now()
     signup.placement_locked = locked
+    signup.forced = False
     return list(PLACEMENT_FIELDS)
 
 

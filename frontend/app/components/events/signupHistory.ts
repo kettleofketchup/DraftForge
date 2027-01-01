@@ -30,6 +30,7 @@ export const SIGNUP_ACTION_LABELS: Record<SignupLedgerAction, string> = {
   event_cancelled: 'Event cancelled',
   seat_granted: 'Seat granted',
   seat_released: 'Seat released',
+  staff_placed: 'Placed by staff',
 };
 
 const titleCase = (slug: string): string => {
@@ -76,6 +77,7 @@ export const ACTION_TONE: Record<SignupLedgerAction, string> = {
   moved_event: TONE_INFO,
   seat_granted: TONE_SUCCESS,
   seat_released: TONE_WARNING,
+  staff_placed: TONE_SUCCESS,
 };
 
 export function actionTone(action: string): string {

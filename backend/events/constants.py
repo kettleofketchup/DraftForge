@@ -251,3 +251,4 @@ class SignupAction(models.TextChoices):
     VOICE_PRESENCE_SET = "voice_presence_set"
     SEAT_GRANTED = "seat_granted"
     SEAT_RELEASED = "seat_released"
+    STAFF_PLACED = "staff_placed"

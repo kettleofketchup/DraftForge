@@ -1,4 +1,5 @@
 import time
+from collections.abc import Callable
 from unittest.mock import patch
 
 from django.db import connection, transaction
@@ -9,12 +10,24 @@ from events.constants import (
     MultiRosterFit,
     RosterPlacement,
     SeatKind,
+    SignupAction,
     SignupStatus,
 )
-from events.models import EventRoster, EventRosterSeat, EventSignup
+from events.models import Event, EventRoster, EventRosterSeat, EventSignup
 from events.rosters.metrics import gate_org_user
-from events.rosters.placement import classify, decide_placement, event_rosters
+from events.rosters.placement import (
+    PLACEMENT_FIELDS,
+    _to_fill,
+    apply_decision,
+    classify,
+    clear_placement,
+    decide_placement,
+    event_rosters,
+    seat_on,
+    sync_placement_from_status,
+)
 from events.rosters.read_model import ready_check_population, roster_view
+from events.signups.ledger import PLACEMENT_ACTIONS
 from events.tests.rosters.helpers import RosterTestCase, mmr_gate, roster
 
 HIGH = roster("high", 2, [mmr_gate(min=4000)])
@@ -199,6 +212,69 @@ class PlacementTests(RosterTestCase):
         self.assertEqual(
             client.get(f"/api/events/{event.pk}/rosters/").status_code, 403
         )
+
+
+@patch("events.discord.notify_signup_changed")
+class StaffPlacementFoundationsTests(RosterTestCase):
+    def _forced_row(self) -> tuple[Event, EventSignup]:
+        event = self.make_event(max_players=5)
+        signup = self.rsvp(event, self.make_user())
+        EventSignup.objects.filter(pk=signup.pk).update(forced=True)
+        return event, self.fresh(signup)
+
+    def test_staff_placed_action_is_placement_action(self, _notify: object) -> None:
+        self.assertIn(SignupAction.STAFF_PLACED, PLACEMENT_ACTIONS)
+
+    def test_forced_in_placement_fields(self, _notify: object) -> None:
+        self.assertIn("forced", PLACEMENT_FIELDS)
+
+    def test_engine_writers_reset_forced(self, _notify: object) -> None:
+        def sync_waitlisted(signup: EventSignup, event: Event) -> list[str]:
+            signup.status = SignupStatus.WAITLISTED
+            signup.placement = RosterPlacement.NONE
+            signup.roster = None
+            return sync_placement_from_status(signup, event)
+
+        writers: dict[str, Callable[[EventSignup, Event], list[str]]] = {
+            "seat_on": lambda s, e: seat_on(s, s.roster),
+            "clear_placement": lambda s, e: clear_placement(s),
+            "_to_fill": lambda s, e: _to_fill(s, e, locked=False),
+            "apply_decision": lambda s, e: apply_decision(
+                s,
+                decide_placement(e, s.user_id),
+                seated_status=SignupStatus.APPROVED,
+                event=e,
+            ),
+            "sync_placement_from_status": sync_waitlisted,
+        }
+        for name, write in writers.items():
+            with self.subTest(writer=name):
+                event, signup = self._forced_row()
+                self.assertTrue(signup.forced)
+                fields = write(signup, event)
+                self.assertIs(signup.forced, False)
+                self.assertIn("forced", fields)
+
+    def test_to_fill_explicit_roster_and_tier(self, _notify: object) -> None:
+        event = self.gated_event(
+            roster("a", 2, [mmr_gate(max=3500)]),
+            roster("b", 2, [mmr_gate(min=4000)]),
+        )
+        a, b = event_rosters(event)
+        signup = self.rsvp(event, self.member(3000))
+
+        signup.roster = None
+        _to_fill(signup, event, locked=False, roster=b, tier=0)
+        self.assertEqual((signup.roster_id, signup.fill_tier), (b.pk, 0))
+
+        signup.roster = None
+        _to_fill(signup, event, locked=False)
+        self.assertEqual((signup.roster_id, signup.fill_tier), (a.pk, 0))
+
+        signup.roster = b
+        _to_fill(signup, event, locked=True)
+        self.assertEqual((signup.roster_id, signup.fill_tier), (b.pk, 2))
+        self.assertTrue(signup.placement_locked)
 
 
 @patch("events.discord.notify_signup_changed")

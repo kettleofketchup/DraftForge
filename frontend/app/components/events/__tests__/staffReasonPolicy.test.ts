@@ -62,6 +62,7 @@ describe('staffReasonMode', () => {
       'seat_granted',
       'seat_released',
       'staff_added',
+      'staff_placed',
       'swapped',
       'transferred_in',
       'transferred_out',

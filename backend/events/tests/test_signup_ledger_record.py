@@ -264,6 +264,7 @@ class ActorTest(EventTestCase):
                     SignupAction.SWAPPED,
                     SignupAction.SEAT_GRANTED,
                     SignupAction.SEAT_RELEASED,
+                    SignupAction.STAFF_PLACED,
                 }
             ),
         )
