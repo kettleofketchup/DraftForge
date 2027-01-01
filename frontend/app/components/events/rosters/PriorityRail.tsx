@@ -28,7 +28,6 @@ export function PriorityRail({
       {groups.map((group) => {
         const hex = discordColorHex(group.color);
         const filled = group.seats.filter((s) => s.signup !== null).length;
-        const open = group.seats.filter((s) => s.signup === null);
         return (
           <div
             key={group.groupKey}
@@ -63,10 +62,11 @@ export function PriorityRail({
               rows={rows}
               context="priority"
               rosterKey={key}
+              seatOf={(entry) =>
+                group.seats.find((s) => s.signup === entry.signup)
+              }
             />
-            {open.length > 0 && (
-              <SeatTiles seats={open} seatActions={seatActions} />
-            )}
+            <SeatTiles seats={group.seats} seatActions={seatActions} />
           </div>
         );
       })}

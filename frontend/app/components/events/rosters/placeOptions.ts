@@ -34,7 +34,8 @@ export type PlaceOptionsContext = {
     roster: RosterListView,
     signup: EventSignupType,
   ) => void;
-  approve: () => void;
+  /** Present only when the row's Approve action is enabled. */
+  approve?: () => void;
 };
 
 export type PlaceOptionsFn = (
@@ -80,6 +81,7 @@ export const defaultPlaceOptions: PlaceOptionsFn = (
   }
   const roster = rosters[0];
   if (
+    ctx.approve &&
     !held &&
     roster &&
     (roster.open_seats === null || roster.open_seats > 0)

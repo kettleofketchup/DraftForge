@@ -132,7 +132,7 @@ export function RosterColumn({
 }) {
   const tiles = mainSeatTiles(roster, hasPriority);
   const entries = mainEntries(roster, hasPriority);
-  const allSeats = [...roster.seats, ...roster.held];
+  const allSeats = [...tiles, ...roster.held];
   const filled = allSeats.filter((s) => s.signup !== null).length;
   const showPanel =
     seatActions.canChange || tiles.length > 0 || roster.held.length > 0;

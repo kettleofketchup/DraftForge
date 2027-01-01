@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -132,6 +133,7 @@ function renderBoard(
       </TooltipProvider>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const board = () => screen.findByTestId('roster-board');
@@ -280,6 +282,47 @@ describe('RosterBoard', () => {
     );
   });
 
+  it('lets staff release an occupied priority seat from the rail', async () => {
+    const occupant = makeEntry({
+      seat_kind: 'priority',
+      in_special_seat: true,
+    });
+    const taken = makeSeat({
+      kind: 'priority',
+      role_id: '111',
+      role_name: 'Support',
+      signup: occupant.signup,
+    });
+    const open = makeSeat({ kind: 'priority', role_id: '111' });
+    const captain = makeSeat({ kind: 'captain' });
+    renderBoard(
+      makeView({
+        rosters: [
+          makeRoster({
+            key: 'main',
+            main: [occupant],
+            seats: [taken, open, captain],
+          }),
+        ],
+      }),
+    );
+    await board();
+    const group = screen.getByTestId('roster-priority-main-111');
+    expect(
+      within(group).getByTestId(`roster-seat-release-${taken.id}`),
+    ).toBeTruthy();
+    expect(
+      within(group).getByTestId(`roster-seat-grant-${open.id}`),
+    ).toBeTruthy();
+    const row = within(group).getByTestId(`board-row-${occupant.signup}`);
+    expect(
+      within(row).getByTestId(`roster-seat-chip-${taken.id}`),
+    ).toBeTruthy();
+    expect(screen.getByTestId('roster-seats-count').textContent).toBe(
+      '0 of 1 filled',
+    );
+  });
+
   it('heads priority groups by role name with a role colour swatch', async () => {
     renderBoard(
       makeView({
@@ -413,6 +456,26 @@ describe('RosterBoard', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it('omits Approve when the row approve action is disabled', async () => {
+    const waiting = makeEntry({ status: 'waitlisted' });
+    const view = makeView({
+      rosters: [makeRoster({ key: 'main', fill: [waiting], open_seats: 3 })],
+    });
+    const placeOptions = vi.fn<PlaceOptionsFn>(() => []);
+    renderBoard(view, {
+      placeOptions,
+      signups: [makeSignup(waiting, { placement: 'awaiting_sort' })],
+    });
+    await board();
+    expect(placeOptions).toHaveBeenCalled();
+    expect(placeOptions.mock.calls[0][3].approve).toBeUndefined();
+    cleanup();
+    placeOptions.mockClear();
+    renderBoard(view, { placeOptions, signups: [makeSignup(waiting)] });
+    await board();
+    expect(placeOptions.mock.calls[0][3].approve).toBeTypeOf('function');
+  });
+
   it('disables Sort / Place on an awaiting row when nothing can be placed', async () => {
     const awaiting = makeEntry({ status: 'waitlisted' });
     renderBoard(makeView({ awaiting_sort: [awaiting] }));
@@ -531,6 +594,21 @@ describe('RosterBoard', () => {
     getView.mockResolvedValue(makeView());
     fireEvent.click(retry);
     expect(await screen.findByTestId('roster-board')).toBeTruthy();
+    expect(getView).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the board and shows a notice when a refetch fails', async () => {
+    const client = renderBoard(
+      makeView({ rosters: [makeRoster({ key: 'main', main: [makeEntry()] })] }),
+    );
+    await board();
+    expect(screen.queryByTestId('roster-board-stale')).toBeNull();
+    getView.mockRejectedValueOnce(new Error('refetch'));
+    await act(() => client.refetchQueries());
+    const notice = await screen.findByTestId('roster-board-stale');
+    expect(within(notice).getByTestId('roster-board-stale-retry')).toBeTruthy();
+    expect(screen.queryByTestId('roster-board-error')).toBeNull();
+    expect(screen.getByTestId('roster-main-main')).toBeTruthy();
     expect(getView).toHaveBeenCalledTimes(2);
   });
 

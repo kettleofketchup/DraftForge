@@ -143,6 +143,20 @@ describe('defaultPlaceOptions', () => {
   });
 });
 
+describe('defaultPlaceOptions without approve', () => {
+  it('omits Approve when the row has no enabled approve action', () => {
+    const entry = makeEntry({ status: 'waitlisted' });
+    expect(
+      defaultPlaceOptions(
+        makeSignup(entry),
+        entry,
+        makeView({ rosters: [makeRoster({ open_seats: 1 })] }),
+        ctx({ approve: undefined }),
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe('placeDisabledHint', () => {
   it('appends the held approve hint per hold kind', () => {
     const awaiting = placeDisabledHint('awaiting');

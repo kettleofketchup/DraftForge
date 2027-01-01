@@ -292,14 +292,14 @@ export function RosterBoard({
           return undefined;
         const signup = joined.get(entry.signup);
         if (!signup) return undefined;
+        const approve = rowActions(signup).find(
+          (a) => a.id === 'approve' && !a.disabled,
+        );
         const options = placeOptions(signup, entry, view, {
           rosterKey,
           canPlace,
           openGrant,
-          approve: () =>
-            rowActions(signup)
-              .find((a) => a.id === 'approve' && !a.disabled)
-              ?.run(),
+          approve: approve?.run,
         });
         return {
           options,
@@ -320,7 +320,7 @@ export function RosterBoard({
   ]);
 
   if (query.isPending) return <BoardLoading />;
-  if (query.isError || !view || !rows) {
+  if (!view || !rows) {
     return (
       <div
         data-testid="roster-board-error"
@@ -344,6 +344,25 @@ export function RosterBoard({
     <div data-testid="roster-board" className="flex flex-col gap-6">
       {headerActions && (
         <div className="flex flex-wrap justify-end gap-2">{headerActions}</div>
+      )}
+      {query.isError && (
+        <div
+          data-testid="roster-board-stale"
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-base-300 px-3 py-2 text-sm text-muted-foreground"
+        >
+          <span>
+            Could not refresh the roster. Showing the last loaded view.
+          </span>
+          <SecondaryButton
+            size="sm"
+            data-testid="roster-board-stale-retry"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            Retry
+          </SecondaryButton>
+        </div>
       )}
       {view.rosters.map((roster) => {
         const hasPriority = hasPrioritySeats(roster);
