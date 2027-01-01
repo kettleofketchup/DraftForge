@@ -170,7 +170,7 @@ in `/var/cache/nginx/ssr`, inside the container (no volume). Dev/test and unset 
 unknown environments bypass both cache reads and writes (`X-Cache-Status: BYPASS`),
 so fresh navigations see live HMR changes without restarting the frontend. SSR itself
 remains enabled. The production cache key is
-`frontend build id | URI | query | locale | has-session`:
+`frontend build id | host | URI | query | locale | has-session`:
 
 - Each release ships new hashed `/assets/*` files and a new React Router manifest, and
   the old ones are gone from the new frontend container. HTML cached from the previous
@@ -186,6 +186,12 @@ remains enabled. The production cache key is
   (5 s) its watcher checks the id and the `frontend`/`backend` addresses, and reloads when
   either changes. The address is not part of the key: Docker gives a recreated container
   the address its predecessor just released.
+- nginx tells the frontend which locale it put in the key (`X-DF-Cache-Locale`,
+  overwriting any client value). The frontend leaves out its `df-locale` cookie on a first
+  visit only when it renders that same locale, so first visits are cached. A page whose
+  language and key disagree carries the cookie and is never stored.
+- No page is prerendered, `/` and `/about` included: a static file would be served for
+  every host. The image build fails if it finds one.
 - `X-Frontend-Build` on a page shows the id nginx keyed it under.
 - No id (an older frontend image, an unwritable volume, an older nginx image) turns the
   cache off (`X-Cache-Status: BYPASS`).
@@ -210,11 +216,12 @@ checks the key and bypass rules. It runs this template, `entrypoint.sh` and
 shared volume:
 
 - A response to `?q=a` is cached and never served for `?q=b` or the bare path.
-- Locale and session each get their own entry.
+- Host, locale and session each get their own entry.
 - Production-mode fixtures explicitly set `NODE_ENV=production` and key on the manifest hash.
 - Dev/test requests bypass the cache even with an unchanged build id, without a restart.
 - A replaced frontend container gets no old HTML.
 - A new build id re-keys even when the address stays the same.
+- A first visit without cookies is cached, and the frontend is told the locale in the key.
 - `Set-Cookie`, `Cache-Control: no-store` and a missing build id all skip the cache.
 
 It needs docker and takes about 10 s.
