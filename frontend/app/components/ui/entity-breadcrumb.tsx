@@ -16,6 +16,7 @@ const TYPE_CONFIG: Record<EntityType, { label: string; listHref: string }> = {
   'event-series': { label: 'Event Series', listHref: '/events' },
   event: { label: 'Event', listHref: '/events' },
   tournament: { label: 'Tournament', listHref: '/tournaments' },
+  season: { label: 'Season', listHref: '/leagues' },
 };
 
 export type EntityType =
@@ -23,7 +24,8 @@ export type EntityType =
   | 'league'
   | 'event-series'
   | 'event'
-  | 'tournament';
+  | 'tournament'
+  | 'season';
 
 export interface BreadcrumbSegment {
   type: EntityType;

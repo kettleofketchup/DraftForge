@@ -4,7 +4,14 @@
  * Import: import { ENTITY_ICONS, EntityIcon } from '~/components/ui/entity-icons';
  */
 
-import { Building2, CalendarDays, Repeat, Swords, Trophy } from 'lucide-react';
+import {
+  Building2,
+  CalendarDays,
+  CalendarRange,
+  Repeat,
+  Swords,
+  Trophy,
+} from 'lucide-react';
 import { cn } from '~/lib/utils';
 import type { EntityType } from './entity-breadcrumb';
 
@@ -14,6 +21,7 @@ export const ENTITY_ICONS: Record<EntityType, typeof Building2> = {
   'event-series': Repeat,
   event: CalendarDays,
   tournament: Swords,
+  season: CalendarRange,
 };
 
 interface EntityIconProps {
