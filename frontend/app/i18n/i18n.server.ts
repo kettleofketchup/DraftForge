@@ -35,12 +35,23 @@ export const i18nServer = new RemixI18Next({
   },
 });
 
+// The locale nginx put in its SSR cache key ($df_locale). nginx stores no
+// response with a Set-Cookie, so a page in another language must carry one.
+const CACHE_LOCALE_HEADER = 'X-DF-Cache-Locale';
+
 export async function resolveRequestLocale(
   request: Request,
 ): Promise<{ locale: SupportedLocale; setCookie: string | null }> {
   const locale = (await i18nServer.getLocale(request)) as SupportedLocale;
   const existing = readLocaleCookie(request.headers.get('Cookie'));
-  if (existing.locale === locale && !existing.needsRewrite)
-    return { locale, setCookie: null };
+  const cacheLocale = request.headers.get(CACHE_LOCALE_HEADER);
+  const isStored = existing.locale === locale && !existing.needsRewrite;
+  const isFirstVisit =
+    !existing.locale && !new URL(request.url).searchParams.get('lang');
+  const canSkipCookie =
+    cacheLocale === null
+      ? isStored
+      : cacheLocale === locale && (isStored || isFirstVisit);
+  if (canSkipCookie) return { locale, setCookie: null };
   return { locale, setCookie: await localeCookie.serialize(locale) };
 }

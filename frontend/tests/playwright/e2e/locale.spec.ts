@@ -36,10 +36,7 @@ test.describe('navbar i18n — anonymous @cicd', () => {
     expect(errors, 'unexpected runtime errors').toEqual([]);
   });
 
-  test('?lang=es writes df-locale cookie even on prerendered /', async ({
-    page,
-    context,
-  }) => {
+  test('?lang=es writes df-locale cookie on /', async ({ page, context }) => {
     const errors = attachErrorCapture(page);
     await page.goto('/?lang=es');
     await expect(page.locator(LOGIN_BUTTON)).toHaveAccessibleName(ES_LOGIN);
@@ -146,9 +143,7 @@ test.describe('navbar i18n — anonymous @cicd', () => {
     await ctx.close();
   });
 
-  // Prerendered HTML is shared by every visitor, so it cannot carry auth UI;
-  // the navbar paints the login button only after mount.
-  test('prerendered / keeps the auth slot neutral in HTML, then shows Spanish login', async ({
+  test('/ ships Spanish login in its first HTML and sets no locale cookie', async ({
     browser,
   }) => {
     const ctx = await browser.newContext({ locale: 'es-ES' });
@@ -156,8 +151,11 @@ test.describe('navbar i18n — anonymous @cicd', () => {
     const errors = attachErrorCapture(page);
     const response = await page.goto('/');
     const html = (await response?.text()) ?? '';
-    expect(html).not.toContain('data-testid="navbarLoginButton"');
+    expect(html).toContain('data-testid="navbarLoginButton"');
+    expect(html).toContain(ES_LOGIN);
     await expect(page.locator(LOGIN_BUTTON)).toHaveAccessibleName(ES_LOGIN);
+    const cookies = await ctx.cookies();
+    expect(cookies.map((c) => c.name)).not.toContain('df-locale');
     expect(errors).toEqual([]);
     await ctx.close();
   });
