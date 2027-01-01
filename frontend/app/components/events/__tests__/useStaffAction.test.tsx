@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { StaffReasonDialog } from '../StaffReasonDialog';
 import type { StaffReasonPolicy } from '../schemas';
+import { OverrideCancelledError } from '../useOverridePromise';
 import { useStaffAction } from '../useStaffAction';
 
 const { toastError, info } = vi.hoisted(() => ({
@@ -153,6 +154,35 @@ describe('useStaffAction', () => {
     await act(async () => {
       expect(await result).toBe(true);
     });
+  });
+
+  it('treats an override cancel from run as a quiet non-success', async () => {
+    toastError.mockClear();
+    const actions = setup();
+    const fire = vi.fn().mockRejectedValue(new OverrideCancelledError('x'));
+    await act(async () => {
+      expect(await actions().run('approve', signup, fire)).toBe(false);
+    });
+    expect(toastError).not.toHaveBeenCalled();
+    expect(actions().isOpen).toBe(false);
+  });
+
+  it('closes the dialog without a server error on an override cancel', async () => {
+    toastError.mockClear();
+    const actions = setup('placements');
+    const fire = vi.fn().mockRejectedValue(new OverrideCancelledError('x'));
+    let result!: Promise<boolean>;
+    act(() => {
+      result = actions().run('demote', signup, fire);
+    });
+    await submit('why');
+    await act(async () => {
+      expect(await result).toBe(false);
+    });
+    expect(actions().isOpen).toBe(false);
+    expect(actions().dialogProps.serverError).toBeUndefined();
+    expect(screen.queryByText('x')).not.toBeInTheDocument();
+    expect(toastError).not.toHaveBeenCalled();
   });
 
   describe('dispatch', () => {

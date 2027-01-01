@@ -3,12 +3,17 @@ import { toast } from 'sonner';
 import { isStaffReasonRequiredError } from '~/components/api/overridesAPI';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
-import type { StaffReasonDialogProps } from './StaffReasonDialog';
 import type { EventSignupType, StaffReasonPolicy } from './schemas';
+import type { StaffReasonDialogProps } from './StaffReasonDialog';
 import { staffReasonMode, type StaffSignupAction } from './staffReasonPolicy';
+import { isOverrideCancelled } from './useOverridePromise';
 
 const log = getLogger('useStaffAction');
 const REQUIRED_MESSAGE = 'A reason is required for this change.';
+
+function logCancelled(action: StaffSignupAction, signupId?: number) {
+  log.info('Staff action override cancelled', { action, signupId });
+}
 
 type Fire = (reason?: string) => Promise<unknown>;
 type ActionOptions = {
@@ -132,6 +137,10 @@ export function useStaffAction({
       await fire(opts.reason);
       return true;
     } catch (error) {
+      if (isOverrideCancelled(error)) {
+        logCancelled(options.action, options.signupId);
+        return false;
+      }
       if (isStaffReasonRequiredError(error))
         return (
           (await askAfterReasonRequired(options, opts.reason, false)) !== null
@@ -157,7 +166,9 @@ export function useStaffAction({
       reason = collected;
     }
     fire(reason).catch((error: unknown) => {
-      if (isStaffReasonRequiredError(error))
+      if (isOverrideCancelled(error))
+        logCancelled(options.action, options.signupId);
+      else if (isStaffReasonRequiredError(error))
         void askAfterReasonRequired(options, reason, true);
       else
         toast.error(
@@ -211,6 +222,11 @@ export function useStaffAction({
         finish(reason);
         return true;
       } catch (error) {
+        if (isOverrideCancelled(error)) {
+          logCancelled(current.action, current.signupId);
+          finish(null);
+          return true;
+        }
         const reasonRequired = isStaffReasonRequiredError(error);
         if (reasonRequired) {
           log.info('Staff reason required by server', {
