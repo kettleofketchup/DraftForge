@@ -64,6 +64,7 @@ import {
   type StaffSignupAction,
 } from '~/components/events/staffReasonPolicy';
 import { startTournamentErrorMessage } from '~/components/events/startTournamentError';
+import { useApproveOverride } from '~/components/events/useApproveOverride';
 import { useSignupOverride } from '~/components/events/useSignupOverride';
 import { useStaffAction } from '~/components/events/useStaffAction';
 import { toGameType } from '~/components/game/constants';
@@ -128,6 +129,7 @@ export default function RollCallPage() {
   const signupActions = useSignupActionMutations(id ?? 0);
   const { fire, dialogProps: overrideDialogProps } =
     useSignupOverride(signupActions);
+  const approveOverride = useApproveOverride(signupActions.approve.mutateAsync);
   const currentUserId = useUserStore((state) => state.currentUser?.pk);
   const {
     dispatch,
@@ -276,6 +278,7 @@ export default function RollCallPage() {
         cancelSignup ||
         staffActionIsOpen ||
         overrideDialogProps.open ||
+        approveOverride.dialogProps.open ||
         showStartConfirm
       )
         return;
@@ -334,6 +337,7 @@ export default function RollCallPage() {
     cancelSignup,
     staffActionIsOpen,
     overrideDialogProps.open,
+    approveOverride.dialogProps.open,
     showStartConfirm,
   ]);
 
@@ -568,11 +572,10 @@ export default function RollCallPage() {
             'approve',
             target,
             (r) =>
-              signupActions.approve.mutateAsync({
-                id: signupId,
-                mmr,
-                reason: r,
-              }),
+              approveOverride.approve(
+                { id: signupId, mmr, name: DisplayName(target) },
+                r,
+              ),
             { reason },
           );
           if (success) {
@@ -586,6 +589,10 @@ export default function RollCallPage() {
       <StaffReasonDialog {...dialogProps} />
       <OverrideWarningDialog
         {...overrideDialogProps}
+        organization={eventOrg ?? null}
+      />
+      <OverrideWarningDialog
+        {...approveOverride.dialogProps}
         organization={eventOrg ?? null}
       />
 

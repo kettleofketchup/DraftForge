@@ -1,6 +1,7 @@
 import { Armchair, Crown, Lock, Star, type LucideIcon } from 'lucide-react';
 import { z } from 'zod';
 import type { EventRosterOut } from '~/components/events/rosters.generated';
+import type { EventSignupType } from '~/components/events/schemas';
 
 export type SeatKind = 'reserved' | 'held' | 'captain' | 'priority';
 
@@ -29,6 +30,13 @@ export const SEAT_KIND_ICONS: Record<SeatKind, LucideIcon> = {
 /** Mirrors backend/events/discord/embeds.py `_seat_name`. */
 export function seatName(seat: Pick<SeatLike, 'kind' | 'label'>): string {
   return seat.label || SEAT_KIND_LABELS[seat.kind];
+}
+
+/** Mirrors backend/events/rosters/seat_grant.py `may_take_special_seat`. */
+export function isMaybeSignup(
+  signup: Pick<EventSignupType, 'status' | 'commitment'>,
+): boolean {
+  return signup.status === 'tentative' || signup.commitment === 'maybe';
 }
 
 /** Each occupied special seat by the signup sitting in it. */

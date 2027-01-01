@@ -51,6 +51,7 @@ import {
 } from '~/components/events/signupPartitions';
 import { signupRowMmr } from '~/components/events/signupRowMmr';
 import { staffReasonMode } from '~/components/events/staffReasonPolicy';
+import { useApproveOverride } from '~/components/events/useApproveOverride';
 import { useSignupOverride } from '~/components/events/useSignupOverride';
 import { useStaffAction } from '~/components/events/useStaffAction';
 import {
@@ -237,6 +238,8 @@ export function EventSignupsTab({
   const entityContext = useMemo(() => ({ orgId }), [orgId]);
   const { mutateAsync: adminAdd } = signupActions.adminAdd;
   const placement = useStaffPlacement(adminAdd);
+  const { mutateAsync: approveSignup } = signupActions.approve;
+  const approveOverride = useApproveOverride(approveSignup);
   const rows: WaitlistRow[] = useMemo(
     () =>
       rosters === undefined
@@ -335,6 +338,7 @@ export function EventSignupsTab({
           rosters={seatRosters}
           signups={allSignups ?? signups}
           canChange={staffCanPlace(state, signupCloseMode)}
+          organization={organization}
         />
       )}
       {isAdmin && eventId && staffCanPlace(state, signupCloseMode) && (
@@ -817,11 +821,10 @@ export function EventSignupsTab({
             'approve',
             liveApprovalSignup,
             (r) =>
-              signupActions.approve.mutateAsync({
-                id: signupId,
-                mmr,
-                reason: r,
-              }),
+              approveOverride.approve(
+                { id: signupId, mmr, name: playerName },
+                r,
+              ),
             { reason },
           );
           if (!success) return false;
@@ -944,6 +947,10 @@ export function EventSignupsTab({
       />
       <OverrideWarningDialog
         {...placement.dialogProps}
+        organization={organization ?? null}
+      />
+      <OverrideWarningDialog
+        {...approveOverride.dialogProps}
         organization={organization ?? null}
       />
     </div>
