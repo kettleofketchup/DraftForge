@@ -43,11 +43,12 @@ import {
   GrantSeatInSchema,
   HoldSeatInSchema,
   ReleaseSeatInSchema,
-  RosterSeatViewSchema,
+  RosterViewSchema,
   type EventRosterSeatOut,
   type GrantSeatIn,
   type HoldSeatIn,
   type ReleaseSeatIn,
+  type RosterView,
 } from '~/components/events/rosters.generated';
 
 import { getLogger } from '~/lib/logger';
@@ -413,26 +414,10 @@ const rosterSeatChangeSchema = z.object({
 });
 export type RosterSeatChange = z.infer<typeof rosterSeatChangeSchema>;
 
-const staffRosterSeatsSchema = z.object({
-  rosters: z.array(
-    z.object({
-      id: z.number(),
-      key: z.string(),
-      name: z.string(),
-      open_seats: z.number().nullable(),
-      seats: z.array(RosterSeatViewSchema),
-      held: z.array(RosterSeatViewSchema),
-    }),
-  ),
-});
-export type StaffRosterSeats = z.infer<typeof staffRosterSeatsSchema>;
-
-/** Staff roster view: every special seat, with who a held seat is kept for. */
-export async function getStaffRosterSeats(
-  eventId: number,
-): Promise<StaffRosterSeats> {
+/** Per-roster board: main, fill, seats and held, plus the holding panels. */
+export async function getRosterView(eventId: number): Promise<RosterView> {
   const { data } = await axios.get(`/events/${eventId}/rosters/`);
-  return staffRosterSeatsSchema.parse(data);
+  return RosterViewSchema.parse(data);
 }
 
 export async function holdRosterSeat(

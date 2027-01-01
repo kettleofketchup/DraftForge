@@ -6,7 +6,6 @@ import {
 } from '@tanstack/react-query';
 import {
   cancelRosterSeatHold,
-  getStaffRosterSeats,
   grantRosterSeat,
   holdRosterSeat,
   releaseRosterSeat,
@@ -14,26 +13,35 @@ import {
 import type {
   GrantSeatIn,
   ReleaseSeatIn,
+  RosterView,
 } from '~/components/events/rosters.generated';
 import { invalidateSignupHistory } from '~/hooks/useEvent';
-
-export const staffRosterSeatsKey = (eventId: number) =>
-  ['event-roster-seats', eventId] as const;
+import { rosterBoardQuery } from './useRosterBoard';
 
 function invalidateSeats(queryClient: QueryClient, eventId: number): void {
   void queryClient.invalidateQueries({ queryKey: ['event', eventId] });
   void queryClient.invalidateQueries({ queryKey: ['event-signups', eventId] });
-  void queryClient.invalidateQueries({
-    queryKey: staffRosterSeatsKey(eventId),
-  });
   invalidateSignupHistory(queryClient, eventId);
 }
 
-/** Staff-only: every roster's special seats, with who a held seat is for. */
+function selectSeats(view: RosterView) {
+  return {
+    rosters: view.rosters.map(({ id, key, name, open_seats, seats, held }) => ({
+      id,
+      key,
+      name,
+      open_seats,
+      seats,
+      held,
+    })),
+  };
+}
+
+/** Every roster's special seats; who a held seat is for reaches staff only. */
 export function useStaffRosterSeats(eventId: number, enabled: boolean) {
   return useQuery({
-    queryKey: staffRosterSeatsKey(eventId),
-    queryFn: () => getStaffRosterSeats(eventId),
+    ...rosterBoardQuery(eventId),
+    select: selectSeats,
     enabled,
   });
 }
