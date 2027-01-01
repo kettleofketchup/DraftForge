@@ -19,6 +19,7 @@ const ACTIONS: StaffSignupAction[] = [
   'reinstate',
   'void_withdrawal',
   'transfer',
+  'place',
 ];
 
 const FROM_STATUSES = ['waitlisted', 'rsvp', 'pending'] as const;
@@ -38,6 +39,7 @@ function expected(
       'reinstate',
       'void_withdrawal',
       'transfer',
+      'place',
     ].includes(action) ||
     (action === 'approve' && fromStatus === 'waitlisted');
   return placement ? 'required' : 'optional';
@@ -82,6 +84,7 @@ describe('staffReasonMode', () => {
       reinstate: 'reinstated',
       void_withdrawal: 'voided_withdrawal',
       transfer: 'transferred_out',
+      place: 'staff_placed',
     });
   });
 

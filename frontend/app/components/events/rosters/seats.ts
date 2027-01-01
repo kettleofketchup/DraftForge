@@ -1,5 +1,6 @@
 import { Armchair, Crown, Lock, Star, type LucideIcon } from 'lucide-react';
 import { z } from 'zod';
+import { OVERRIDE_REASON_MAX_LENGTH } from '~/components/api/overridesAPI';
 import type { EventRosterOut } from '~/components/events/rosters.generated';
 import type { EventSignupType } from '~/components/events/schemas';
 
@@ -85,3 +86,26 @@ export const holdSeatFormSchema = z.object({
     .max(HOLD_NOTE_MAX_LENGTH),
 });
 export type HoldSeatFormValues = z.infer<typeof holdSeatFormSchema>;
+
+export const SORT_REASON_REQUIRED =
+  'Give a reason; it is recorded in signup history.';
+
+export const sortSignupFormSchema = z.object({
+  roster_key: z.string().min(1, 'Pick a roster.'),
+  force_main: z.boolean(),
+  reason: z.string().max(OVERRIDE_REASON_MAX_LENGTH),
+});
+export type SortSignupFormValues = z.infer<typeof sortSignupFormSchema>;
+
+/** The Sort form schema, with the reason required under the staff reason policy. */
+export function sortSignupSchemaFor(reasonRequired: boolean) {
+  return reasonRequired
+    ? sortSignupFormSchema.extend({
+        reason: z
+          .string()
+          .trim()
+          .min(1, SORT_REASON_REQUIRED)
+          .max(OVERRIDE_REASON_MAX_LENGTH),
+      })
+    : sortSignupFormSchema;
+}
