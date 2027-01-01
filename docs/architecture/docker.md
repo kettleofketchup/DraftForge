@@ -186,6 +186,12 @@ remains enabled. The production cache key is
   (5 s) its watcher checks the id and the `frontend`/`backend` addresses, and reloads when
   either changes. The address is not part of the key: Docker gives a recreated container
   the address its predecessor just released.
+- nginx tells the frontend which locale it put in the key (`X-DF-Cache-Locale`,
+  overwriting any client value). The frontend leaves out its `df-locale` cookie on a first
+  visit only when it renders that same locale, so first visits are cached. A page whose
+  language and key disagree carries the cookie and is never stored.
+- No page is prerendered, `/` and `/about` included: a static file would be served for
+  every host. The image build fails if it finds one.
 - `X-Frontend-Build` on a page shows the id nginx keyed it under.
 - No id (an older frontend image, an unwritable volume, an older nginx image) turns the
   cache off (`X-Cache-Status: BYPASS`).
@@ -215,6 +221,7 @@ shared volume:
 - Dev/test requests bypass the cache even with an unchanged build id, without a restart.
 - A replaced frontend container gets no old HTML.
 - A new build id re-keys even when the address stays the same.
+- A first visit without cookies is cached, and the frontend is told the locale in the key.
 - `Set-Cookie`, `Cache-Control: no-store` and a missing build id all skip the cache.
 
 It needs docker and takes about 10 s.
