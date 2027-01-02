@@ -4,6 +4,7 @@ import type { SeasonMatchFilters } from './schemas';
 type ViewerPk = number | null;
 
 const ROOT = 'seasons';
+const MY_NOTIFICATIONS = 'my-notifications';
 
 export const seasonKeys = {
   all: (viewerPk: ViewerPk) => [ROOT, viewerPk] as const,
@@ -30,10 +31,17 @@ export const seasonKeys = {
     [ROOT, viewerPk, 'notification-options', leagueId] as const,
   notifications: (viewerPk: ViewerPk, seasonId: number) =>
     [...seasonKeys.season(viewerPk, seasonId), 'notifications'] as const,
+  myNotifications: (viewerPk: ViewerPk, seasonId: number) =>
+    [...seasonKeys.season(viewerPk, seasonId), MY_NOTIFICATIONS] as const,
   /** Outside the season prefix, so season writes never re-run (and re-charge) lookups. */
   eligibleUsers: (viewerPk: ViewerPk, seasonId: number, term: string) =>
     [ROOT, viewerPk, 'eligible-users', seasonId, term] as const,
 };
+
+/** True for every season's `myNotifications`: one mute covers them all. */
+export function isMyNotificationsKey(key: QueryKey): boolean {
+  return key[0] === ROOT && key[4] === MY_NOTIFICATIONS;
+}
 
 export type SeasonInvalidationScope = 'teams' | 'matches' | 'standings';
 

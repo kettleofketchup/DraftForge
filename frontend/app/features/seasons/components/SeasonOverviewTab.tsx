@@ -12,6 +12,7 @@ import { seasonPermissions } from '../permissions';
 import { useSeasonTeams } from '../queries';
 import type { SeasonDetail } from '../schemas';
 import { LeaveTeamButton } from './LeaveTeamButton';
+import { MyNotificationsCard } from './MyNotificationsCard';
 import { RegisterTeamDialog } from './RegisterTeamDialog';
 import { RosterEditor } from './RosterEditor';
 import { ViewerTeamCard } from './ViewerTeamCard';
@@ -158,6 +159,7 @@ export function SeasonOverviewTab({ season }: Props) {
           <Fact label="Playoffs" value={playoffs} />
         </dl>
       </Card>
+      <MyNotificationsCard seasonId={season.pk} />
     </div>
   );
 }

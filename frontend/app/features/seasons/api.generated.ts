@@ -158,6 +158,20 @@ export const MmrCapViolationOutSchema = z
   .strict();
 export type MmrCapViolationOut = z.infer<typeof MmrCapViolationOutSchema>;
 
+export const MyNotificationsBodySchema = z
+  .object({ updates_muted: z.boolean() })
+  .strict();
+export type MyNotificationsBody = z.infer<typeof MyNotificationsBodySchema>;
+
+export const MyNotificationsOutSchema = z
+  .object({
+    updates_muted: z.boolean(),
+    can_mute: z.boolean(),
+    always_sent: z.array(z.string()),
+  })
+  .strict();
+export type MyNotificationsOut = z.infer<typeof MyNotificationsOutSchema>;
+
 export const NotificationCatalogItemSchema = z
   .object({
     key: z.enum([
@@ -834,6 +848,8 @@ export const SeasonApiSchema = z
     template_list: SeasonTemplateListOutSchema,
     notification_options: NotificationOptionsOutSchema,
     season_notifications: SeasonNotificationsOutSchema,
+    my_notifications_body: MyNotificationsBodySchema,
+    my_notifications: MyNotificationsOutSchema,
     member_ref: MemberRefSchema,
     team_registration: TeamRegistrationSchema,
     member_add: MemberAddSchema,

@@ -24,6 +24,9 @@ describe('seasonKeys', () => {
     expect(seasonKeys.teams(5, 7).slice(0, season.length)).toEqual(season);
     expect(seasonKeys.matches(5, 7).slice(0, season.length)).toEqual(season);
     expect(seasonKeys.standings(5, 7).slice(0, season.length)).toEqual(season);
+    expect(seasonKeys.myNotifications(5, 7).slice(0, season.length)).toEqual(
+      season,
+    );
     expect(seasonKeys.notifications(5, 7).slice(0, season.length)).toEqual(
       season,
     );

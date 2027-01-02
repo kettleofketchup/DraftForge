@@ -40,6 +40,8 @@ class SeasonApiSchemaTest(SimpleTestCase):
             "NotificationConfig",
             "NotificationOptionsOut",
             "SeasonNotificationsOut",
+            "MyNotificationsBody",
+            "MyNotificationsOut",
         ):
             self.assertIn(name, definitions)
         self.assertEqual(definitions["SeasonDetail"]["additionalProperties"], False)

@@ -34,6 +34,7 @@ import {
   setMatchTime,
   transitionSeason,
   updateDivision,
+  updateMySeasonNotifications,
   updateSeason,
   updateSeasonNotifications,
   updateSeasonSettings,
@@ -47,7 +48,7 @@ import {
   type MmrCapNameOf,
 } from './mmrCapError';
 import { useSeasonViewerPk } from './queries';
-import { seasonKeys } from './queryKeys';
+import { isMyNotificationsKey, seasonKeys } from './queryKeys';
 import type {
   DivisionCreate,
   DivisionUpdate,
@@ -550,5 +551,21 @@ export function useUpdateSeasonNotifications(seasonId: number) {
       updateSeasonNotifications(seasonId, body),
     onSuccess: () =>
       invalidate(client, [seasonKeys.notifications(viewerPk, seasonId)]),
+  });
+}
+
+export function useSetUpdatesMuted(seasonId: number) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  return useMutation({
+    mutationFn: (muted: boolean) =>
+      updateMySeasonNotifications(seasonId, { updates_muted: muted }),
+    onSuccess: (data) => {
+      client.setQueryData(seasonKeys.myNotifications(viewerPk, seasonId), data);
+      return client.invalidateQueries({
+        queryKey: seasonKeys.all(viewerPk),
+        predicate: (query) => isMyNotificationsKey(query.queryKey),
+      });
+    },
   });
 }

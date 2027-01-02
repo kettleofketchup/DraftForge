@@ -1,3 +1,4 @@
+import { AxiosError, type AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 
@@ -14,6 +15,7 @@ import {
   createSeasonTemplate,
   deleteSeasonTemplate,
   getLeagueSeasons,
+  getMySeasonNotifications,
   getSeason,
   getSeasonMatches,
   getSeasonNotificationOptions,
@@ -22,6 +24,7 @@ import {
   getSeasonTeams,
   getSeasonTemplates,
   saveSeasonAsTemplate,
+  updateMySeasonNotifications,
   updateSeasonNotifications,
   updateSeasonTemplate,
 } from '../api';
@@ -152,7 +155,35 @@ describe('seasons api', () => {
     );
   });
 
+  it('reads and writes my notifications', async () => {
+    const mine = { updates_muted: true, can_mute: true, always_sent: ['A'] };
+    get.mockResolvedValue({ data: mine });
+    expect(await getMySeasonNotifications(7)).toEqual(mine);
+    expect(get).toHaveBeenCalledWith('/seasons/7/my-notifications/', {
+      signal: undefined,
+    });
+    http.put.mockResolvedValue({ data: mine });
+    const body = { updates_muted: true };
+    expect(await updateMySeasonNotifications(7, body)).toEqual(mine);
+    expect(http.put).toHaveBeenLastCalledWith(
+      '/seasons/7/my-notifications/',
+      body,
+    );
+  });
+
+  it('has no notifications of mine without an organization', async () => {
+    const failed = (status: number) =>
+      new AxiosError('no', undefined, undefined, undefined, {
+        status,
+      } as AxiosResponse);
+    get.mockRejectedValue(failed(404));
+    expect(await getMySeasonNotifications(7)).toBeNull();
+    get.mockRejectedValue(failed(500));
+    await expect(getMySeasonNotifications(7)).rejects.toThrow('no');
+  });
+
   it.each([
+    ['my notifications', () => getMySeasonNotifications(7)],
     ['notification options', () => getSeasonNotificationOptions(3)],
     ['notifications', () => getSeasonNotifications(7)],
     ['templates', () => getSeasonTemplates(3)],

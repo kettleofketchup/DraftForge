@@ -11,6 +11,7 @@ import { useUserStore } from '~/store/userStore';
 import {
   getEligibleUsers,
   getLeagueSeasons,
+  getMySeasonNotifications,
   getSeason,
   getSeasonMatches,
   getSeasonNotificationOptions,
@@ -90,6 +91,20 @@ export function useSeasonNotifications(seasonId: number) {
       logged('season notifications', () =>
         getSeasonNotifications(seasonId, signal),
       ),
+    staleTime: SEASON_STALE_TIME,
+  });
+}
+
+/** The signed-in viewer's own mute; null when the league has no organization. */
+export function useMySeasonNotifications(seasonId: number) {
+  const viewerPk = useSeasonViewerPk();
+  return useQuery({
+    queryKey: seasonKeys.myNotifications(viewerPk, seasonId),
+    queryFn: ({ signal }) =>
+      logged('my season notifications', () =>
+        getMySeasonNotifications(seasonId, signal),
+      ),
+    enabled: viewerPk !== null,
     staleTime: SEASON_STALE_TIME,
   });
 }
