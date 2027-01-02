@@ -1,7 +1,7 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
-from django.test import override_settings
+from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -15,6 +15,7 @@ from events.tests.base import EventTestCase
 from league.models import League
 from org.feature_keys import FeatureKey
 from org.models import Organization, OrgFeature, OrgUser
+from user.tests.test_cacheops_integration import _redis_reachable
 
 URL = "/api/events/managed/"
 NOT_STARTED = (EventState.UPCOMING, EventState.SIGNUPS_OPEN, EventState.ROLL_CALL)
@@ -351,3 +352,169 @@ class ManagedEventsScopeTest(EventTestCase):
         header = self.client_for(self.admin).get(URL)["Cache-Control"]
         self.assertIn("private", header)
         self.assertIn("no-store", header)
+
+
+@override_settings(CACHEOPS_ENABLED=False)
+class ManagedEventsOrderTest(EventTestCase):
+    now: datetime
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.event.delete()
+        cls.now = timezone.now()
+
+    def add(
+        self,
+        state: EventState,
+        starts_in: timedelta,
+        *,
+        pending: bool = False,
+        **fields: Any,
+    ) -> int:
+        event = self.make_event(
+            state=state, scheduled_at=self.now + starts_in, **fields
+        )
+        if pending:
+            EventSignup.objects.create(
+                event=event,
+                user=self.make_user(),
+                status=SignupStatus.PENDING_APPROVAL,
+            )
+        return event.pk
+
+    def payload(self) -> dict[str, Any]:
+        return managed_events_payload(self.admin, self.now)
+
+    def listed(self) -> list[int]:
+        return [row["id"] for row in self.payload()["events"]]
+
+    def test_tier_order(self) -> None:
+        other = self.add(EventState.UPCOMING, timedelta(days=2))
+        pending = self.add(EventState.SIGNUPS_OPEN, timedelta(days=5), pending=True)
+        late_roll_call = self.add(EventState.ROLL_CALL, -timedelta(hours=30))
+        today = self.add(EventState.UPCOMING, timedelta(hours=3))
+        self.assertEqual(self.listed(), [today, late_roll_call, pending, other])
+
+    def test_tonight_survives_pending_competitors(self) -> None:
+        for days in range(3, 8):
+            self.add(EventState.SIGNUPS_OPEN, timedelta(days=days), pending=True)
+        tonight = self.add(EventState.UPCOMING, timedelta(hours=4))
+        self.assertEqual(self.listed()[0], tonight)
+
+    def test_tonight_survives_long_running(self) -> None:
+        for _ in range(5):
+            self.add(EventState.IN_PROGRESS, -timedelta(days=10))
+        tonight = self.add(EventState.UPCOMING, timedelta(hours=4))
+        self.assertEqual(self.listed()[0], tonight)
+
+    def test_tonight_survives_multi_day_signups(self) -> None:
+        for _ in range(5):
+            self.add(
+                EventState.SIGNUPS_OPEN,
+                -timedelta(days=3),
+                ends_at=self.now + timedelta(days=10),
+            )
+        tonight = self.add(EventState.UPCOMING, timedelta(hours=4))
+        self.assertEqual(self.listed()[0], tonight)
+
+    def test_due_soon_beats_day_old(self) -> None:
+        late = self.add(EventState.SIGNUPS_OPEN, -timedelta(hours=20))
+        soon = self.add(EventState.UPCOMING, timedelta(hours=1))
+        self.assertEqual(self.listed(), [soon, late])
+
+    def test_past_end_ranks_in_tier_one(self) -> None:
+        pending = self.add(EventState.SIGNUPS_OPEN, timedelta(days=2), pending=True)
+        ended = self.add(
+            EventState.IN_PROGRESS,
+            -timedelta(days=5),
+            ends_at=self.now - timedelta(hours=1),
+        )
+        self.assertEqual(self.listed(), [ended, pending])
+
+    def test_just_started_ranks_in_tier_one(self) -> None:
+        pending = self.add(EventState.SIGNUPS_OPEN, timedelta(days=2), pending=True)
+        long_running = self.add(EventState.IN_PROGRESS, -timedelta(hours=25))
+        started = self.add(EventState.IN_PROGRESS, -timedelta(hours=23))
+        self.assertEqual(self.listed(), [started, pending, long_running])
+
+    def test_same_distance_breaks_by_pk(self) -> None:
+        pks = [self.add(EventState.UPCOMING, timedelta(hours=2)) for _ in range(3)]
+        self.assertEqual(self.listed(), sorted(pks))
+
+    def test_cap_and_has_more(self) -> None:
+        pks = [
+            self.add(EventState.UPCOMING, timedelta(hours=hours))
+            for hours in range(1, 6)
+        ]
+        data = self.payload()
+        self.assertEqual([row["id"] for row in data["events"]], pks)
+        self.assertIs(data["has_more"], False)
+
+        self.add(EventState.UPCOMING, timedelta(hours=6))
+        data = self.payload()
+        self.assertEqual([row["id"] for row in data["events"]], pks)
+        self.assertIs(data["has_more"], True)
+
+    def test_query_count_constant(self) -> None:
+        self.add(EventState.UPCOMING, timedelta(hours=1))
+        with self.assertNumQueries(3):
+            self.assertEqual(len(self.payload()["events"]), 1)
+        for n in range(4):
+            org = Organization.objects.create(name=f"Query Org {n}", owner=self.admin)
+            self.add(EventState.UPCOMING, timedelta(hours=2), organization=org)
+        with self.assertNumQueries(3):
+            self.assertEqual(len(self.payload()["events"]), 5)
+
+
+class ManagedEventsCacheTest(TransactionTestCase):
+    """Real commits with cacheops on, so a cached read would show up as stale."""
+
+    _redis_ok: bool
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls._redis_ok = _redis_reachable()
+
+    def setUp(self) -> None:
+        if not self._redis_ok:
+            self.skipTest("Cacheops Redis not reachable")
+        self.owner = CustomUser.objects.create_user(username="mect_owner")
+
+    def staffed_org(self, name: str) -> tuple[CustomUser, Organization, Event]:
+        user = CustomUser.objects.create_user(username=f"mect_{name}")
+        org = Organization.objects.create(name=f"MECT {name}", owner=self.owner)
+        org.staff.add(user)
+        event = Event.objects.create(
+            organization=org,
+            name=f"MECT {name} Event",
+            scheduled_at=timezone.now() + timedelta(days=3),
+        )
+        return user, org, event
+
+    def managed(self, user: CustomUser) -> dict[str, Any]:
+        client = APIClient()
+        client.force_authenticate(user)
+        response = client.get(URL)
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def test_two_users_get_their_own_lists(self) -> None:
+        for user, org, event in (self.staffed_org("a"), self.staffed_org("b")):
+            data = self.managed(user)
+            self.assertEqual(data["viewer_pk"], user.pk)
+            self.assertEqual([row["id"] for row in data["events"]], [event.pk])
+            self.assertEqual(data["list_organization"], org.pk)
+
+    def test_role_change_shows_on_next_request(self) -> None:
+        user, org, event = self.staffed_org("a")
+        self.assertTrue(self.managed(user)["has_role"])
+        org.staff.remove(user)
+        data = self.managed(user)
+        self.assertFalse(data["has_role"])
+        self.assertEqual(data["events"], [])
+        org.staff.add(user)
+        data = self.managed(user)
+        self.assertTrue(data["has_role"])
+        self.assertEqual([row["id"] for row in data["events"]], [event.pk])

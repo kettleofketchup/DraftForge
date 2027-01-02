@@ -1,10 +1,22 @@
 """The events a viewer runs through an organization or league role."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Final
 
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, OuterRef, Q
+from django.db.models import (
+    BooleanField,
+    Case,
+    Count,
+    DurationField,
+    Exists,
+    ExpressionWrapper,
+    F,
+    OuterRef,
+    Q,
+    Value,
+    When,
+)
 
 from app.models import CustomUser
 from events.constants import EventState, SignupStatus
@@ -18,12 +30,13 @@ from org.feature_keys import FeatureKey
 from org.models import Organization, OrgFeature
 from org.permissions import org_admin_q, org_staff_q
 
-MANAGED_STATES: Final[tuple[str, ...]] = (
+NOT_STARTED_STATES: Final[tuple[str, ...]] = (
     EventState.UPCOMING,
     EventState.SIGNUPS_OPEN,
     EventState.ROLL_CALL,
-    EventState.IN_PROGRESS,
 )
+MANAGED_STATES: Final[tuple[str, ...]] = (*NOT_STARTED_STATES, EventState.IN_PROGRESS)
+MANAGED_EVENTS_LIMIT: Final = 5
 CREATE_ORGANIZATIONS_LIMIT: Final = 50
 
 _PENDING = ~Q(state=EventState.IN_PROGRESS) & (
@@ -38,7 +51,37 @@ def _is_overdue(event: Event, now: datetime) -> bool:
     return event.scheduled_at <= now
 
 
-def _managed_events(uid: int, org_ids: set[int], league_ids: set[int]) -> list[Event]:
+def _tier(now: datetime) -> Case:
+    """Lower needs attention sooner; expects a pending_count annotation."""
+    day = timedelta(hours=24)
+    return Case(
+        When(
+            state__in=NOT_STARTED_STATES,
+            scheduled_at__range=(now - day, now + day),
+            then=Value(0),
+        ),
+        When(
+            Q(ends_at__lte=now)
+            | Q(state=EventState.ROLL_CALL)
+            | Q(state=EventState.IN_PROGRESS, scheduled_at__gte=now - day),
+            then=Value(1),
+        ),
+        When(pending_count__gt=0, then=Value(2)),
+        default=Value(3),
+    )
+
+
+def _distance(now: datetime) -> Case:
+    return Case(
+        When(scheduled_at__gte=now, then=F("scheduled_at") - Value(now)),
+        default=Value(now) - F("scheduled_at"),
+        output_field=DurationField(),
+    )
+
+
+def _managed_events(
+    uid: int, org_ids: set[int], league_ids: set[int], now: datetime
+) -> tuple[list[Event], bool]:
     scope = Q(organization_id__in=org_ids) | (
         Q(tournament_league_id__in=league_ids) & not_departed_q(uid, "organization_id")
     )
@@ -55,12 +98,13 @@ def _managed_events(uid: int, org_ids: set[int], league_ids: set[int]) -> list[E
             )
         )
     )
-    return list(
+    rows = list(
         with_signup_counts(events)
         .annotate(pending_count=Count("signups", filter=_PENDING))
-        .order_by("scheduled_at", "pk")
-        .nocache()
+        .order_by(_tier(now), _distance(now), "pk")
+        .nocache()[: MANAGED_EVENTS_LIMIT + 1]
     )
+    return rows[:MANAGED_EVENTS_LIMIT], len(rows) > MANAGED_EVENTS_LIMIT
 
 
 def managed_events_payload(
@@ -100,7 +144,7 @@ def managed_events_payload(
     org_ids = {pk for pk, _, _ in orgs}
     admin_org_ids = {pk for pk, _, is_admin in orgs if is_admin}
     site_admin = user.is_staff or user.is_superuser
-    events = _managed_events(user.pk, org_ids, {pk for pk, _ in leagues})
+    events, has_more = _managed_events(user.pk, org_ids, {pk for pk, _ in leagues}, now)
     for event in events:
         event.is_overdue = _is_overdue(event, now)
         event.user_can_edit = site_admin or event.organization_id in org_ids
@@ -112,6 +156,7 @@ def managed_events_payload(
     payload.update(
         has_role=True,
         events=ManagedEventSerializer(events, many=True).data,
+        has_more=has_more,
         list_organization=next(iter(scope_orgs)) if len(scope_orgs) == 1 else None,
         create_organizations=[
             {"id": pk, "name": name}
