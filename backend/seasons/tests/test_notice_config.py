@@ -33,6 +33,7 @@ REJECTED = "season.team_rejected"
 REVIEW = "season.result_review"
 PROPOSED = "season.reschedule_proposed"
 CHANGED = "season.match_time_changed"
+REMINDER = "season.match_reminder"
 
 
 def stored(*messages: object, **fields: object) -> dict[str, object]:
@@ -161,6 +162,18 @@ class ResolveConfigTest(SimpleTestCase):
                     by_key[entry["key"]].enabled, entry.get("enabled", True)
                 )
 
+    def test_missing_lead_times_are_the_default_of_the_type(self) -> None:
+        for name, entry, expected in (
+            ("no entry", {"key": APPROVED}, [1440]),
+            ("null", {"key": REMINDER, "lead_minutes": None}, [1440]),
+            ("chosen", {"key": REMINDER, "lead_minutes": [60, 180]}, [180, 60]),
+        ):
+            with self.subTest(name):
+                by_key = {m.key: m for m in resolve_config(stored(entry)).messages}
+                self.assertEqual(by_key[REMINDER].lead_minutes, expected)
+                self.assertEqual(by_key[REMINDER].recipients, "roster")
+                self.assertIsNone(by_key[CHANGED].lead_minutes)
+
     def test_repeated_entry_is_off(self) -> None:
         with capture_logs() as logs:
             config = resolve_config(stored({"key": APPROVED}, {"key": APPROVED}))
@@ -200,6 +213,7 @@ class NormalizeConfigTest(SimpleTestCase):
             stored({"key": "season.nope"}),
             stored({"key": APPROVED, "recipients": "captains"}),
             stored({"key": CHANGED, "recipients": "everyone"}),
+            stored({"key": CHANGED, "lead_minutes": [60]}),
             stored({"key": APPROVED}, {"key": APPROVED}),
             stored(enabled=1),
             stored(schema_version=2),
@@ -233,6 +247,31 @@ class NormalizeConfigTest(SimpleTestCase):
                 config = write(stored({"key": key, "recipients": recipients}))
                 self.assertEqual(config.messages[0].recipients, recipients)
 
+    def test_lead_times_are_sorted_and_limited(self) -> None:
+        for leads, kept in (
+            ([60, 1440], [1440, 60]),
+            ([15], [15]),
+            ([10080, 180, 20], [10080, 180, 20]),
+            (None, None),
+        ):
+            with self.subTest(leads=leads):
+                config = write(stored({"key": REMINDER, "lead_minutes": leads}))
+                self.assertEqual(config.messages[0].lead_minutes, kept)
+        for leads in (
+            [],
+            [14],
+            [10],
+            [17],
+            [10085],
+            [60, 60],
+            [15, 30, 60, 120],
+            ["60"],
+            [60.0],
+            60,
+        ):
+            with self.subTest(leads=leads):
+                self.assert_refused(stored({"key": REMINDER, "lead_minutes": leads}))
+
     def test_custom_text_length(self) -> None:
         longest = "x" * CUSTOM_TEXT_MAX
         config = write(stored({"key": APPROVED, "custom_text": longest}))
@@ -260,6 +299,7 @@ class NormalizeConfigTest(SimpleTestCase):
             CHANGED: reschedule,
             "season.roster_added": {"season", "league", "team"},
             "season.roster_removed": {"season", "league", "team"},
+            REMINDER: {"season", "league", "match", "match_time", "round"},
         }
         self.assertEqual({s.key: set(s.placeholders) for s in CATALOG}, expected)
         for spec in CATALOG:

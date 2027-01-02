@@ -20,6 +20,7 @@ DM_KIND_BY_KEY: dict[MessageKey, DMKind] = {
     MessageKey.SEASON_MATCH_TIME_CHANGED: DMKind.SEASON_NOTICE,
     MessageKey.SEASON_ROSTER_ADDED: DMKind.SEASON_NOTICE,
     MessageKey.SEASON_ROSTER_REMOVED: DMKind.SEASON_NOTICE,
+    MessageKey.SEASON_MATCH_REMINDER: DMKind.SEASON_NOTICE,
 }
 
 _BY_LEDGER_STATUS: dict[str, DeliveryStatus | None] = {

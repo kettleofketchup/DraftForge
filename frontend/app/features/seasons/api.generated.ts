@@ -145,10 +145,15 @@ export const MessageConfigSchema = z
       'season.match_time_changed',
       'season.roster_added',
       'season.roster_removed',
+      'season.match_reminder',
     ]),
     enabled: z.boolean(),
     custom_text: z.string().max(500),
     recipients: z.union([z.enum(['captains', 'roster']), z.null()]),
+    lead_minutes: z.union([
+      z.array(z.number().int().multipleOf(5).gte(15).lte(10080)).min(1).max(3),
+      z.null(),
+    ]),
   })
   .strict();
 export type MessageConfig = z.infer<typeof MessageConfigSchema>;
@@ -188,12 +193,13 @@ export const NotificationCatalogItemSchema = z
       'season.match_time_changed',
       'season.roster_added',
       'season.roster_removed',
+      'season.match_reminder',
     ]),
     label: z.string(),
     description: z.string(),
     group: z.enum(['season_actions', 'season_updates', 'season_posts']),
     mutable: z.boolean(),
-    options: z.array(z.enum(['recipients', 'text'])),
+    options: z.array(z.enum(['recipients', 'lead_minutes', 'text'])),
     placeholders: z.array(z.string()),
   })
   .strict();

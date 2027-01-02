@@ -77,6 +77,14 @@ CATALOG: tuple[MessageSpec, ...] = (
         placeholders=TEAM_PLACEHOLDERS,
         default=MessageConfig(key="season.roster_removed"),
     ),
+    MessageSpec(
+        key="season.match_reminder",
+        options=("recipients", "lead_minutes", "text"),
+        placeholders=MATCH_PLACEHOLDERS,
+        default=MessageConfig(
+            key="season.match_reminder", recipients="roster", lead_minutes=[1440]
+        ),
+    ),
 )
 
 _SPECS: dict[str, MessageSpec] = {spec.key: spec for spec in CATALOG}

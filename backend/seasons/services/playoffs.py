@@ -17,6 +17,8 @@ from seasons.models.choices import (
     SeasonStatus,
     TeamStatus,
 )
+from seasons.notices.emit import emit_many
+from seasons.notices.reminders import catch_up_items
 from seasons.services.audit import Actor, actor_id, log_season
 from seasons.services.forfeits import apply_forfeit
 from seasons.services.reschedule import supersede_pending
@@ -141,6 +143,7 @@ def generate_playoffs(
         matches=len(matches),
         actor_id=actor_id(actor),
     )
+    emit_many(season, catch_up_items(season, matches, now))
     return matches
 
 
@@ -184,7 +187,7 @@ def lower_seed(match: SeasonMatch) -> SeasonTeam:
     return match.team_b if b > a else match.team_a
 
 
-def resolve_withdrawn(match: SeasonMatch) -> None:
+def resolve_withdrawn(match: SeasonMatch, now: datetime) -> None:
     m = (
         SeasonMatch.objects.select_for_update()
         .select_related("team_a", "team_b")
@@ -221,10 +224,10 @@ def resolve_withdrawn(match: SeasonMatch) -> None:
         forfeit_by_id=loser.pk,
         both_withdrawn=len(withdrawn) == 2,
     )
-    advance(m)
+    advance(m, now)
 
 
-def advance(match: SeasonMatch) -> None:
+def advance(match: SeasonMatch, now: datetime) -> None:
     if match.stage != MatchStage.PLAYOFF or match.status not in DECIDED:
         return
     if match.next_match_id is None or match.winner_id is None:
@@ -242,7 +245,8 @@ def advance(match: SeasonMatch) -> None:
         )
         return
     field = "team_a" if match.next_slot == NextSlot.A else "team_b"
-    if getattr(following, f"{field}_id") != match.winner_id:
+    paired = getattr(following, f"{field}_id") != match.winner_id
+    if paired:
         setattr(following, f"{field}_id", match.winner_id)
         following.save(update_fields=[field])
         supersede_pending(following)
@@ -256,10 +260,13 @@ def advance(match: SeasonMatch) -> None:
             slot=match.next_slot,
             team_id=match.winner_id,
         )
-    resolve_withdrawn(following)
+    resolve_withdrawn(following, now)
+    if paired:
+        following.refresh_from_db()
+        emit_many(match.season, catch_up_items(match.season, [following], now))
 
 
-def resolve_team_matches(team: SeasonTeam) -> list[int]:
+def resolve_team_matches(team: SeasonTeam, now: datetime) -> list[int]:
     ids = list(
         SeasonMatch.objects.filter(
             season_id=team.season_id,
@@ -271,7 +278,7 @@ def resolve_team_matches(team: SeasonTeam) -> list[int]:
         .values_list("pk", flat=True)
     )
     for pk in ids:
-        resolve_withdrawn(SeasonMatch(pk=pk))
+        resolve_withdrawn(SeasonMatch(pk=pk), now)
     return ids
 
 

@@ -195,7 +195,7 @@ def _finish(
         },
     )
     if match.status in DECIDED_STATUSES:
-        on_match_decided(match)
+        on_match_decided(match, now)
     log.info(
         "season_match_result",
         system="seasons",
@@ -210,8 +210,8 @@ def _finish(
     return match
 
 
-def on_match_decided(match: SeasonMatch) -> None:
-    playoffs.advance(match)
+def on_match_decided(match: SeasonMatch, now: datetime) -> None:
+    playoffs.advance(match, now)
 
 
 def report(

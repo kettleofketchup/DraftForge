@@ -178,6 +178,11 @@ class SeasonNotificationsTest(TemplateCase):
                 config_with(season__team_approved={"recipients": "roster"}),
                 "invalid_request",
             ),
+            (
+                "lead time",
+                config_with(season__match_reminder={"lead_minutes": [17]}),
+                "invalid_request",
+            ),
         ):
             with self.subTest(name):
                 self.assert_code(self.write(config), code)

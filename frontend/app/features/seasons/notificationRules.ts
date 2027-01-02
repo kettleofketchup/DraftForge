@@ -24,12 +24,54 @@ const RECIPIENTS: Record<
   },
   'season.roster_added': 'DM to the player',
   'season.roster_removed': 'DM to the player',
+  'season.match_reminder': {
+    roster: 'DM to both rosters',
+    captains: 'DM to both captains',
+  },
 };
 
 /** The server fills in the default, so null only means "no choice yet". */
 export function recipientsOf(message: MessageConfig): Recipients {
   return message.recipients ?? 'roster';
 }
+
+export const LEAD_PRESETS = [1440, 180, 60, 15];
+export const LEADS_MAX = 3;
+
+export function leadsOf(message: MessageConfig): number[] {
+  return message.lead_minutes ?? [1440];
+}
+
+const longestFirst = (leads: Iterable<number>) =>
+  [...leads].sort((a, b) => b - a);
+
+/** The presets, plus any stored time that is not one of them. */
+export function leadChoices(leads: readonly number[]): number[] {
+  return longestFirst(new Set([...LEAD_PRESETS, ...leads]));
+}
+
+export function toggleLead(leads: readonly number[], lead: number): number[] {
+  return leads.includes(lead)
+    ? leads.filter((minutes) => minutes !== lead)
+    : longestFirst([...leads, lead]);
+}
+
+/** "24 hours", "1 hour 30 minutes", "2 days" */
+export function leadLabel(minutes: number): string {
+  const days = minutes > 1440 ? Math.floor(minutes / 1440) : 0;
+  const rest = minutes - days * 1440;
+  const parts: [number, string][] = [
+    [days, 'day'],
+    [Math.floor(rest / 60), 'hour'],
+    [rest % 60, 'minute'],
+  ];
+  return parts
+    .filter(([count]) => count > 0)
+    .map(([count, unit]) => `${count} ${unit}${count === 1 ? '' : 's'}`)
+    .join(' ');
+}
+
+const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 
 /** What the message does now, e.g. "DM to the captain" or "Off". */
 export function messageStatus(
@@ -38,8 +80,12 @@ export function messageStatus(
   spec: NotificationCatalogItem,
 ): string {
   if (!config.enabled || !message.enabled) return 'Off';
-  const text = RECIPIENTS[spec.key];
-  return typeof text === 'string' ? text : text[recipientsOf(message)];
+  const choices = RECIPIENTS[spec.key];
+  const text =
+    typeof choices === 'string' ? choices : choices[recipientsOf(message)];
+  return spec.options.includes('lead_minutes')
+    ? `${text}, ${LIST.format(leadsOf(message).map(leadLabel))} before`
+    : text;
 }
 
 /** The options that take effect with the message's current settings. */

@@ -242,11 +242,19 @@ const MESSAGE_LABELS = {
   'season.match_time_changed': 'Match time changed',
   'season.roster_added': 'Added to a roster',
   'season.roster_removed': 'Removed from a roster',
+  'season.match_reminder': 'Match reminder',
 } as const;
 
 export const MESSAGE_KEYS = Object.keys(
   MESSAGE_LABELS,
 ) as NotificationCatalogItem['key'][];
+
+const OPTIONS: Partial<
+  Record<NotificationCatalogItem['key'], NotificationCatalogItem['options']>
+> = {
+  'season.match_time_changed': ['recipients', 'text'],
+  'season.match_reminder': ['recipients', 'lead_minutes', 'text'],
+};
 
 export function catalogItem(
   key: NotificationCatalogItem['key'],
@@ -258,8 +266,7 @@ export function catalogItem(
     description: '',
     group: 'season_actions',
     mutable: false,
-    options:
-      key === 'season.match_time_changed' ? ['recipients', 'text'] : ['text'],
+    options: OPTIONS[key] ?? ['text'],
     placeholders: /^season\.(team|roster)_/.test(key)
       ? ['season', 'league', 'team']
       : ['season', 'league', 'match', 'match_time', 'round'],
@@ -281,7 +288,8 @@ export function notificationConfig(
       key,
       enabled: !off.includes(key),
       custom_text: '',
-      recipients: key === 'season.match_time_changed' ? 'roster' : null,
+      recipients: OPTIONS[key]?.includes('recipients') ? 'roster' : null,
+      lead_minutes: OPTIONS[key]?.includes('lead_minutes') ? [1440] : null,
     })),
     ...over,
   };

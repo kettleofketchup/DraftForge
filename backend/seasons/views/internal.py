@@ -14,7 +14,7 @@ from common.internal_api.auth import InternalServiceAuth, IsInternalService
 from seasons.models import SeasonNotice
 from seasons.notices.plan import StaleAttempt, finish_notice, plan_notice
 from seasons.notices.schemas import FinishBody, SweepOut
-from seasons.notices.sweep import claim_due
+from seasons.notices.sweep import run_sweep
 
 no_store = cache_control(no_store=True, private=True)
 
@@ -24,7 +24,7 @@ no_store = cache_control(no_store=True, private=True)
 @authentication_classes([InternalServiceAuth])
 @permission_classes([IsInternalService])
 def sweep(request: Request) -> Response:
-    swept = SweepOut(notice_ids=claim_due(timezone.now()))
+    swept = SweepOut(notice_ids=run_sweep(timezone.now()))
     return Response(swept.model_dump(mode="json"))
 
 

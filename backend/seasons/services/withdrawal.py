@@ -80,7 +80,7 @@ def withdraw_team(
             team.status_reason = reason
             fields.append("status_reason")
         team.save(update_fields=fields)
-        playoff_ids = playoffs.resolve_team_matches(team)
+        playoff_ids = playoffs.resolve_team_matches(team, now)
         if playoff_ids:
             matches["forfeited_playoff_match_ids"] = playoff_ids
         log_season(

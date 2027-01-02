@@ -30,10 +30,23 @@ class NoticeItem:
     facts: NoticeFacts
     expires_at: datetime | None = None
 
+    @property
+    def notice_key(self) -> str:
+        return f"{self.key}:{self.unique}"
+
 
 def stamp(at: datetime) -> int:
     """Epoch microseconds."""
     return (at - _EPOCH) // timedelta(microseconds=1)
+
+
+def notice_fields(item: NoticeItem, now: datetime) -> dict[str, object]:
+    return {
+        "message_key": item.key,
+        "facts": item.facts.model_dump(mode="json", exclude_none=True),
+        "next_attempt_at": now,
+        "expires_at": item.expires_at or now + spec_for(item.key).expires_after,
+    }
 
 
 def time_changed_item(
@@ -89,15 +102,11 @@ def _record(season: Season, items: Sequence[NoticeItem]) -> None:
             if item.key not in wanted:
                 continue
             notice, created = SeasonNotice.objects.get_or_create(
-                key=f"{item.key}:{item.unique}",
+                key=item.notice_key,
                 defaults={
                     "season": season,
-                    "message_key": item.key,
-                    "facts": item.facts.model_dump(mode="json", exclude_none=True),
                     "enqueued_at": now,
-                    "next_attempt_at": now,
-                    "expires_at": item.expires_at
-                    or now + spec_for(item.key).expires_after,
+                    **notice_fields(item, now),
                 },
             )
             if created:

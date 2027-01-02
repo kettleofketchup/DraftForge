@@ -16,6 +16,7 @@ from seasons.notices.config import resolve_config
 from seasons.notices.facts import current_situation
 from seasons.notices.limits import over_cap
 from seasons.notices.recipients import recipient_ids
+from seasons.notices.reminders import REMINDER_RETRY
 from seasons.notices.render import render
 from seasons.notices.schemas import (
     DmPart,
@@ -34,10 +35,7 @@ log = get_logger(__name__)
 LEASE = timedelta(minutes=12)
 # A DM claim held by another attempt is stale, and so free, after this long.
 CLAIM_WAIT = timedelta(minutes=12)
-RETRY_DELAYS: tuple[timedelta, ...] = tuple(
-    timedelta(minutes=minutes) for minutes in (2, 10, 30, 60)
-)
-MAX_ATTEMPTS = len(RETRY_DELAYS) + 1
+RETRY_MINUTES = (2, 10, 30, 60)
 
 _KEYS: frozenset[str] = frozenset(spec.key for spec in CATALOG)
 _FINAL_DM_STATUSES: frozenset[str] = frozenset(
@@ -85,6 +83,13 @@ def _close(
     notice.attempt_token = ""
     notice.lease_until = None
     notice.finished_at = now
+
+
+def _retry_minutes(notice: SeasonNotice) -> tuple[int, ...]:
+    """One wait after each attempt but the last."""
+    if notice.message_key == "season.match_reminder":
+        return REMINDER_RETRY
+    return RETRY_MINUTES
 
 
 def _refusal(notice: SeasonNotice, now: datetime) -> str | None:
@@ -164,7 +169,7 @@ def plan_notice(notice_id: int, *, now: datetime | None = None) -> PlanOut:
                 action="refused", message_key=notice.message_key, reason=refusal
             )
         dm: DmPart | None = None
-        if notice.attempts >= MAX_ATTEMPTS:
+        if notice.attempts > len(_retry_minutes(notice)):
             # The worker of the last attempt died before it could report.
             _close(notice, NoticeStatus.FAILED, "attempts_exhausted", now)
         else:
@@ -222,8 +227,9 @@ def finish_notice(
             or notice.attempt_token != body.attempt_token
         ):
             raise StaleAttempt
-        last = notice.attempts >= MAX_ATTEMPTS
-        retry_delay = RETRY_DELAYS[min(notice.attempts, len(RETRY_DELAYS)) - 1]
+        retries = _retry_minutes(notice)
+        last = notice.attempts > len(retries)
+        retry_delay = timedelta(minutes=retries[min(notice.attempts, len(retries)) - 1])
         wait = _next_wait(body.dm, retry_delay)
         if wait is None:
             notice.dm_done = True

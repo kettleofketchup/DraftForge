@@ -68,6 +68,7 @@ class MessageKey(StrEnum):
     SEASON_MATCH_TIME_CHANGED = "season.match_time_changed"
     SEASON_ROSTER_ADDED = "season.roster_added"
     SEASON_ROSTER_REMOVED = "season.roster_removed"
+    SEASON_MATCH_REMINDER = "season.match_reminder"
 
 
 CONDUCT_GROUP = GroupKey.CONDUCT
@@ -410,6 +411,14 @@ MESSAGE_TYPES: tuple[MessageType, ...] = (
         group=GroupKey.SEASON_UPDATES,
         label="Removed from a roster",
         description="You were removed from a season team.",
+        audience=Audience.SEASON_MEMBER,
+        channels=DM_ONLY,
+    ),
+    MessageType(
+        key=MessageKey.SEASON_MATCH_REMINDER,
+        group=GroupKey.SEASON_UPDATES,
+        label="Match reminder",
+        description="Your season match is coming up.",
         audience=Audience.SEASON_MEMBER,
         channels=DM_ONLY,
     ),

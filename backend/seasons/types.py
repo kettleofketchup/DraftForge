@@ -106,6 +106,7 @@ SeasonMessageKeyLiteral = Literal[
     "season.match_time_changed",
     "season.roster_added",
     "season.roster_removed",
+    "season.match_reminder",
 ]
 SeasonMessageGroupLiteral = Literal["season_actions", "season_updates", "season_posts"]
 

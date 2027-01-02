@@ -128,6 +128,15 @@ def _reschedule_declined(
     return None if team is None else Situation(season, team, match, proposal)
 
 
+def _approved_teams(
+    season: Season, match: SeasonMatch
+) -> tuple[SeasonTeam, SeasonTeam] | None:
+    a, b = _team(season, match.team_a_id), _team(season, match.team_b_id)
+    if a is None or b is None or {a.status, b.status} != {TeamStatus.APPROVED}:
+        return None
+    return a, b
+
+
 def _match_time_changed(
     season: Season, facts: NoticeFacts, now: datetime
 ) -> Situation | None:
@@ -136,12 +145,10 @@ def _match_time_changed(
         return None
     if match.scheduled_at != facts.new_time or match.scheduled_at <= now:
         return None
-    team = _team(season, match.team_a_id)
-    other = _team(season, match.team_b_id)
-    if team is None or other is None:
+    teams = _approved_teams(season, match)
+    if teams is None:
         return None
-    if {team.status, other.status} != {TeamStatus.APPROVED}:
-        return None
+    team, other = teams
     return Situation(
         season,
         team,
@@ -150,6 +157,24 @@ def _match_time_changed(
         old_time=facts.old_time,
         by_staff=bool(facts.by_staff),
     )
+
+
+def _match_reminder(
+    season: Season, facts: NoticeFacts, now: datetime
+) -> Situation | None:
+    match = _live_match(season, facts.match_id, MatchStatus.SCHEDULED)
+    if match is None or match.scheduled_at is None or match.scheduled_at <= now:
+        return None
+    if (match.scheduled_at, match.team_a_id, match.team_b_id) != (
+        facts.scheduled_at,
+        facts.team_a_id,
+        facts.team_b_id,
+    ):
+        return None
+    teams = _approved_teams(season, match)
+    if teams is None:
+        return None
+    return Situation(season, teams[0], match, other_team=teams[1])
 
 
 def _member(season: Season, member_id: int | None) -> SeasonTeamMember | None:
@@ -196,6 +221,7 @@ _CHECKS: dict[str, Check] = {
     "season.match_time_changed": _match_time_changed,
     "season.roster_added": _roster_added,
     "season.roster_removed": _roster_removed,
+    "season.match_reminder": _match_reminder,
 }
 
 
