@@ -49,7 +49,11 @@ export interface ActivityHeroDraftEntry extends ActivityTeamDraftEntry {
 }
 
 export interface ActivityDraftList {
-  tournament: { id: number; name: string } | null;
+  tournament: {
+    id: number;
+    name: string;
+    can_edit_tournament?: boolean;
+  } | null;
   team_draft: ActivityTeamDraftEntry | null;
   hero_drafts: ActivityHeroDraftEntry[];
   launch_intent: LaunchIntentRef | null;

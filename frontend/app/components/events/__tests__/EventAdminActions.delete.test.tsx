@@ -73,7 +73,28 @@ describe('EventAdminActions deletion', () => {
 
   it('hides deletion from league-only managers', () => {
     renderActions({ canDelete: false });
+    expect(screen.getByTestId('event-edit-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('event-delete-btn')).toBeNull();
+  });
+
+  it('hides edit and delete for inherited event admins on desktop and mobile', async () => {
+    renderActions({
+      event: {
+        ...fixture,
+        state: 'signups_open',
+        user_is_series_admin_only: true,
+      } as EventType,
+      canDelete: false,
+    });
+    expect(screen.queryByTestId('event-edit-btn')).toBeNull();
+    expect(screen.queryByTestId('event-delete-btn')).toBeNull();
+    fireEvent.pointerDown(screen.getByTestId('event-admin-actions-mobile'), {
+      button: 0,
+      ctrlKey: false,
+    });
+    await screen.findByRole('menuitem', { name: 'Start Roll Call' });
+    expect(screen.queryByRole('menuitem', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
   });
 
   it('hides cancellation for in-progress events', () => {

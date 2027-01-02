@@ -86,6 +86,28 @@ describe('useEventActionMutation contribution invalidation', () => {
     api.setEventStaff.mockResolvedValue({ pk: EVENT_ID, organization: ORG_ID });
   });
 
+  it('staff changes invalidate the linked tournament viewer and list shortcuts', async () => {
+    const { hook, invalid, client } = setup();
+    api.setEventStaff.mockResolvedValue({
+      id: EVENT_ID,
+      organization: ORG_ID,
+      tournament: 19,
+    });
+    const viewer = ['tournament-viewer', 19, 11];
+    const other = ['tournament-viewer', 20, 11];
+    const list = ['tournaments', 'list', 'upcoming'];
+    for (const key of [viewer, other, list]) client.setQueryData(key, {});
+    await act(async () => {
+      await hook.result.current.setEventStaff.mutateAsync({
+        host_id: null,
+        helper_ids: [],
+      });
+    });
+    expect(invalid(viewer)).toBe(true);
+    expect(invalid(other)).toBe(false);
+    expect(invalid(list)).toBe(true);
+  });
+
   it.each(['completeEvent', 'setEventStaff'] as const)(
     '%s refreshes contributions for every viewer',
     async (action) => {

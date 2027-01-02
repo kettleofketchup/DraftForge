@@ -3,12 +3,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   EventRepeaterListItem,
   EventRepeaterType,
+  EventStaffPayload,
 } from '~/components/api/api';
 import {
   createEventRepeater as createEventRepeaterAPI,
   deleteEventRepeater as deleteEventRepeaterAPI,
   getEventRepeater,
   getEventRepeaters,
+  setRepeaterStaff,
   subscribeToRepeater,
   unsubscribeFromRepeater,
   updateEventRepeater as updateEventRepeaterAPI,
@@ -76,6 +78,17 @@ export function useUpdateEventRepeaterMutation(repeaterId: number) {
         queryKey: ['repeater-lobby-password', repeaterId],
       });
       queryClient.invalidateQueries({ queryKey: ['event-lobby-password'] });
+    },
+  });
+}
+
+export function useRepeaterStaffMutation(repeaterId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: EventStaffPayload) =>
+      setRepeaterStaff(repeaterId, payload),
+    onSuccess: (data) => {
+      queryClient.setQueryData(repeaterKeys.detail(repeaterId), data);
     },
   });
 }

@@ -25,6 +25,10 @@ const spies = vi.hoisted(() => ({
     },
   ),
 }));
+vi.mock('~/features/tournament-viewer/queries', () => ({
+  useCanEditTournamentFromServer: () => false,
+}));
+
 vi.mock('sonner', () => ({ toast: spies.toast }));
 vi.mock('~/components/api/axios', () => ({
   default: { post: spies.post, get: spies.get },

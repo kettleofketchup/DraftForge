@@ -8,6 +8,16 @@ describe('eventResponseSchema viewer flags', () => {
     user_can_manage: true,
     user_can_manage_event_staff: true,
     user_is_event_operator: true,
+    user_is_series_admin_only: true,
+  });
+
+  it('keeps inherited event access distinct from organization or league access', () => {
+    const parsed = viewerFlags.parse({
+      user_can_manage: true,
+      user_can_manage_event_staff: false,
+      user_is_series_admin_only: true,
+    });
+    expect(parsed.user_is_series_admin_only).toBe(true);
   });
 
   it('keeps user_is_event_operator for helpers and hosts', () => {

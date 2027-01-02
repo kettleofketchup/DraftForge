@@ -1,35 +1,55 @@
 """Tournament and game permission helpers."""
 
+from collections.abc import Collection
 from typing import Any
 
 from django.contrib.auth.models import AnonymousUser
+from django.db.models import F, OuterRef, Q, QuerySet
 from rest_framework import permissions, serializers
 from rest_framework.request import Request
 
 from app.models import CustomUser
 from draft.models import HeroDraft
+from events.models import Event
 from league.models import League
 from league.permissions import has_league_admin_access, has_league_staff_access
 from org.permissions import has_org_staff_access
 from tournament.models import Game, Tournament
 
 
-def can_edit_tournament(
+def event_tournament_admins(tournament_ids: Collection[int]) -> QuerySet[Event]:
+    """Current host/helper grants, one row per (tournament_id, admin_user_id).
+
+    Follow the instance, not the series defaults. Like tournament_organization,
+    resolve the source event before checking the assignment if several refer
+    to the same tournament. Never grant across organization boundaries.
+    """
+    source = (
+        Event.objects.filter(tournament_id=OuterRef("tournament_id"))
+        .order_by("-scheduled_at", "pk")
+        .values("pk")[:1]
+    )
+    return (
+        Event.objects.nocache()
+        .filter(
+            Q(tournament__league__isnull=True)
+            | Q(tournament__league__organization_id=F("organization_id")),
+            tournament_id__in=tournament_ids,
+            pk=source,
+            organization__members__is_active=True,
+            organization__members__user__is_active=True,
+        )
+        .annotate(admin_user_id=F("organization__members__user_id"))
+        .filter(Q(host_id=F("admin_user_id")) | Q(helpers=F("admin_user_id")))
+        .order_by()
+        .distinct()
+    )
+
+
+def has_tournament_staff_access(
     user: CustomUser | AnonymousUser, tournament: Tournament
 ) -> bool:
-    """
-    Check if user can edit a tournament.
-
-    Checks hierarchy: site admin/staff → org admin/staff → league admin/staff.
-    Without a league, admins/staff of the source event's org.
-
-    Args:
-        user: The user to check
-        tournament: The Tournament instance
-
-    Returns:
-        bool: True if user can edit the tournament
-    """
+    """Site, organization, or league staff with access beyond the event."""
     if not user.is_authenticated:
         return False
 
@@ -41,8 +61,27 @@ def can_edit_tournament(
         return has_league_staff_access(user, tournament.league)
 
     # A league-less tournament belongs to the org of the event that spawned it.
-    event = tournament.source_event.nocache().select_related("organization").first()
+    event = (
+        tournament.source_event.nocache()
+        .select_related("organization")
+        .order_by("-scheduled_at", "pk")
+        .first()
+    )
     return event is not None and has_org_staff_access(user, event.organization)
+
+
+def can_edit_tournament(
+    user: CustomUser | AnonymousUser, tournament: Tournament
+) -> bool:
+    """Tournament staff and the source event's active host and helpers."""
+    if not user.is_authenticated:
+        return False
+    return (
+        has_tournament_staff_access(user, tournament)
+        or event_tournament_admins([tournament.pk])
+        .filter(admin_user_id=user.pk)
+        .exists()
+    )
 
 
 def can_create_team(
@@ -98,33 +137,20 @@ def check_tournament_league_change(
 
 
 def can_manage_game(user: CustomUser | AnonymousUser, game: Game) -> bool:
-    """
-    Check if user can manage a game (declare winner, link steam match).
-
-    Requires league staff access.
-
-    Args:
-        user: The user to check
-        game: The Game instance
-
-    Returns:
-        bool: True if user can manage the game
-    """
+    """Tournament editors can manage its games, including Steam match links."""
     if not user.is_authenticated:
         return False
 
     if user.is_superuser or user.is_staff:
         return True
 
-    # Check game's league first (direct league reference)
-    if game.league:
+    # An independent league assignment still requires that league's staff.
+    if game.league_id and (
+        not game.tournament_id or game.league_id != game.tournament.league_id
+    ):
         return has_league_staff_access(user, game.league)
 
-    # Fall back to tournament's league
-    if game.tournament and game.tournament.league:
-        return has_league_staff_access(user, game.tournament.league)
-
-    return False
+    return game.tournament_id is not None and can_edit_tournament(user, game.tournament)
 
 
 class CanEditTournament(permissions.BasePermission):
@@ -137,6 +163,9 @@ class CanEditTournament(permissions.BasePermission):
         return request.user and request.user.is_authenticated
 
     def has_object_permission(self, request: Request, view: object, obj: Any) -> bool:
+        # Only pre-existing site/org/league roles can delete a tournament.
+        if getattr(view, "action", None) == "destroy":
+            return has_tournament_staff_access(request.user, obj)
         return can_edit_tournament(request.user, obj)
 
 
@@ -172,7 +201,7 @@ class CanManageGame(permissions.BasePermission):
 class IsTournamentStaff(permissions.BasePermission):
     """Permission check for tournament staff access.
 
-    Checks hierarchy: site admin/staff → org admin/staff → league admin/staff.
+    Uses the same tournament access as the editor, including event assignments.
     Supports URL kwargs: tournament_id, game_id, game_pk, draft_pk.
     """
 

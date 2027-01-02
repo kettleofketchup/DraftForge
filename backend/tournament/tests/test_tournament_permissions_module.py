@@ -3,6 +3,8 @@ import importlib
 from django.test import SimpleTestCase
 
 TOURNAMENT_PERMISSION_NAMES = (
+    "event_tournament_admins",
+    "has_tournament_staff_access",
     "can_edit_tournament",
     "can_create_team",
     "_league_change_error",

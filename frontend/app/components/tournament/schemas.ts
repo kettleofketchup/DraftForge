@@ -81,6 +81,8 @@ export const TournamentSchema = z.object({
   // User count from lightweight list endpoint (instead of full users array)
   user_count: z.number().optional(),
   signups_open: z.boolean().optional(),
+  // List only. Bound to the viewer so cached rows cannot grant another account access.
+  event_admin_user_id: z.number().optional(),
   // Organization PK from the tournament's league
   organization_pk: z.number().nullable().optional(),
   // League PK

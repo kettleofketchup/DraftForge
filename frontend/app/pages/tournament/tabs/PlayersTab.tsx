@@ -10,6 +10,7 @@ import { AddUserModal } from '~/components/user/AddUserModal';
 import { CSVImportModal } from '~/components/user/CSVImportModal';
 import { UserSearchInput } from '~/components/user/search';
 import type { UserType } from '~/components/user/types';
+import { useCanManageTournament } from '~/hooks/useCanManageTournament';
 import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { useTournamentUsers } from '~/hooks/useTournamentUsers';
 import { hydrateTournament } from '~/lib/hydrateTournament';
@@ -78,7 +79,9 @@ export const PlayersTab: React.FC = memo(() => {
   );
 
   const hasDiscordServer = Boolean(currentOrg?.discord_server_id);
-  const canEdit = canEditTournament(currentUser, {
+  const canEdit = useCanManageTournament(tournament);
+  // CSV import and Steam verification touch accounts outside this tournament.
+  const hasStaffRole = canEditTournament(currentUser, {
     leaguePk: leagueId,
     leagueOrgPk: organizationId,
   });
@@ -102,15 +105,17 @@ export const PlayersTab: React.FC = memo(() => {
         </div>
         {canEdit && (
           <div className="flex flex-col sm:flex-row md:px-5 gap-2 shrink-0">
-            <PrimaryButton
-              {...csvOpener()}
-              onClick={() => setShowCSVImport(true)}
-              data-testid="tournament-csv-import-btn"
-              className="w-full sm:flex-1 md:flex-none md:w-auto"
-            >
-              <Upload className="w-4 h-4 mr-2" />
-              Import CSV
-            </PrimaryButton>
+            {hasStaffRole && (
+              <PrimaryButton
+                {...csvOpener()}
+                onClick={() => setShowCSVImport(true)}
+                data-testid="tournament-csv-import-btn"
+                className="w-full sm:flex-1 md:flex-none md:w-auto"
+              >
+                <Upload className="w-4 h-4 mr-2" />
+                Import CSV
+              </PrimaryButton>
+            )}
             <PrimaryButton
               {...addUserOpener()}
               onClick={() => setShowAddUser(true)}
@@ -129,16 +134,16 @@ export const PlayersTab: React.FC = memo(() => {
           users={tournamentUsers}
           searchQuery={query}
           compact={true}
-          deleteButtonType="tournament"
+          deleteButtonType={canEdit ? 'tournament' : undefined}
           cols={cols}
           emptyMessage="No players in this tournament"
           organizationId={organizationId}
           leagueId={leagueId}
-          showSteamVerification={canEdit}
+          showSteamVerification={hasStaffRole}
         />
       </div>
 
-      {canEdit && tournament?.pk && (
+      {hasStaffRole && tournament?.pk && (
         <CSVImportModal
           open={showCSVImport}
           onOpenChange={setShowCSVImport}

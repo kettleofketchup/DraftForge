@@ -10,6 +10,7 @@ import {
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
+import { StaffReasonDialog } from '~/components/events/StaffReasonDialog';
 import {
   StaffReasonField,
   useStaffReasonForm,
@@ -88,11 +89,13 @@ type MmrFormValues = z.infer<MmrSchema>;
 
 interface MmrApprovalModalProps {
   signup: EventSignupType | null;
+  /** Inherited event admins can approve a signup without editing a player. */
+  eventOnly?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onApprove: (
     signupId: number,
-    mmr: number,
+    mmr: number | undefined,
     reason: string,
   ) => Promise<boolean>;
   reasonMode?: 'required' | 'optional';
@@ -103,7 +106,28 @@ interface MmrApprovalModalProps {
   orgId?: number | null;
 }
 
-export function MmrApprovalModal({
+export function MmrApprovalModal(props: MmrApprovalModalProps) {
+  if (!props.eventOnly) return <MmrApprovalForm {...props} />;
+  const { signup, open, onOpenChange, reasonMode, isApproving, onApprove } =
+    props;
+  if (!signup) return null;
+
+  return (
+    <StaffReasonDialog
+      key={signup.id}
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Approve signup"
+      description={`Approve ${DisplayName(signup.user_data ?? signup)} for this event? Their MMR will stay unchanged.`}
+      actionLabel="Approve"
+      required={reasonMode === 'required'}
+      submitting={!!isApproving}
+      onConfirm={(reason) => onApprove(signup.id, undefined, reason)}
+    />
+  );
+}
+
+function MmrApprovalForm({
   signup,
   open,
   onOpenChange,

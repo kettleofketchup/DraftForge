@@ -95,7 +95,12 @@ from events.models import (
     ReadyCheckEntry,
     RepeaterSubscription,
 )
-from events.permissions import has_event_operator_access, has_event_staff_access
+from events.permissions import (
+    has_event_operator_access,
+    has_event_staff_access,
+    has_org_or_league_staff_access,
+    series_admin_events,
+)
 from events.ready_check import (
     READY_CHECK_HELD_MESSAGE,
     ConfirmResult,
@@ -151,6 +156,7 @@ from events.signups.ledger import SignupActor
 from events.signups.overrides import parse_staff_reason
 from events.signups.registration import is_registered_for_event
 from events.signups.views import EventSignupActionsMixin
+from events.staff import set_staff
 from events.tournament_sync import (
     changed_draft_option_fields,
     create_tournament_for_event,
@@ -165,10 +171,8 @@ from events.utils import _pk_or_none, starts_in_future
 from events.views.rosters import RosterSeatHoldMixin
 from events.voice_presence import set_presence_manually, voice_feed_age_seconds
 from lobby.passwords import PasswordMode
-from org.discord_sync.gates import check_scoped_grant, grant_fence
 from org.feature_errors import not_permitted
-from org.membership import resolve_or_create_org_user
-from org.models import Organization, OrgLog, OrgUser, OrgUserGameMmr
+from org.models import Organization, OrgUser, OrgUserGameMmr
 from org.permissions import (
     has_org_admin_access,
     has_org_staff_access,
@@ -206,7 +210,7 @@ def _attach_user_can_manage(
 ) -> dict[str, Any] | list[dict[str, Any]]:
     """Set per-request viewer fields on a serialized Event payload (or list of them).
 
-    Sets user_can_manage, user_can_manage_event_staff and user_is_event_operator,
+    Sets user_can_manage, user_is_series_admin_only, user_can_manage_event_staff and user_is_event_operator,
     plus manage_viewer_pk: the viewer the flags were computed for (None for
     anonymous, who keep the serializer's False defaults).
 
@@ -223,9 +227,13 @@ def _attach_user_can_manage(
         return payload
     events_by_pk = {
         e.pk: e
-        for e in Event.objects.filter(pk__in=[p["id"] for p in items])
+        for e in Event.objects.nocache()
+        .filter(pk__in=[p["id"] for p in items])
         .select_related("organization", "tournament_league")
         .annotate(
+            user_is_series_admin=Exists(
+                series_admin_events(user.pk).filter(pk=OuterRef("pk"))
+            ),
             user_is_helper=Exists(
                 Event.helpers.through.objects.filter(
                     event_id=OuterRef("pk"), customuser_id=user.pk
@@ -244,7 +252,9 @@ def _attach_user_can_manage(
     for p in items:
         ev = events_by_pk.get(p["id"])
         if ev is not None:
-            p["user_can_manage"] = has_event_staff_access(user, ev)
+            staff = has_org_or_league_staff_access(user, ev)
+            p["user_can_manage"] = staff or ev.user_is_series_admin
+            p["user_is_series_admin_only"] = ev.user_is_series_admin and not staff
             p["user_is_event_operator"] = p["user_can_manage"] or (
                 not ev.user_departed and (ev.host_id == user.pk or ev.user_is_helper)
             )
@@ -375,7 +385,9 @@ def _confirm_response(
     )
 
 
-def _require_event_staff_manager(user: CustomUser, event: Event) -> None:
+def _require_event_staff_manager(
+    user: CustomUser, event: Event | EventRepeater
+) -> None:
     if not user.is_authenticated:
         raise NotAuthenticated()
     if not has_org_admin_access(user, event.organization):
@@ -475,6 +487,12 @@ class EventRepeaterViewSet(viewsets.ModelViewSet):
                 ),
             )
         )
+        if self.action != "list":
+            qs = qs.select_related("host__base_profile").prefetch_related(
+                Prefetch(
+                    "helpers", queryset=with_user_profiles(CustomUser.objects.all())
+                )
+            )
         org_id = self.request.query_params.get("organization")
         if org_id:
             qs = qs.filter(organization_id=org_id)
@@ -514,6 +532,9 @@ class EventRepeaterViewSet(viewsets.ModelViewSet):
             Event.objects.filter(event_repeater_id=pk),
             RepeaterSubscription.objects.filter(event_repeater_id=pk),
             Organization,
+            CustomUser,
+            BaseUserProfile,
+            OrgUser,
             keep_fresh=True,
             extra=cache_key,
             timeout=60 * 60,
@@ -524,7 +545,22 @@ class EventRepeaterViewSet(viewsets.ModelViewSet):
 
         data = dict(get_data())
         _attach_is_subscribed([data], request.user)
+        data["user_can_manage_event_staff"] = (
+            request.user.is_authenticated
+            and has_org_admin_access(
+                request.user, Organization.objects.get(pk=data["organization"])
+            )
+        )
         return Response(data)
+
+    @action(detail=True, methods=["put"], url_path="staff")
+    def staff(self, request: Request, pk: str | None = None) -> Response:
+        repeater = self.get_object()
+        _require_event_staff_manager(request.user, repeater)
+        body = EventStaffInputSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        set_staff(repeater, actor=request.user, **body.validated_data)
+        return self.retrieve(request, pk=pk)
 
     def perform_create(self, serializer: EventRepeaterSerializer) -> None:
         org = serializer.validated_data.get("organization")
@@ -575,7 +611,7 @@ class EventRepeaterViewSet(viewsets.ModelViewSet):
     def subscribers(self, request: Request, pk: str | None = None) -> Response:
         """List all subscribers for this repeater."""
         repeater = self.get_object()
-        if not has_event_staff_access(request.user, repeater):
+        if not has_org_or_league_staff_access(request.user, repeater):
             return Response(status=status.HTTP_403_FORBIDDEN)
         # RepeaterSubscriptionSerializer reads user.nickname + user.avatar,
         # which go through the @property on CustomUser → base_profile. Without
@@ -1439,55 +1475,7 @@ class EventViewSet(EventSignupActionsMixin, RosterSeatHoldMixin, viewsets.ModelV
         _require_event_staff_manager(request.user, event)
         body = EventStaffInputSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        host_id: int | None = body.validated_data["host_id"]
-        helper_ids: list[int] = body.validated_data["helper_ids"]
-        org = event.organization
-        with grant_fence(org):
-            event = Event.objects.nocache().select_for_update().get(pk=event.pk)
-            users = CustomUser.objects.nocache().in_bulk(
-                [*helper_ids, *([host_id] if host_id is not None else [])]
-            )
-            previous_host_id = event.host_id
-            previous_helper_ids = sorted(
-                event.helpers.nocache().values_list("pk", flat=True)
-            )
-            new_staff = set(helper_ids) - set(previous_helper_ids)
-            if host_id != previous_host_id and host_id is not None:
-                new_staff.add(host_id)
-            for user_id in sorted(new_staff):
-                check_scoped_grant(org, users[user_id])
-            for user in users.values():
-                resolve_or_create_org_user(user, org)
-            event.host_id = host_id
-            event.save(update_fields=["host", "updated_at"])
-            event.helpers.set(helper_ids)
-            staff_result = standing.on_event_changed(
-                event, fields=frozenset({"host", "helpers"})
-            )
-            OrgLog.objects.create(
-                organization=org,
-                actor=request.user,
-                action="set_event_staff",
-                details={
-                    "event_id": event.pk,
-                    "host_id": host_id,
-                    "helper_ids": helper_ids,
-                    "previous_host_id": previous_host_id,
-                    "previous_helper_ids": previous_helper_ids,
-                },
-            )
-            invalidate_after_commit(event)
-        logger.info(
-            "event_staff_set",
-            system="events",
-            subsystem="views",
-            event_id=event.pk,
-            org_id=org.pk,
-            actor_id=request.user.pk,
-            host_id=host_id,
-            helper_count=len(helper_ids),
-            **staff_result.log_fields(),
-        )
+        set_staff(event, actor=request.user, **body.validated_data)
         return Response(_event_payload(event.pk, request.user))
 
     @action(

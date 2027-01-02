@@ -79,6 +79,7 @@ import {
   invalidateOrgStandingQueries,
   invalidatePromotionQueries,
 } from '~/features/org-features/queryKeys';
+import { invalidateTournamentAccess } from '~/features/tournament-viewer/queryKeys';
 import { nextCursor } from '~/hooks/useTournamentList';
 import { extractApiErrorCode } from '~/lib/apiError';
 import { useUserCacheStore } from '~/store/userCacheStore';
@@ -92,6 +93,7 @@ export {
   useDeleteEventRepeaterMutation,
   useEventRepeater,
   useEventRepeaters,
+  useRepeaterStaffMutation,
   useRepeaterSubscriptionMutation,
   useUpdateEventRepeaterMutation,
 } from './useEventRepeaters';
@@ -130,6 +132,7 @@ export function forViewer(
   if (
     !event.user_can_manage &&
     !event.user_can_manage_event_staff &&
+    !event.user_is_series_admin_only &&
     !event.can_manage_discord_channels
   )
     return event;
@@ -137,6 +140,7 @@ export function forViewer(
     ...event,
     user_can_manage: false,
     user_can_manage_event_staff: false,
+    user_is_series_admin_only: false,
     can_manage_discord_channels: false,
   };
 }
@@ -424,6 +428,8 @@ export function useEventActionMutation(eventId: number) {
       onSuccess: (data) => {
         queryClient.setQueryData(['event', eventId], data);
         invalidateSignupHistory(queryClient, eventId);
+        if (data.tournament)
+          invalidateTournamentAccess(queryClient, data.tournament);
         void invalidateOrgContributionQueries(queryClient, data.organization);
         void queryClient.invalidateQueries({
           queryKey: organizationQueryKey(data.organization),

@@ -5,14 +5,22 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LeagueType } from '~/components/league/schemas';
 import type { OrganizationType } from '~/components/organization/schemas';
+import { getTournamentViewer } from '~/features/tournament-viewer/api';
 import { useLeagueStore } from '~/store/leagueStore';
 import { useOrgStore } from '~/store/orgStore';
 import { useUserStore } from '~/store/userStore';
 import { PlayersTab } from './PlayersTab';
 
+vi.mock('~/features/tournament-viewer/api', () => ({
+  getTournamentViewer: vi
+    .fn()
+    .mockResolvedValue({ can_edit_tournament: false }),
+}));
+
 const captured = vi.hoisted(
   () => [] as Array<{ organizationId?: number; leagueId?: number }>,
 );
+const removeTypes = vi.hoisted(() => [] as Array<string | undefined>);
 const steamFlags = vi.hoisted(() => [] as Array<boolean | undefined>);
 
 vi.mock('~/components/user', async (importOriginal) => ({
@@ -21,8 +29,10 @@ vi.mock('~/components/user', async (importOriginal) => ({
     organizationId?: number;
     leagueId?: number;
     showSteamVerification?: boolean;
+    deleteButtonType?: string;
   }) => {
     steamFlags.push(props.showSteamVerification);
+    removeTypes.push(props.deleteButtonType);
     captured.push({
       organizationId: props.organizationId,
       leagueId: props.leagueId,
@@ -119,6 +129,20 @@ describe('PlayersTab add-player controls', () => {
     } as never);
   });
 
+  it('allows a helper to manage players without CSV or Steam access', async () => {
+    useUserStore.setState({
+      currentUser: { pk: 3, username: 'helper' },
+    } as never);
+    vi.mocked(getTournamentViewer).mockResolvedValueOnce({
+      can_edit_tournament: true,
+    });
+    const { findByTestId, queryByTestId } = renderTab();
+    expect(await findByTestId('tournamentAddPlayerBtn')).toBeInTheDocument();
+    expect(queryByTestId('tournament-csv-import-btn')).toBeNull();
+    expect(removeTypes.at(-1)).toBe('tournament');
+    expect(steamFlags.at(-1)).toBe(false);
+  });
+
   it('shows Add Player to staff of the league org', () => {
     useUserStore.setState({
       currentUser: { pk: 2, username: 'staff', staff_organization_ids: [5] },
@@ -133,5 +157,6 @@ describe('PlayersTab add-player controls', () => {
     } as never);
     const { queryByTestId } = renderTab();
     expect(queryByTestId('tournamentAddPlayerBtn')).toBeNull();
+    expect(removeTypes.at(-1)).toBeUndefined();
   });
 });

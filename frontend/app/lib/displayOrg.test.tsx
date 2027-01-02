@@ -85,6 +85,14 @@ describe('currentDisplayOrgId', () => {
     expect(currentDisplayOrgId()).toBe(6);
   });
 
+  it('uses the series organization for host and helper names', () => {
+    goTo('/event-series/11');
+    qc.setQueryData(['event', 11], { organization: 13 });
+    expect(currentDisplayOrgId()).toBeNull();
+    qc.setQueryData(['repeater', 11], { organization: 12 });
+    expect(currentDisplayOrgId()).toBe(12);
+  });
+
   it('event and roll call: the queried event organization', () => {
     qc.setQueryData(['event', 11], { id: 11, organization: 12 });
     goTo('/events/11/signups');

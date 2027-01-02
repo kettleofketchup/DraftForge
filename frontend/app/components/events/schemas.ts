@@ -459,6 +459,7 @@ export const eventSchema = z
     helpers: z.array(eventStaffUserSchema).default([]),
     contributions_awarded_at: z.string().nullable().default(null),
     user_can_manage_event_staff: z.boolean().default(false),
+    user_is_series_admin_only: z.boolean().optional(),
     // Viewer the user_can_manage* flags were computed for.
     manage_viewer_pk: z.number().int().nullable().optional(),
     user_is_event_operator: z.boolean().default(false),
@@ -628,6 +629,7 @@ export const eventResponseSchema = z.object({
   dota_lobby_password_mode: z.enum(['random', 'fixed']),
   user_can_manage: z.boolean(),
   user_can_manage_event_staff: z.boolean(),
+  user_is_series_admin_only: z.boolean().optional(),
   manage_viewer_pk: z.number().int().nullable(),
   user_is_event_operator: z.boolean().default(false),
   can_manage_discord_channels: z.boolean().optional(),

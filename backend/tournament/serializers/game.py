@@ -89,6 +89,20 @@ class GameSerializer(GameLineupFieldsMixin, serializers.ModelSerializer):
     )
     herodraft_id = serializers.SerializerMethodField()
 
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        current_id = getattr(self.instance, "tournament_id", None)
+        tournament_id = getattr(attrs.get("tournament"), "pk", current_id)
+        moving = self.instance is not None and current_id != tournament_id
+        for field in ("radiant_team", "dire_team", "winning_team"):
+            if field not in attrs and not moving:
+                continue
+            team = attrs[field] if field in attrs else getattr(self.instance, field)
+            if team is not None and team.tournament_id != tournament_id:
+                raise serializers.ValidationError(
+                    {f"{field}_id": "The team must belong to this game's tournament."}
+                )
+        return attrs
+
     def get_herodraft_id(self, obj: Game) -> int | None:
         if hasattr(obj, "herodraft"):
             return obj.herodraft.id

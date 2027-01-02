@@ -60,6 +60,24 @@ class RepeaterCacheTest(TransactionTestCase):
         self.assertFalse(self._detail()["is_subscribed"])
         self.assertTrue(self._detail(self.subscriber)["is_subscribed"])
 
+    def test_staff_changes_evict_detail_without_sharing_edit_access(self) -> None:
+        self.assertIsNone(self._detail()["host"])
+        client = APIClient()
+        client.force_authenticate(self.org.owner)
+        for host_id in (self.subscriber.pk, None):
+            response = client.put(
+                self.detail_url + "staff/",
+                {"host_id": host_id, "helper_ids": [self.stranger.pk]},
+                format="json",
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertTrue(response.json()["user_can_manage_event_staff"])
+            public = self._detail(self.subscriber)
+            self.assertEqual((public["host"] or {}).get("pk"), host_id)
+            self.assertEqual(public["helpers"][0]["pk"], self.stranger.pk)
+            self.assertFalse(public["user_can_manage_event_staff"])
+            self.assertTrue(self._detail(self.org.owner)["user_can_manage_event_staff"])
+
     def test_list_is_subscribed_is_per_user(self) -> None:
         RepeaterSubscription.objects.create(
             event_repeater=self.repeater, user=self.subscriber

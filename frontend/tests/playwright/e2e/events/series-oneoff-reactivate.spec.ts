@@ -1,10 +1,11 @@
 /**
  * Events E2E — One-off events from a series + series reactivation
  *
- * Covers the two staff actions on /event-series/:repeaterId:
+ * Covers staff actions on /event-series/:repeaterId:
+ * - "Host & Helpers"    → PUT /api/events/repeaters/<pk>/staff/
  * - "Add one-off event" → POST /api/events/repeaters/<pk>/create-event/
  * - "Reactivate"        → POST /api/events/repeaters/<pk>/reactivate/
- * - Neither action is offered to a non-staff viewer.
+ * - Series actions are not offered to a non-staff viewer.
  *
  * Every test creates its own throwaway series. resetEventsData deletes every
  * repeater in Events Test Org except the seeded "Weekly Inhouse", so mutating
@@ -16,6 +17,7 @@ import {
   getEventsTestData,
   loginEventAdmin,
   loginEventPlayer,
+  loginEventPlayer4,
   postWithCsrf,
   resetEventsData,
   test,
@@ -23,6 +25,7 @@ import {
   type EventInfo,
 } from '../../fixtures';
 import { API_URL } from '../../fixtures/base-url';
+import { getEventsSeedData } from '../../fixtures/events';
 
 /** Today's date as YYYY-MM-DD (UTC — every series here is timezone: 'UTC'). */
 function todayISO(): string {
@@ -162,6 +165,130 @@ test.describe('Events - Series one-off + reactivate (@cicd)', () => {
     expect(new Date(created.scheduled_at).toISOString().slice(0, 16)).toBe(
       slot,
     );
+  });
+
+  test('series host and helper can manage only newly created events and their tournaments', async ({
+    context,
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const { users } = await getEventsSeedData(context);
+    const series = await createSeries(
+      context,
+      makeSeries(eventInfo.orgPk, eventInfo.leaguePk, {
+        frequency: 'daily',
+        is_active: false,
+      }),
+    );
+    const url = `${API_URL}/events/repeaters/${series.id}`;
+    const createOneOff = async (days: number) => {
+      const resp = await postWithCsrf(context, `${url}/create-event/`, {
+        scheduled_at: `${utcSlot(days, '03:15')}:00Z`,
+      });
+      expect(resp.status()).toBe(201);
+      return resp.json();
+    };
+    const existing = await createOneOff(2);
+
+    await visitAndWaitForHydration(page, `/event-series/${series.id}`);
+    const card = page.getByTestId('series-staff-card');
+    const picker = page.getByTestId('add-user-modal');
+    for (const [button, username] of [
+      ['event-host-edit-btn', 'event_player_1'],
+      ['event-helper-add-btn', 'event_player_4'],
+    ]) {
+      await card.getByTestId(button).click();
+      await picker.getByTestId('add-user-search').fill(username);
+      await picker.getByTestId(`add-user-btn-${username}`).click();
+      if (button === 'event-helper-add-btn')
+        await page.keyboard.press('Escape');
+      await expect(picker).toBeHidden();
+    }
+    const saved = page.waitForResponse(
+      (r) =>
+        r.request().method() === 'PUT' &&
+        r.url().includes(`/events/repeaters/${series.id}/staff/`),
+    );
+    await card.getByTestId('event-staff-save-btn').click();
+    expect((await saved).status()).toBe(200);
+    await expect(card.getByTestId('event-staff-save-btn')).toHaveCount(0);
+
+    const oneOff = await createOneOff(3);
+    expect(oneOff.host.pk).toBe(users.player);
+    expect(oneOff.helpers).toEqual([
+      expect.objectContaining({ pk: users.player_4 }),
+    ]);
+    // Reactivation generates the scheduled occurrences synchronously.
+    expect((await postWithCsrf(context, `${url}/reactivate/`)).status()).toBe(
+      200,
+    );
+    for (const login of [loginEventPlayer, loginEventPlayer4]) {
+      await login(context);
+      const resp = await context.request.get(
+        `${API_URL}/events/?event_repeater=${series.id}`,
+      );
+      expect(resp.ok()).toBeTruthy();
+      const events = await resp.json();
+      expect(events).toContainEqual(
+        expect.objectContaining({ id: existing.id }),
+      );
+      expect(events).toContainEqual(expect.objectContaining({ id: oneOff.id }));
+      expect(events).toContainEqual(
+        expect.objectContaining({ is_off_schedule: false }),
+      );
+      for (const event of events) {
+        expect(event.user_can_manage).toBe(event.id !== existing.id);
+        expect(event.user_is_event_operator).toBe(event.id !== existing.id);
+        expect(event.user_can_manage_event_staff).toBe(false);
+      }
+      for (const event of [existing, oneOff]) {
+        const viewer = await context.request.get(
+          `${API_URL}/tournaments/${event.tournament}/viewer/`,
+        );
+        expect(viewer.status()).toBe(200);
+        expect((await viewer.json()).can_edit_tournament).toBe(
+          event.id === oneOff.id,
+        );
+      }
+    }
+
+    // A helper can run this instance without gaining series or staffing rights.
+    await visitAndWaitForHydration(page, `/event-series/${series.id}`);
+    await expect(card).toBeVisible();
+    await expect(card.getByTestId('event-host-edit-btn')).toHaveCount(0);
+    await expect(card.getByTestId('event-helper-add-btn')).toHaveCount(0);
+    await expect(page.getByTestId('edit-series-btn')).toHaveCount(0);
+    let requestedSubscribers = false;
+    page.on('request', (request) => {
+      if (
+        request.url().includes(`/events/repeaters/${series.id}/subscribers/`)
+      ) {
+        requestedSubscribers = true;
+      }
+    });
+    await visitAndWaitForHydration(page, `/events/${oneOff.id}`);
+    await expect(page.getByTestId('event-open-signups-btn')).toBeVisible();
+    await expect(page.getByTestId('event-edit-btn')).toHaveCount(0);
+    await expect(page.getByTestId('event-delete-btn')).toHaveCount(0);
+    await expect(page.getByTestId('event-host-edit-btn')).toHaveCount(0);
+    await page.getByTestId('event-open-signups-btn').click();
+    await expect(page.getByTestId('event-start-rollcall-btn')).toBeVisible();
+    expect(requestedSubscribers).toBe(false);
+
+    await visitAndWaitForHydration(page, `/tournament/${oneOff.tournament}`);
+    await expect(page.getByTestId('tournament-delete-btn')).toHaveCount(0);
+    await page.getByTestId('tournament-edit-btn').click();
+    const newName = 'E2E Helper Cup';
+    await page.getByTestId('tournament-name-input').fill(newName);
+    const updated = page.waitForResponse(
+      (r) =>
+        r.request().method() === 'PATCH' &&
+        r.url().endsWith(`/tournaments/${oneOff.tournament}/`),
+    );
+    await page.getByTestId('tournament-submit-button').click();
+    const response = await updated;
+    expect(response.status()).toBe(200);
+    expect((await response.json()).name).toBe(newName);
   });
 
   test('staff reactivates a paused series and gets non-duplicated events', async ({

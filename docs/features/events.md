@@ -394,6 +394,26 @@ the event closes is recorded as a late cancel or no-show; staff actions never ar
 
 ### Host and helpers
 
+On the series page, org owners and admins can use **Host & Helpers** to choose
+one host and any number of helpers. Each new scheduled or one-off event copies
+the active staff when it is created. They can manage signups, run roll call and
+start the tournament for that event. They gain no organization or league role,
+and cannot change series settings, delegate access or edit members' organization
+MMR or Steam identities through this assignment.
+
+**Tournament admins.** The event's active host and helpers can edit its linked
+tournament, manage players and teams, run drafts and brackets, and link Steam
+matches. This applies to both series assignments and people added directly to
+an event, including existing events. Direct assignments keep their usual event
+operator controls. Only the staff copied from the series get the additional
+event management controls.
+
+Changing the series staff leaves previously created events alone, even upcoming
+ones. To revoke inherited access, remove the person from that event's staff.
+The linked tournament follows the current event roster, including after a
+restart. An independent organization or league role still applies. Tournament
+deletion and CSV imports still require separate staff permissions.
+
 Org owners and admins assign one host and any number of helpers from the event page.
 Anyone can be assigned (their `OrgUser` is created if missing), and one person cannot
 be both. The event payload carries their identity only (pk, name, avatar), never
@@ -455,6 +475,7 @@ See [Roll Call](events/roll-call.md) for the dedicated roll call feature documen
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/api/events/repeaters/` | List repeaters |
+| PUT | `/api/events/repeaters/{id}/staff/` | Set the host and helpers for new events (org admin). Send `host_id` and `helper_ids` as for event staff. Use `null` and `[]` to clear both. Returns the updated series. |
 | POST | `/api/events/repeaters/{id}/subscribe/` | Subscribe to repeater |
 | POST | `/api/events/repeaters/{id}/unsubscribe/` | Unsubscribe |
 | POST | `/api/events/repeaters/{id}/create-event/` | Create an extra ("one-off") event attached to the series (org staff). Body: `{"scheduled_at": <ISO8601>, "open_signups": <bool>, ...config overrides}`. Returns `201` with the event; `409` on an occurrence collision, `400` on a past/out-of-range time or an invalid override, `403` for non-staff. |

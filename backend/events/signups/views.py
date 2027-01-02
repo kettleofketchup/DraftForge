@@ -26,7 +26,7 @@ from events.eligibility.membership import membership_facts
 from events.eligibility_contract.reasons import ReasonCode
 from events.exceptions import SpotTransferRefused
 from events.models import Event, EventSignup
-from events.permissions import has_event_staff_access
+from events.permissions import has_event_staff_access, has_org_or_league_staff_access
 from events.ready_check import staff_confirm_signup
 from events.schemas import SignupInputPatch, StaffFriendIdIn
 from events.signups.admission import (
@@ -490,7 +490,13 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=["post"])
     def approve(self, request: Request, pk: str | None = None) -> Response:
         signup = self.get_object()
-        if not has_event_staff_access(request.user, signup.event):
+        # An MMR override changes the member's organization record.
+        allowed = (
+            has_org_or_league_staff_access
+            if request.data.get("mmr") is not None
+            else has_event_staff_access
+        )
+        if not allowed(request.user, signup.event):
             return Response(status=status.HTTP_403_FORBIDDEN)
         reason = parse_staff_reason(request.data)
 
@@ -708,7 +714,7 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
         """
         signup = self.get_object()
         if (
-            not has_event_staff_access(request.user, signup.event)
+            not has_org_or_league_staff_access(request.user, signup.event)
             or signup.user_id == request.user.pk
         ):
             return Response(status=status.HTTP_403_FORBIDDEN)

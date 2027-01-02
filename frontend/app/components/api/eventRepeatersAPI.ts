@@ -3,6 +3,7 @@ import type { HeroDraftConfigStatus } from '~/components/teamdraft/schemas';
 
 import type {
   CreateSeriesEventInput,
+  EventStaffUser,
   EventType,
   ReadyCheckFields,
   RollCallMode,
@@ -14,6 +15,7 @@ import type {
 
 import type { RosterSettings } from '~/components/events/rosterConfig';
 import axios from './axios';
+import type { EventStaffPayload } from './eventsAPI';
 
 // --- EventRepeater ---
 
@@ -36,6 +38,9 @@ export interface EventRepeaterType extends ReadyCheckSettings, RosterSettings {
   generate_days_ahead: number;
   is_active: boolean;
   created_by: number | null;
+  host: EventStaffUser | null;
+  helpers: EventStaffUser[];
+  user_can_manage_event_staff: boolean;
   created_at: string;
   updated_at: string;
   tournament_name: string;
@@ -186,6 +191,17 @@ export async function updateEventRepeater(
 ): Promise<EventRepeaterType> {
   const { data } = await axios.patch<EventRepeaterType>(
     `/events/repeaters/${repeaterId}/`,
+    payload,
+  );
+  return data;
+}
+
+export async function setRepeaterStaff(
+  repeaterId: number,
+  payload: EventStaffPayload,
+): Promise<EventRepeaterType> {
+  const { data } = await axios.put<EventRepeaterType>(
+    `/events/repeaters/${repeaterId}/staff/`,
     payload,
   );
   return data;

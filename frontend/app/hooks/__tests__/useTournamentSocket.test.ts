@@ -103,10 +103,15 @@ describe('handleTournamentMessage', () => {
     ]);
   });
 
-  it('refetches only the tournament on a settings or members change', () => {
+  it('refreshes viewer grants and card actions when staff settings change', () => {
     expect(keys({ type: 'tournament_update', kind: 'settings' })).toEqual([
+      ['tournament-viewer', 7],
+      ['tournaments'],
       ['tournament', 7],
     ]);
+  });
+
+  it('refetches only the tournament on a members change', () => {
     expect(
       keys({ type: 'tournament_update', kind: 'members', team_id: null }),
     ).toEqual([['tournament', 7]]);

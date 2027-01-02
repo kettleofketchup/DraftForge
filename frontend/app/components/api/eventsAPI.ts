@@ -67,6 +67,7 @@ export {
   getEventRepeaters,
   getRepeaterSubscribers,
   reactivateRepeater,
+  setRepeaterStaff,
   subscribeToRepeater,
   unsubscribeFromRepeater,
   updateEventRepeater,

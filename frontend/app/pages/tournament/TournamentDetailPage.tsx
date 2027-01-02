@@ -25,6 +25,7 @@ import {
 } from '~/components/ui/entity-breadcrumb';
 import { PageHeader } from '~/components/ui/page-header';
 import type { UserType } from '~/components/user/types';
+import { useCanManageTournament } from '~/hooks/useCanManageTournament';
 import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { useProvideGameType } from '~/hooks/useGameType';
 import { useTournament } from '~/hooks/useTournament';
@@ -39,7 +40,7 @@ import TournamentTabs from './tabs/TournamentTabs';
 import { Alert, AlertDescription } from '~/components/ui/alert';
 import { Spinner } from '~/components/ui/spinner';
 import { getLogger } from '~/lib/logger';
-import { canEditTournament, isSiteStaff } from '~/lib/tournamentPermissions';
+import { isSiteStaff } from '~/lib/tournamentPermissions';
 import { tournamentEditContext } from './tournamentEditContext';
 const log = getLogger('TournamentDetailPage');
 
@@ -227,9 +228,10 @@ export const TournamentDetailPage: React.FC = () => {
       : null) ??
     tournament?.organization_pk ??
     null;
-  const canEdit = canEditTournament(currentUser, {
-    leaguePk: tournament?.league_pk,
-    leagueOrgPk,
+  const canEdit = useCanManageTournament({
+    pk: tournament?.pk,
+    league_pk: tournament?.league_pk,
+    organization_pk: leagueOrgPk,
   });
   const canDelete = isSiteStaff(currentUser);
 

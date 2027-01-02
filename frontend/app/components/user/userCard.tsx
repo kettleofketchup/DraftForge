@@ -264,8 +264,12 @@ export const UserCard: React.FC<Props> = memo(
         </div>
       );
     };
+    // PlayersTab supplies 'tournament' only to roster editors. Account deletion
+    // remains a separate site staff action.
     const showDeleteButton =
-      currentUser.is_staff && saveFunc === 'save' && deleteButtonType;
+      saveFunc === 'save' &&
+      (deleteButtonType === 'tournament' ||
+        (deleteButtonType === 'normal' && currentUser?.is_staff));
 
     return (
       <div

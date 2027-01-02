@@ -163,6 +163,7 @@ export {
   reopenSignups,
   restartTournament,
   setEventStaff,
+  setRepeaterStaff,
   signupForEvent,
   signupRecordsErrorCode,
   startRollCall,

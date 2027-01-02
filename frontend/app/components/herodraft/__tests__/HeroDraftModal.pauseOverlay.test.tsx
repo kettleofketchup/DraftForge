@@ -12,6 +12,13 @@ class ResizeObserverStub {
 globalThis.ResizeObserver ??=
   ResizeObserverStub as unknown as typeof ResizeObserver;
 
+const viewer = vi.hoisted(() =>
+  vi.fn<(pk?: number | null) => boolean>(() => false),
+);
+vi.mock('~/features/tournament-viewer/queries', () => ({
+  useCanEditTournamentFromServer: viewer,
+}));
+
 vi.mock('react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router')>()),
   useNavigate: () => vi.fn(),
@@ -65,13 +72,14 @@ function draftIn(state: HeroDraft['state']): HeroDraft {
 const original = useHeroDraftStore.getState();
 const originalUser = useUserStore.getState().currentUser;
 afterEach(() => {
+  viewer.mockReset();
   useHeroDraftStore.setState(original, true);
   useUserStore.setState({ currentUser: originalUser });
 });
 
-function renderAsCaptain(lastEvent: unknown = null): void {
+function renderDraft(lastEvent: unknown = null, userPk = 1): void {
   useUserStore.setState({
-    currentUser: { ...originalUser, pk: 1 } as typeof originalUser,
+    currentUser: { ...originalUser, pk: userPk } as typeof originalUser,
   });
   useHeroDraftStore.setState({
     connect: vi.fn(),
@@ -94,14 +102,20 @@ function renderAsCaptain(lastEvent: unknown = null): void {
 }
 
 describe('HeroDraftModal pause button', () => {
+  it('looks up the helper’s access to Pause by tournament ID', () => {
+    viewer.mockImplementation((pk) => pk === 8);
+    renderDraft(null, 23);
+    expect(screen.getByTestId('herodraft-pause-btn')).toBeVisible();
+  });
+
   it('shows Pause to a captain while drafting', () => {
-    renderAsCaptain();
+    renderDraft();
     expect(screen.queryByTestId('herodraft-paused-overlay')).toBeNull();
     expect(screen.getByTestId('herodraft-pause-btn')).toBeTruthy();
   });
 
   it('hides Pause while the resume countdown overlay shows', () => {
-    renderAsCaptain({
+    renderDraft({
       event_type: 'resume_countdown',
       metadata: { countdown_seconds: 3 },
     });

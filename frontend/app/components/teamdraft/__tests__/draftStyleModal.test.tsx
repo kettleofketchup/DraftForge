@@ -12,6 +12,10 @@ import { updateDraftOptions } from '~/components/api/tournamentAPI';
 import { useUserStore } from '~/store/userStore';
 import { DraftStyleModal } from '../buttons/draftStyleModal';
 
+vi.mock('~/features/tournament-viewer/queries', () => ({
+  useCanEditTournamentFromServer: () => false,
+}));
+
 vi.mock('~/components/api/tournamentAPI', () => ({
   updateDraftOptions: vi.fn().mockResolvedValue({ pk: 1, draft: {} }),
 }));

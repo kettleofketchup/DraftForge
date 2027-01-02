@@ -1,12 +1,19 @@
 // @vitest-environment jsdom
-import { renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UserType } from '~/components/user/types';
+import { getTournamentViewer } from '~/features/tournament-viewer/api';
+import { useActivityViewStore } from '~/store/activityViewStore';
 import { useUserStore } from '~/store/userStore';
+import { TestQueryClientProvider as wrapper } from '~/test/TestQueryClientProvider';
 import {
   useCanManageCurrentTournament,
   useCanManageTournament,
 } from './useCanManageTournament';
+
+vi.mock('~/features/tournament-viewer/api', () => ({
+  getTournamentViewer: vi.fn(),
+}));
 
 const LEAGUE_PK = 9;
 const ORG_PK = 8;
@@ -21,7 +28,8 @@ function asUser(fields: Partial<UserType> | null) {
 }
 
 function can(t = tournament as Parameters<typeof useCanManageTournament>[0]) {
-  return renderHook(() => useCanManageTournament(t)).result.current;
+  return renderHook(() => useCanManageTournament(t), { wrapper }).result
+    .current;
 }
 
 afterEach(() =>
@@ -65,11 +73,51 @@ describe('useCanManageTournament', () => {
     expect(can({ league_pk: null, organization_pk: ORG_PK })).toBe(false);
   });
 
+  it('applies a server grant only to the matching tournament and viewer', async () => {
+    const viewer = vi.mocked(getTournamentViewer);
+    viewer.mockResolvedValue({ can_edit_tournament: false });
+    viewer.mockResolvedValueOnce({ can_edit_tournament: true });
+    asUser({});
+    const { result, rerender } = renderHook(
+      (pk: number) => useCanManageTournament({ ...tournament, pk }),
+      { wrapper, initialProps: 55 },
+    );
+    expect(result.current).toBe(false);
+    await waitFor(() => expect(result.current).toBe(true));
+    expect(viewer).toHaveBeenCalledWith(55);
+    rerender(56);
+    expect(result.current).toBe(false);
+    expect(viewer).toHaveBeenCalledWith(56);
+    act(() => asUser({ pk: 2 }));
+    rerender(55);
+    expect(result.current).toBe(false);
+  });
+
+  it('uses the Discord Activity viewer grant only for its tournament', () => {
+    asUser({});
+    vi.mocked(getTournamentViewer).mockClear();
+    window.history.replaceState(null, '', '/activity');
+    try {
+      useActivityViewStore.setState({
+        drafts: {
+          tournament: { id: 55, name: 'Cup', can_edit_tournament: true },
+        },
+      } as never);
+      expect(can({ pk: 55 })).toBe(true);
+      expect(can({ pk: 56 })).toBe(false);
+      expect(getTournamentViewer).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState(null, '', '/');
+      act(() => useActivityViewStore.getState().reset());
+    }
+  });
+
   it('reads the store tournament', () => {
     asUser({ staff_league_ids: [LEAGUE_PK] });
     useUserStore.setState({ tournament } as never);
     expect(
-      renderHook(() => useCanManageCurrentTournament()).result.current,
+      renderHook(() => useCanManageCurrentTournament(), { wrapper }).result
+        .current,
     ).toBe(true);
   });
 });

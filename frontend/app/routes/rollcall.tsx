@@ -554,9 +554,10 @@ export default function RollCallPage() {
       </div>
 
       <MmrApprovalModal
+        eventOnly={event.user_is_series_admin_only}
         signup={approvalSignup}
         reasonMode={reasonMode('approve', approvalSignup)}
-        open={!!approvalSignup}
+        open={isAdmin && !!approvalSignup}
         onOpenChange={(open) => {
           if (!open) setApprovalSignup(null);
         }}
@@ -570,7 +571,7 @@ export default function RollCallPage() {
             (r) =>
               signupActions.approve.mutateAsync({
                 id: signupId,
-                mmr,
+                ...(mmr === undefined ? {} : { mmr }),
                 reason: r,
               }),
             { reason },
@@ -901,7 +902,6 @@ const SignupStrip = memo(function SignupStrip({
       )}
       {isApprovable && (
         <>
-          {/* Always open the MMR modal so the admin can confirm/edit the prior approved MMR. */}
           <SecondaryButton
             color="green"
             size="icon-mobile-sm"

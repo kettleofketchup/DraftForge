@@ -6,7 +6,7 @@ from app.models import CustomUser
 from draft.services.hero_chat import repoint_chat_attribution
 from draft.services.team_history import repoint_draft_identity
 from events.eligibility import apply_admin_steam_account_id
-from events.models import Event
+from events.models import Event, EventRepeater
 from events.signups.ledger import SignupActor
 from events.signups.merge import merge_user_signups
 from events.staff import dedupe_host_helpers
@@ -145,6 +145,14 @@ def _merge_profile_records(
     for event in list(Event.objects.nocache().filter(helpers=target_user)):
         event.helpers.add(claimer)
         event.helpers.remove(target_user)
+    for event in Event.objects.nocache().filter(series_admins=target_user):
+        event.series_admins.add(claimer)
+        event.series_admins.remove(target_user)
+    EventRepeater.objects.filter(host=target_user).update(host=claimer)
+    for series in EventRepeater.objects.nocache().filter(helpers=target_user):
+        series.helpers.add(claimer)
+        series.helpers.remove(target_user)
+        invalidate_after_commit(series)
     dedupe_host_helpers(claimer)
     if staffed_ids:
         invalidate_after_commit(

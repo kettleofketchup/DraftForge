@@ -114,7 +114,11 @@ function SupportedContent({
   const { currentUser } = useUserStore();
 
   const draft = useHeroDraftStore((state) => state.draft);
-  const canManage = useCanManageTournament(draft);
+  const canManage = useCanManageTournament({
+    pk: draft?.tournament_id,
+    league_pk: draft?.league_pk,
+    organization_pk: draft?.organization_pk,
+  });
   const tick = useHeroDraftStore((state) => state.tick);
   const lastEvent = useHeroDraftStore((state) => state.lastEvent);
   const setSelectedHeroId = useHeroDraftStore(

@@ -15,7 +15,7 @@ from events.eligibility.steam import event_requires_friend_id
 from events.eligibility_contract.schemas import ReasonPayload
 from events.mmr_suggestions import suggest_mmr
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.permissions import has_event_staff_access
+from events.permissions import has_org_or_league_staff_access, has_series_admin_access
 from events.signups.capacity import seat_holding_statuses
 from events.signups.history import reduce_history_rules, reduce_history_snapshot
 from events.signups.ledger import LedgerEvent, restorable_withdrawals
@@ -354,7 +354,7 @@ class EventSignupSerializer(serializers.ModelSerializer):
         ):
             return False
         viewer = request.user
-        if viewer.pk == signup.user_id or not self._viewer_sees_eligibility(signup):
+        if viewer.pk == signup.user_id or not self._org_or_league_staff(signup):
             return False
         if viewer.is_staff or viewer.is_superuser:
             return True
@@ -395,6 +395,14 @@ class EventSignupSerializer(serializers.ModelSerializer):
             return True
         return self._viewer_is_event_staff(signup)
 
+    def _org_or_league_staff(self, signup: EventSignup) -> bool:
+        cache: dict[int, bool] = self.context.setdefault("_org_or_league_staff", {})
+        if signup.event_id not in cache:
+            cache[signup.event_id] = has_org_or_league_staff_access(
+                self.context["request"].user, signup.event
+            )
+        return cache[signup.event_id]
+
     def _viewer_is_event_staff(self, signup: EventSignup) -> bool:
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
@@ -402,7 +410,9 @@ class EventSignupSerializer(serializers.ModelSerializer):
         user = request.user
         cache: dict[int, bool] = self.context.setdefault("_event_staff", {})
         if signup.event_id not in cache:
-            cache[signup.event_id] = has_event_staff_access(user, signup.event)
+            cache[signup.event_id] = self._org_or_league_staff(
+                signup
+            ) or has_series_admin_access(user, signup.event)
         return cache[signup.event_id]
 
     def get_unmet_requirements(self, signup: EventSignup) -> list[str]:

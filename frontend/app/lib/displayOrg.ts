@@ -59,6 +59,12 @@ function orgForPath(path: string): number | null {
     if (pk === null || league?.pk !== pk) return null;
     return league.organization?.pk ?? league.organization_id ?? null;
   }
+  if ((pk = match('/event-series/:repeaterId', path)) !== undefined) {
+    return (
+      queryClient?.getQueryData<EventRef>(['repeater', pk])?.organization ??
+      null
+    );
+  }
   pk = match('/events/:eventId/:tab?', path);
   if (pk === undefined) pk = match('/rollcall/:eventId', path);
   if (pk !== undefined) {

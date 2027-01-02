@@ -228,6 +228,19 @@ describe('TournamentCard (non-staff)', () => {
 });
 
 describe('TournamentCard (staff)', () => {
+  it('shows Edit only to the assigned event admin and removes it on revocation', () => {
+    useUserStore.setState({ currentUser: { pk: 1 } } as never);
+    const { rerender } = renderCard(tournament({ event_admin_user_id: 2 }));
+    expect(screen.queryByTestId('tournament-edit-button')).toBeNull();
+    rerender(
+      <TournamentCard tournament={tournament({ event_admin_user_id: 1 })} />,
+    );
+    expect(screen.getByTestId('tournament-edit-button')).toBeInTheDocument();
+    expect(screen.queryByTestId('tournament-delete-900')).toBeNull();
+    rerender(<TournamentCard tournament={tournament()} />);
+    expect(screen.queryByTestId('tournament-edit-button')).toBeNull();
+  });
+
   it('renders the edit button with the brand toxic gradient', () => {
     useUserStore.setState({
       currentUser: { pk: 1, is_staff: true },
