@@ -21,6 +21,7 @@ import { getHomeStats } from '~/components/api/api';
 import { FeatureCard } from '~/components/feature/FeatureCard';
 import { Badge } from '~/components/ui/badge';
 import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
+import { MyEventsPanel } from '~/features/my-events/MyEventsPanel';
 
 // Video/GIF assets stored in Cloudflare R2
 const ASSETS_BASE = 'https://assets.kettle.sh/draftforge';
@@ -99,6 +100,7 @@ const StatsSkeleton = () => (
 export default function HomePage() {
   return (
     <div className="min-h-screen">
+      <MyEventsPanel />
       {/* Hero Section */}
       <section className="relative overflow-hidden py-20 px-4">
         {/* Background Effects */}

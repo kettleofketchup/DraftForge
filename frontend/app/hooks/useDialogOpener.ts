@@ -9,7 +9,7 @@ export interface DialogOpenerProps {
   onClickCapture: (event: MouseEvent<HTMLElement>) => void;
 }
 
-const CLOSING_POPUP =
+export const CLOSING_POPUP =
   '[data-state="closed"]:is([role="dialog"],[role="alertdialog"],[role="menu"])';
 
 // A menu item unmounts with its menu, so focus goes back to the menu's trigger.

@@ -1,5 +1,6 @@
 // Shared styles
 export {
+  brandAriaDisabled,
   brandBg,
   brandButtonVariants,
   brandDestructiveBg,

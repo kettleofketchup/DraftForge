@@ -12,12 +12,13 @@ import {
 import { useState } from 'react';
 
 import type { DeleteEventOptions } from '~/components/api/eventsAPI';
+import { CompleteEventDialog } from '~/components/events/CompleteEventDialog';
 import {
   EventDeleteFlow,
   isEventCancellable,
 } from '~/components/events/EventDeleteFlow';
+import { stateAction } from '~/components/events/eventNextAction';
 import type { EventType } from '~/components/events/schemas';
-import { EventState } from '~/components/events/schemas';
 import {
   BrandDropdownMenu,
   type BrandDropdownAction,
@@ -29,7 +30,6 @@ import {
   SecondaryButton,
   WarningButton,
 } from '~/components/ui/buttons';
-import { ConfirmDialog } from '~/components/ui/dialogs/ConfirmDialog';
 import { useDialogOpener } from '~/hooks/useDialogOpener';
 import type { useEventActionMutation } from '~/hooks/useEvent';
 
@@ -81,6 +81,7 @@ export function EventAdminActions({
   const deleteOpener = useDialogOpener(showDeleteConfirm);
   const completeOpener = useDialogOpener(showCompleteConfirm);
   const isCancellable = isEventCancellable(event);
+  const nextAction = stateAction(event.state);
 
   // Mobile action IDs must stay distinct from the desktop IDs.
   const dropdownActions: BrandDropdownAction[] = [
@@ -93,29 +94,29 @@ export function EventAdminActions({
     },
   ];
 
-  if (event.state === EventState.UPCOMING) {
+  if (nextAction?.kind === 'open-signups') {
     dropdownActions.push({
       key: 'open-signups',
       icon: <Users className="h-4 w-4 mr-1.5" />,
-      label: 'Open Signups',
+      label: nextAction.label,
       onClick: () => actions.openSignups.mutate(),
       variant: 'primary',
       disabled: actions.openSignups.isPending,
     });
   }
 
-  if (event.state === EventState.SIGNUPS_OPEN) {
+  if (nextAction?.kind === 'start-rollcall') {
     dropdownActions.push({
       key: 'start-rollcall',
       icon: <Clock className="h-4 w-4 mr-1.5" />,
-      label: 'Start Roll Call',
+      label: nextAction.label,
       onClick: onStartRollCallClick,
       variant: 'primary',
       disabled: actions.startRollCall.isPending,
     });
   }
 
-  if (event.state === EventState.ROLL_CALL) {
+  if (nextAction?.kind === 'open-rollcall') {
     dropdownActions.push({
       key: 'reopen-signups',
       icon: <Undo2 className="h-4 w-4 mr-1.5" />,
@@ -129,7 +130,7 @@ export function EventAdminActions({
     dropdownActions.push({
       key: 'open-rollcall',
       icon: <CheckCircle2 className="h-4 w-4 mr-1.5" />,
-      label: 'Open Roll Call',
+      label: nextAction.label,
       onClick: onOpenRollCallClick,
       variant: 'primary',
     });
@@ -187,7 +188,7 @@ export function EventAdminActions({
           Edit
         </EditButton>
 
-        {event.state === EventState.UPCOMING && (
+        {nextAction?.kind === 'open-signups' && (
           <SecondaryButton
             color="emerald"
             size="sm"
@@ -195,11 +196,11 @@ export function EventAdminActions({
             disabled={actions.openSignups.isPending}
             data-testid="event-open-signups-btn"
           >
-            Open Signups
+            {nextAction.label}
           </SecondaryButton>
         )}
 
-        {event.state === EventState.SIGNUPS_OPEN && (
+        {nextAction?.kind === 'start-rollcall' && (
           <SecondaryButton
             color="orange"
             size="sm"
@@ -208,11 +209,11 @@ export function EventAdminActions({
             disabled={actions.startRollCall.isPending}
             data-testid="event-start-rollcall-btn"
           >
-            Start Roll Call
+            {nextAction.label}
           </SecondaryButton>
         )}
 
-        {event.state === EventState.ROLL_CALL && (
+        {nextAction?.kind === 'open-rollcall' && (
           <>
             <WarningButton
               size="sm"
@@ -230,7 +231,7 @@ export function EventAdminActions({
               onClick={onOpenRollCallClick}
               data-testid="event-start-tournament-btn"
             >
-              Open Roll Call
+              {nextAction.label}
             </PrimaryButton>
           </>
         )}
@@ -301,19 +302,13 @@ export function EventAdminActions({
         />
       )}
 
-      <ConfirmDialog
+      <CompleteEventDialog
+        event={event}
         open={showCompleteConfirm}
         onOpenChange={setShowCompleteConfirm}
-        title="Complete Event"
-        description={
-          showCompletePointsNote
-            ? `Mark "${event.name}" as completed? Host and helper points are awarded when it completes.`
-            : `Mark "${event.name}" as completed?`
-        }
-        confirmLabel="Complete Event"
+        showPointsNote={showCompletePointsNote}
         isLoading={actions.completeEvent.isPending}
         onConfirm={onCompleteConfirmed}
-        confirmTestId="event-complete-dialog-confirm"
       />
     </>
   );

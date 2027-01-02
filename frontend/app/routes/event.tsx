@@ -46,6 +46,7 @@ import { toast } from 'sonner';
 
 import { useQueryClient } from '@tanstack/react-query';
 import { EventStateBadge } from '~/components/events';
+import { runCompleteEvent } from '~/components/events/completeEvent';
 import { EditEventModal } from '~/components/events/EditEventModal';
 import { EventAdminActions } from '~/components/events/EventAdminActions';
 import { canCompleteEvent } from '~/components/events/eventCompletion';
@@ -83,6 +84,7 @@ import {
   SignupWindowNotice,
   useOwnSignupOpening,
 } from '~/components/events/SignupWindowNotice';
+import { StartRollCallDialog } from '~/components/events/StartRollCallDialog';
 import { SubscriberList } from '~/components/events/SubscriberList';
 import { TransferSpotDialog } from '~/components/events/TransferSpotDialog';
 import { useOnBehalfDeepLink } from '~/components/events/useOnBehalfDeepLink';
@@ -140,11 +142,8 @@ import {
 } from '~/hooks/usePermissions';
 import { useUserDotaProfile } from '~/hooks/useUserProfile';
 import { extractApiError } from '~/lib/apiError';
-import { getLogger } from '~/lib/logger';
 import { useUserCacheStore } from '~/store/userCacheStore';
 import { useUserStore } from '~/store/userStore';
-
-const log = getLogger('EventPage');
 
 export default function EventPage() {
   const { eventId, tab } = useParams<{ eventId: string; tab?: string }>();
@@ -546,26 +545,7 @@ export default function EventPage() {
                 canComplete={canComplete}
                 showCompletePointsNote={showCompletePointsNote}
                 onCompleteConfirmed={async () => {
-                  try {
-                    await actions.completeEvent.mutateAsync();
-                    toast.success('Event completed');
-                  } catch (err: unknown) {
-                    const status = (err as { response?: { status?: number } })
-                      ?.response?.status;
-                    const context = {
-                      eventId: event.id,
-                      status,
-                      error: extractApiError(err),
-                    };
-                    if (status != null && status >= 400 && status < 500) {
-                      log.warn('event_complete_failed', context);
-                    } else {
-                      log.error('event_complete_failed', context);
-                    }
-                    toast.error(
-                      extractApiError(err) || 'Failed to complete event',
-                    );
-                  }
+                  await runCompleteEvent(actions.completeEvent, event.id);
                 }}
               />
             ) : (
@@ -853,22 +833,11 @@ export default function EventPage() {
         onOpenChange={setShowEditModal}
       />
 
-      <ConfirmDialog
+      <StartRollCallDialog
+        event={event}
         open={showRollCallConfirm}
         onOpenChange={setShowRollCallConfirm}
-        title="Start Roll Call"
-        description={`Freeze signups and begin roll call for "${event.name}"? Players will need to be confirmed before the tournament can start.`}
-        confirmLabel="Start Roll Call"
-        onConfirm={async () => {
-          try {
-            await actions.startRollCall.mutateAsync();
-            toast.success('Roll call started');
-            navigate(`/rollcall/${eventId}`);
-          } catch {
-            toast.error('Failed to start roll call');
-          }
-        }}
-        confirmTestId="event-rollcall-dialog-confirm"
+        startRollCall={actions.startRollCall}
       />
 
       {transferGiver && (
