@@ -24,6 +24,7 @@ import { EventStateBadge } from '~/components/events';
 import { RepeaterCard } from '~/components/events/RepeaterCard';
 import type { EventListItem } from '~/components/events/schemas';
 import { useOrganization, useOrganizations } from '~/components/organization';
+import { parseFilterId } from '~/components/tournament/tournamentBuckets';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { PrimaryButton } from '~/components/ui/buttons';
@@ -289,10 +290,8 @@ function FilterControls({
 
 export default function EventsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedOrgId = searchParams.get('organization');
-  const selectedOrgIdNum = selectedOrgId
-    ? parseInt(selectedOrgId, 10)
-    : undefined;
+  const selectedOrgIdNum = parseFilterId(searchParams.get('organization'));
+  const selectedOrgId = selectedOrgIdNum?.toString() ?? null;
 
   const { data: repeaters } = useEventRepeaters(
     selectedOrgIdNum ? { organization: selectedOrgIdNum } : undefined,
