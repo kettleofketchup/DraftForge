@@ -46,6 +46,7 @@ const cases: [SeasonPill['kind'], string, string, string][] = [
   ['role', 'substitute', 'Substitute', 'text-info'],
   ['role', 'roster_locked', 'Roster locked', 'text-muted-foreground'],
   ['role', 'default_division', 'Default', 'text-muted-foreground'],
+  ['role', 'default_template', 'Default', 'text-primary'],
   ['role', 'withdrawn', 'Withdrawn', 'text-muted-foreground'],
 ];
 

@@ -1,27 +1,40 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('~/components/api/axios', () => ({ default: { get } }));
+const http = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  delete: vi.fn(),
+}));
+const { get } = http;
+vi.mock('~/components/api/axios', () => ({ default: http }));
 
 import {
+  createSeasonTemplate,
+  deleteSeasonTemplate,
   getLeagueSeasons,
   getSeason,
   getSeasonMatches,
   getSeasonStandings,
   getSeasonTeams,
+  getSeasonTemplates,
+  saveSeasonAsTemplate,
+  updateSeasonTemplate,
 } from '../api';
+import { seasonConfigFromTemplate, toTemplateWrite } from '../schemas';
 import {
   seasonDetail,
   seasonList,
   seasonListItem,
   seasonMatch,
   seasonTeam,
+  seasonTemplate,
   standings,
   standingsRow,
 } from './fixtures';
 
-beforeEach(() => get.mockReset());
+beforeEach(() => vi.resetAllMocks());
 
 describe('seasons api', () => {
   it('lists a league seasons', async () => {
@@ -61,7 +74,48 @@ describe('seasons api', () => {
     expect((await getSeasonStandings(7)).divisions).toHaveLength(1);
   });
 
+  it('calls the template routes and parses the rows', async () => {
+    const template = seasonTemplate(4);
+    const body = toTemplateWrite({
+      ...seasonConfigFromTemplate(template),
+      name: 'Main',
+      description: '',
+      is_default: true,
+    });
+    get.mockResolvedValue({ data: { results: [template] } });
+    expect(await getSeasonTemplates(3)).toEqual([template]);
+    expect(get).toHaveBeenCalledWith('/leagues/3/seasons/templates/', {
+      signal: undefined,
+    });
+
+    http.post.mockResolvedValue({ data: template });
+    expect((await createSeasonTemplate(3, body)).pk).toBe(4);
+    expect(http.post).toHaveBeenCalledWith(
+      '/leagues/3/seasons/templates/',
+      body,
+    );
+
+    http.put.mockResolvedValue({ data: template });
+    expect((await updateSeasonTemplate(3, 4, body)).pk).toBe(4);
+    expect(http.put).toHaveBeenCalledWith(
+      '/leagues/3/seasons/templates/4/',
+      body,
+    );
+
+    http.delete.mockResolvedValue({ data: '' });
+    await deleteSeasonTemplate(3, 4);
+    expect(http.delete).toHaveBeenCalledWith('/leagues/3/seasons/templates/4/');
+
+    const save = { name: 'Main', description: '', is_default: false };
+    expect((await saveSeasonAsTemplate(7, save)).pk).toBe(4);
+    expect(http.post).toHaveBeenLastCalledWith(
+      '/seasons/7/save-as-template/',
+      save,
+    );
+  });
+
   it.each([
+    ['templates', () => getSeasonTemplates(3)],
     ['list', () => getLeagueSeasons(3)],
     ['detail', () => getSeason(7)],
     ['teams', () => getSeasonTeams(7)],

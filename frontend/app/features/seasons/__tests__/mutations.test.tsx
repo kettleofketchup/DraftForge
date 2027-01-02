@@ -13,8 +13,10 @@ import {
   confirmMatch,
   createDivision,
   createSeason,
+  createSeasonTemplate,
   decideTeam,
   deleteDivision,
+  deleteSeasonTemplate,
   enterResult,
   generateRound,
   proposeReschedule,
@@ -25,11 +27,13 @@ import {
   reportMatch,
   respondReport,
   respondReschedule,
+  saveSeasonAsTemplate,
   setMatchTime,
   transitionSeason,
   updateDivision,
   updateSeason,
   updateSeasonSettings,
+  updateSeasonTemplate,
   withdrawReschedule,
   withdrawTeam,
 } from '../api';
@@ -53,7 +57,9 @@ import {
   useReportMatch,
   useRespondReport,
   useRespondReschedule,
+  useSaveAsTemplate,
   useSetMatchTime,
+  useTemplateMutations,
   useTransitionSeason,
   useUpdateSeason,
   useUpdateSeasonSettings,
@@ -61,7 +67,13 @@ import {
   useWithdrawTeam,
 } from '../mutations';
 import { seasonKeys } from '../queryKeys';
-import { seasonDetail, seasonMatch, seasonTeam } from './fixtures';
+import { seasonConfigFromTemplate, toTemplateWrite } from '../schemas';
+import {
+  seasonDetail,
+  seasonMatch,
+  seasonTeam,
+  seasonTemplate,
+} from './fixtures';
 
 vi.mock('../api', () => ({
   createSeason: vi.fn(),
@@ -90,6 +102,10 @@ vi.mock('../api', () => ({
   withdrawReschedule: vi.fn(),
   generateRound: vi.fn(),
   updateSeasonSettings: vi.fn(),
+  createSeasonTemplate: vi.fn(),
+  updateSeasonTemplate: vi.fn(),
+  deleteSeasonTemplate: vi.fn(),
+  saveSeasonAsTemplate: vi.fn(),
 }));
 
 const season = seasonDetail({ pk: 7, league_id: 3 });
@@ -532,5 +548,40 @@ describe('season match mutations', () => {
       leagueKeys.all,
       seasonKeys.list(V, 3),
     ]);
+  });
+});
+
+describe('season template mutations', () => {
+  it('every template write refreshes the league templates', async () => {
+    const template = seasonTemplate(4);
+    vi.mocked(createSeasonTemplate).mockResolvedValue(template);
+    vi.mocked(updateSeasonTemplate).mockResolvedValue(template);
+    vi.mocked(deleteSeasonTemplate).mockResolvedValue();
+    vi.mocked(saveSeasonAsTemplate).mockResolvedValue(template);
+    const run = setup();
+    const { result } = renderHook(
+      () => ({ t: useTemplateMutations(3), save: useSaveAsTemplate(season) }),
+      { wrapper: run.wrapper },
+    );
+    const body = toTemplateWrite({
+      ...seasonConfigFromTemplate(template),
+      name: 'Main',
+      description: '',
+      is_default: false,
+    });
+    const saveBody = { name: 'Main', description: '', is_default: false };
+    await act(() => result.current.t.create.mutateAsync(body));
+    expect(createSeasonTemplate).toHaveBeenCalledWith(3, body);
+    await act(() =>
+      result.current.t.update.mutateAsync({ templateId: 4, body }),
+    );
+    expect(updateSeasonTemplate).toHaveBeenCalledWith(3, 4, body);
+    await act(() => result.current.t.remove.mutateAsync(4));
+    expect(deleteSeasonTemplate).toHaveBeenCalledWith(3, 4);
+    await act(() => result.current.save.mutateAsync(saveBody));
+    expect(saveSeasonAsTemplate).toHaveBeenCalledWith(7, saveBody);
+    expect(run.invalidated()).toEqual(
+      Array.from({ length: 4 }, () => seasonKeys.templates(V, 3)),
+    );
   });
 });

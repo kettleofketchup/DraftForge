@@ -10,6 +10,7 @@ import {
   getSeasonMatches,
   getSeasonStandings,
   getSeasonTeams,
+  getSeasonTemplates,
 } from '../api';
 import {
   SEASON_STALE_TIME,
@@ -18,6 +19,7 @@ import {
   useSeasonMatches,
   useSeasonStandings,
   useSeasonTeams,
+  useSeasonTemplates,
 } from '../queries';
 import { invalidateSeason, seasonKeys } from '../queryKeys';
 import {
@@ -25,6 +27,7 @@ import {
   seasonList,
   seasonMatch,
   seasonTeam,
+  seasonTemplate,
   standings,
 } from './fixtures';
 
@@ -34,6 +37,7 @@ vi.mock('../api', () => ({
   getSeasonTeams: vi.fn(),
   getSeasonMatches: vi.fn(),
   getSeasonStandings: vi.fn(),
+  getSeasonTemplates: vi.fn(),
 }));
 
 function setup() {
@@ -51,6 +55,7 @@ beforeEach(() => {
   vi.mocked(getSeasonTeams).mockResolvedValue([seasonTeam(1)]);
   vi.mocked(getSeasonMatches).mockResolvedValue([seasonMatch(1)]);
   vi.mocked(getSeasonStandings).mockResolvedValue(standings([]));
+  vi.mocked(getSeasonTemplates).mockResolvedValue([seasonTemplate(4)]);
   useUserStore.setState({ currentUser: { pk: 5 } as never });
 });
 
@@ -64,6 +69,7 @@ describe('season query hooks', () => {
       () => useSeasonMatches(7, { stage: 'regular' }),
       seasonKeys.matches(5, 7, { stage: 'regular' }),
     ],
+    ['templates', () => useSeasonTemplates(3), seasonKeys.templates(5, 3)],
     ['standings', () => useSeasonStandings(7), seasonKeys.standings(5, 7)],
   ] as [string, () => { isSuccess: boolean }, readonly unknown[]][])(
     'caches %s under its viewer key',

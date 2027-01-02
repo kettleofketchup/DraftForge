@@ -7,6 +7,7 @@ import { ApprovalsSection } from './ApprovalsSection';
 import { DivisionsSection } from './DivisionsSection';
 import { GenerateRoundButton } from './GenerateRoundButton';
 import { LifecycleBar } from './LifecycleBar';
+import { SaveAsTemplateDialog } from './SaveAsTemplateDialog';
 import { SeasonFormDialog } from './SeasonFormDialog';
 
 interface Props {
@@ -16,18 +17,26 @@ interface Props {
 /** League admins' controls for one season. */
 export function ManageTab({ season }: Props) {
   const [editing, setEditing] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const { data: teams, isLoading, isError } = useSeasonTeams(season.pk);
   return (
     <div className="flex flex-col gap-6" data-testid="season-manage">
       <LifecycleBar season={season} />
       <GenerateRoundButton season={season} />
-      <div>
+      <div className="flex flex-wrap gap-2">
         <SecondaryButton
           size="sm"
           onClick={() => setEditing(true)}
           data-testid="season-edit"
         >
           Edit season
+        </SecondaryButton>
+        <SecondaryButton
+          size="sm"
+          onClick={() => setSavingTemplate(true)}
+          data-testid="season-save-as-template"
+        >
+          Save as template
         </SecondaryButton>
       </div>
       {isLoading ? (
@@ -43,6 +52,13 @@ export function ManageTab({ season }: Props) {
           <ApprovalsSection season={season} teams={teams} />
           <DivisionsSection season={season} teams={teams} />
         </>
+      )}
+      {savingTemplate && (
+        <SaveAsTemplateDialog
+          open
+          onOpenChange={setSavingTemplate}
+          season={season}
+        />
       )}
       {editing && (
         <SeasonFormDialog

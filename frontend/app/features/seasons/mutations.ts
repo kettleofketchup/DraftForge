@@ -16,8 +16,10 @@ import {
   confirmMatch,
   createDivision,
   createSeason,
+  createSeasonTemplate,
   decideTeam,
   deleteDivision,
+  deleteSeasonTemplate,
   enterResult,
   generateRound,
   proposeReschedule,
@@ -28,11 +30,13 @@ import {
   reportMatch,
   respondReport,
   respondReschedule,
+  saveSeasonAsTemplate,
   setMatchTime,
   transitionSeason,
   updateDivision,
   updateSeason,
   updateSeasonSettings,
+  updateSeasonTemplate,
   withdrawReschedule,
   withdrawTeam,
 } from './api';
@@ -50,10 +54,12 @@ import type {
   MemberRole,
   ReportedGame,
   ResultRequest,
-  SeasonCreate,
+  SaveAsTemplate,
+  SeasonCreateBody,
   SeasonDetail,
   SeasonMatchOut,
   SeasonStatus,
+  SeasonTemplateWrite,
   SeasonUpdatePatch,
   TeamDecision,
   TeamRegistration,
@@ -89,6 +95,13 @@ export function toastSeasonError(
   toast.error(seasonErrorMessage(err, fallback, nameOf));
 }
 
+/** The server's text when a template name is already used, for the name field. */
+export function templateNameTakenMessage(err: unknown): string | undefined {
+  return extractApiErrorCode(err).code === 'template_name_taken'
+    ? (extractApiError(err) ?? 'That name is already used')
+    : undefined;
+}
+
 async function invalidate(client: QueryClient, keys: QueryKey[]) {
   await Promise.all(
     keys.map((queryKey) => client.invalidateQueries({ queryKey })),
@@ -106,7 +119,7 @@ export function useCreateSeason(leagueId: number) {
   const client = useQueryClient();
   const viewerPk = useSeasonViewerPk();
   return useMutation({
-    mutationFn: (body: SeasonCreate) => createSeason(leagueId, body),
+    mutationFn: (body: SeasonCreateBody) => createSeason(leagueId, body),
     onSuccess: () => invalidate(client, [seasonKeys.list(viewerPk, leagueId)]),
   });
 }
@@ -486,5 +499,43 @@ export function useUpdateSeasonSettings(leagueId: number) {
         leagueKeys.all,
         seasonKeys.list(viewerPk, leagueId),
       ]),
+  });
+}
+
+export interface UpdateTemplateVars {
+  templateId: number;
+  body: SeasonTemplateWrite;
+}
+
+export function useTemplateMutations(leagueId: number) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  const onSuccess = () =>
+    invalidate(client, [seasonKeys.templates(viewerPk, leagueId)]);
+  const create = useMutation({
+    mutationFn: (body: SeasonTemplateWrite) =>
+      createSeasonTemplate(leagueId, body),
+    onSuccess,
+  });
+  const update = useMutation({
+    mutationFn: ({ templateId, body }: UpdateTemplateVars) =>
+      updateSeasonTemplate(leagueId, templateId, body),
+    onSuccess,
+  });
+  const remove = useMutation({
+    mutationFn: (templateId: number) =>
+      deleteSeasonTemplate(leagueId, templateId),
+    onSuccess,
+  });
+  return { create, update, remove };
+}
+
+export function useSaveAsTemplate(season: SeasonRef) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  return useMutation({
+    mutationFn: (body: SaveAsTemplate) => saveSeasonAsTemplate(season.pk, body),
+    onSuccess: () =>
+      invalidate(client, [seasonKeys.templates(viewerPk, season.league_id)]),
   });
 }

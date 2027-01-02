@@ -16,6 +16,7 @@ import {
   getSeasonSettings,
   getSeasonStandings,
   getSeasonTeams,
+  getSeasonTemplates,
 } from './api';
 import { seasonKeys } from './queryKeys';
 import type {
@@ -47,6 +48,18 @@ export function useLeagueSeasons(leagueId: number | undefined) {
     queryKey: seasonKeys.list(viewerPk, leagueId ?? 0),
     queryFn: ({ signal }) =>
       logged('league seasons', () => getLeagueSeasons(leagueId!, signal)),
+    enabled: !!leagueId,
+    staleTime: SEASON_STALE_TIME,
+  });
+}
+
+/** League admins only; pass undefined for anyone else. */
+export function useSeasonTemplates(leagueId: number | undefined) {
+  const viewerPk = useSeasonViewerPk();
+  return useQuery({
+    queryKey: seasonKeys.templates(viewerPk, leagueId ?? 0),
+    queryFn: ({ signal }) =>
+      logged('season templates', () => getSeasonTemplates(leagueId!, signal)),
     enabled: !!leagueId,
     staleTime: SEASON_STALE_TIME,
   });

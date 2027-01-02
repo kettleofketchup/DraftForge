@@ -6,6 +6,7 @@ import type {
   SeasonListOut,
   SeasonMatchOut,
   SeasonTeamOut,
+  SeasonTemplateOut,
   StandingsOut,
   StandingsRowOut,
   TeamSlimOut,
@@ -228,4 +229,35 @@ export function standingsRow(
 
 export function standings(rows: StandingsRowOut[]): StandingsOut {
   return { divisions: [{ division_id: 11, rows }] };
+}
+
+export function seasonTemplate(
+  pk: number,
+  over: Partial<SeasonTemplateOut> = {},
+): SeasonTemplateOut {
+  return {
+    pk,
+    league_id: 3,
+    name: `Template ${pk}`,
+    description: '',
+    is_default: false,
+    created_at: '2026-10-01T18:00:00Z',
+    updated_at: '2026-10-01T18:00:00Z',
+    roster_min: 6,
+    roster_max: 9,
+    team_mmr_total_cap: 30000,
+    player_mmr_cap: null,
+    format: 'swiss',
+    swiss_rounds: 5,
+    match_best_of: 2,
+    points_model: 'three_one_zero',
+    tiebreakers: ['coin_flip_seed', 'game_wins'],
+    match_weekday: 6,
+    match_time: '20:30:00',
+    timezone: 'Europe/Berlin',
+    reschedule_window_days: 5,
+    playoff_size: 4,
+    playoff_best_of: 5,
+    ...over,
+  };
 }
