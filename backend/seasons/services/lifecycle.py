@@ -40,6 +40,9 @@ from telemetry.logging import get_logger
 log = get_logger(__name__)
 
 DEFAULT_DIVISION_NAME = "Main"
+DIVISION_CAP_FIELDS: frozenset[str] = frozenset(
+    {"team_mmr_total_cap", "player_mmr_cap"}
+)
 ALWAYS_EDITABLE: frozenset[str] = frozenset(
     {
         "name",
@@ -463,7 +466,11 @@ def create_division(season: Season, actor: Actor, data: DivisionCreate) -> Divis
     try:
         with transaction.atomic():
             division = Division.objects.create(
-                season=season, name=data.name, order=order, mmr_cap=data.mmr_cap
+                season=season,
+                name=data.name,
+                order=order,
+                team_mmr_total_cap=data.team_mmr_total_cap,
+                player_mmr_cap=data.player_mmr_cap,
             )
             log_season(
                 season,
@@ -479,7 +486,7 @@ def create_division(season: Season, actor: Actor, data: DivisionCreate) -> Divis
 def update_division(division: Division, actor: Actor, data: DivisionUpdate) -> Division:
     requested = data.model_dump(exclude_unset=True)
     changes = {k: v for k, v in requested.items() if getattr(division, k) != v}
-    if "mmr_cap" in changes and (
+    if changes.keys() & DIVISION_CAP_FIELDS and (
         division.season.status not in DIVISION_CAP_EDITABLE_STATUSES
     ):
         raise errors.season_error(

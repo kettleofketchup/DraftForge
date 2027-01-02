@@ -1,21 +1,69 @@
 import { Badge } from '~/components/ui/badge';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
-import type { MemberOut } from '../schemas';
+import type { MemberOut, SeasonTeamOut } from '../schemas';
+import { MmrCapSummary } from './MmrCapSummary';
 
 interface Props {
   members: MemberOut[] | null;
   captainPk?: number | null;
   testIdPrefix?: string;
+  /** Adds the over-cap markers and the team MMR summary. */
+  team?: SeasonTeamOut;
 }
 
 export const ROSTER_PRIVATE = 'Roster is private';
 export const DELETED_USER = 'Deleted user';
 
+/** A member's MMR, the over-player-cap marker, or staff's "No MMR" badge. */
+export function MemberMmr({
+  member,
+  playerCap,
+  testIdPrefix,
+}: {
+  member: MemberOut;
+  playerCap: number | null;
+  testIdPrefix: string;
+}) {
+  const pk = member.user?.pk ?? 'deleted';
+  const mmr = member.league_mmr;
+  if (mmr !== null && mmr > 0) {
+    return (
+      <span className="ml-auto flex shrink-0 items-center gap-2">
+        {playerCap !== null && mmr > playerCap && (
+          <Badge
+            variant="destructive"
+            data-testid={`roster-member-over-cap-${pk}`}
+          >
+            Above cap
+          </Badge>
+        )}
+        <span
+          className="text-xs tabular-nums text-muted-foreground"
+          data-testid={`${testIdPrefix}-member-mmr-${pk}`}
+        >
+          {mmr} MMR
+        </span>
+      </span>
+    );
+  }
+  if (member.is_league_member === null) return null;
+  return (
+    <Badge
+      variant="outline"
+      className="ml-auto text-muted-foreground"
+      data-testid={`${testIdPrefix}-member-no-mmr-${pk}`}
+    >
+      No MMR
+    </Badge>
+  );
+}
+
 export function RosterList({
   members,
   captainPk,
   testIdPrefix = 'season-roster',
+  team,
 }: Props) {
   if (members === null) {
     return (
@@ -30,7 +78,7 @@ export function RosterList({
   if (members.length === 0) {
     return <p className="text-sm text-muted-foreground">No members.</p>;
   }
-  return (
+  const list = (
     <ul className="flex flex-col gap-2" data-testid={`${testIdPrefix}-list`}>
       {members.map((member, index) => {
         const user = member.user;
@@ -54,14 +102,22 @@ export function RosterList({
             {member.role === 'substitute' && (
               <Badge variant="outline">Substitute</Badge>
             )}
-            {member.league_mmr !== null && (
-              <span className="ml-auto text-xs tabular-nums text-muted-foreground">
-                {member.league_mmr} MMR
-              </span>
-            )}
+            <MemberMmr
+              member={member}
+              playerCap={team?.player_mmr_cap ?? null}
+              testIdPrefix={testIdPrefix}
+            />
           </li>
         );
       })}
     </ul>
+  );
+  return team ? (
+    <div className="flex flex-col gap-3">
+      {list}
+      <MmrCapSummary team={team} testIdPrefix={testIdPrefix} />
+    </div>
+  ) : (
+    list
   );
 }

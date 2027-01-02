@@ -45,7 +45,14 @@ class SeasonAdmin(ReadOnlyAdmin):
 
 @admin.register(Division)
 class DivisionAdmin(ReadOnlyAdmin):
-    list_display = ["name", "season", "order", "is_default", "mmr_cap"]
+    list_display = [
+        "name",
+        "season",
+        "order",
+        "is_default",
+        "team_mmr_total_cap",
+        "player_mmr_cap",
+    ]
     raw_id_fields = ["season"]
 
 

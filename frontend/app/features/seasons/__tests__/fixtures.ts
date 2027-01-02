@@ -1,4 +1,5 @@
 import type {
+  EligibleUserOut,
   MemberOut,
   SeasonDetail,
   SeasonListItem,
@@ -27,6 +28,13 @@ export function userSlim(
   };
 }
 
+export function eligibleUser(
+  pk: number,
+  over: Partial<EligibleUserOut> = {},
+): EligibleUserOut {
+  return { ...userSlim(pk), league_mmr: null, ...over };
+}
+
 export function seasonDetail(over: Partial<SeasonDetail> = {}): SeasonDetail {
   return {
     pk: 7,
@@ -41,7 +49,8 @@ export function seasonDetail(over: Partial<SeasonDetail> = {}): SeasonDetail {
     season_starts_at: '2026-12-01T00:00:00Z',
     roster_min: 5,
     roster_max: 7,
-    mmr_cap: 4000,
+    team_mmr_total_cap: 20000,
+    player_mmr_cap: 6500,
     format: 'swiss',
     swiss_rounds: 5,
     match_best_of: 2,
@@ -59,7 +68,14 @@ export function seasonDetail(over: Partial<SeasonDetail> = {}): SeasonDetail {
     playoff_size: 4,
     playoff_best_of: 3,
     divisions: [
-      { pk: 11, name: 'Main', order: 0, is_default: true, mmr_cap: null },
+      {
+        pk: 11,
+        name: 'Main',
+        order: 0,
+        is_default: true,
+        team_mmr_total_cap: null,
+        player_mmr_cap: null,
+      },
     ],
     team_count: 6,
     current_round: 2,
@@ -136,8 +152,12 @@ export function seasonTeam(
     seed: null,
     captain: userSlim(pk * 10),
     members: [member(pk * 10), member(pk * 10 + 1)],
+    team_mmr_total_cap: null,
+    player_mmr_cap: null,
+    total_mmr: null,
     average_mmr: null,
-    effective_mmr_cap: null,
+    max_member_mmr: null,
+    mmr_unknown_count: null,
     registered_at: '2026-11-05T12:00:00Z',
     ...over,
   };

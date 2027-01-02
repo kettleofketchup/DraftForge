@@ -1,6 +1,8 @@
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework.exceptions import PermissionDenied, Throttled, ValidationError
 
+from seasons.services.mmr_caps import CapKind, CapViolation
+
 INVALID_REQUEST = "invalid_request"
 TOO_LONG = "too_long"
 INVALID_TIMEZONE = "invalid_timezone"
@@ -66,6 +68,11 @@ FORBIDDEN_CODES: frozenset[str] = frozenset(
 
 _PYDANTIC_CODES: dict[str, str] = {"string_too_long": TOO_LONG}
 
+MMR_CAP_DETAIL: dict[CapKind, str] = {
+    "team_total": "This change would put the team over the team MMR total cap.",
+    "player_max": "This change would put a member above the maximum player MMR.",
+}
+
 
 def season_error(code: str, detail: str) -> ValidationError:
     return ValidationError({"detail": detail, "code": code})
@@ -80,6 +87,21 @@ def season_throttled(wait: float | None) -> Throttled:
     exc.detail = {
         "detail": "Too many member lookups. Try again shortly.",
         "code": THROTTLED,
+    }
+    return exc
+
+
+def mmr_cap_error(violation: CapViolation, *, reveal: bool) -> ValidationError:
+    exc = ValidationError()
+    exc.detail = {
+        "detail": MMR_CAP_DETAIL[violation.kind],
+        "code": MMR_CAP_EXCEEDED,
+        "mmr_cap": {
+            "cap_kind": violation.kind,
+            "limit": violation.limit,
+            "actual": violation.actual if reveal else None,
+            "member_user_id": violation.member_user_id,
+        },
     }
     return exc
 

@@ -17,7 +17,11 @@ export function SeasonTeamRosterDialog({ team, onOpenChange }: Props) {
       data-testid="season-team-roster-dialog"
     >
       {team && (
-        <RosterList members={team.members} captainPk={team.captain?.pk} />
+        <RosterList
+          members={team.members}
+          captainPk={team.captain?.pk}
+          team={team}
+        />
       )}
     </InfoDialog>
   );

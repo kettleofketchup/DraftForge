@@ -42,7 +42,7 @@ from tests.data.seasons import (
     SEASON_USERS,
     TEAM_COUNTS,
 )
-from tests.populate.utils import ensure_org_user
+from tests.populate.utils import ensure_league_user, ensure_org_user
 
 Users = dict[str, CustomUser]
 PUBLIC_KEYS: tuple[str, ...] = (
@@ -68,10 +68,28 @@ DEMO_PUBLIC_KEYS: dict[str, tuple[str, ...]] = {
         "team3_captain",
         "team4_captain",
     ),
-    "demo_captains": ("admin", "staff", "captainA", "captainB", "free_player"),
+    "demo_captains": (
+        "admin",
+        "staff",
+        "captainA",
+        "captainB",
+        "free_player",
+        "free_star",
+    ),
 }
 WINTER_CUP = "Winter Cup"
 SPRING_CUP = "Spring Cup"
+SPRING_TEAM_A = "Radiant Rush Academy"
+DEMO_ROSTER_FIELDS: Final[dict[str, int]] = {
+    "roster_min": 5,
+    "roster_max": 7,
+    "team_mmr_total_cap": 25000,
+    "player_mmr_cap": 6500,
+}
+DEMO_EXTRA_MEMBERS: Final[dict[int, list[str]]] = {
+    n: [f"team{n}_p3", f"team{n}_p4", f"team{n}_p5"] for n in range(1, 5)
+}
+SYNCED_MMR: Final[dict[str, int]] = {"team4_p5": 3800}
 
 
 def _guard(scenario: str) -> None:
@@ -167,11 +185,12 @@ def _org(scenario: str, users: Users) -> tuple[Organization, League, League]:
     org.admins.set([users["admin"]])
     org.staff.clear()
     invalidate_obj(org)
+    fixtures = _user_fixtures(scenario)
     for role, user in users.items():
         if role == "outsider":
             OrgUser.objects.filter(organization=org, user=user).delete()
             continue
-        member = ensure_org_user(user, org)
+        member = ensure_org_user(user, org, mmr=fixtures[role].mmr)
         if not member.is_active:
             member.is_active = True
             member.save(update_fields=["is_active"])
@@ -399,9 +418,22 @@ def _captains_matches(
     return first, rematch
 
 
+def _ensure_league_members(league: League, users: Users) -> None:
+    org_users = {
+        ou.user_id: ou
+        for ou in OrgUser.objects.filter(
+            organization_id=league.organization_id,
+            user_id__in=[u.pk for u in users.values()],
+        )
+    }
+    for user in users.values():
+        ensure_league_user(user, org_users[user.pk], league)
+
+
 def _build_demo_captains(league: League, users: Users, now: datetime) -> Season:
     admin = users["admin"]
     slot = now - timedelta(days=2)
+    _ensure_league_members(league, users)
     winter = _team_season(
         league,
         users,
@@ -409,9 +441,10 @@ def _build_demo_captains(league: League, users: Users, now: datetime) -> Season:
         WINTER_CUP,
         slot,
         team_names=list(DEMO_TEAM_NAMES),
-        extra_members={1: ["team1_p3"]},
+        extra_members=DEMO_EXTRA_MEMBERS,
         format="double_round_robin",
         match_best_of=3,
+        **DEMO_ROSTER_FIELDS,
     )
     first, rematch = _captains_matches(winter, users["team1_captain"])
     if (
@@ -439,16 +472,22 @@ def _build_demo_captains(league: League, users: Users, now: datetime) -> Season:
         admin,
         SeasonCreate(
             name=SPRING_CUP,
-            roster_min=2,
-            roster_max=3,
             registration_opens_at=now - timedelta(days=1),
             registration_closes_at=now + timedelta(days=14),
             roster_lock_at=now + timedelta(days=14),
             season_starts_at=now + timedelta(days=21),
             timezone="UTC",
+            **DEMO_ROSTER_FIELDS,
         ),
     )
-    transition(spring, "registration_open", admin, now=now)
+    spring = transition(spring, "registration_open", admin, now=now)
+    _register(
+        spring,
+        users["team1_captain"],
+        SPRING_TEAM_A,
+        [users[f"spring_p{n}"] for n in range(2, 5)],
+        now,
+    )
     return winter
 
 
@@ -546,10 +585,12 @@ def _captains_data(league: League, users: Users) -> dict[str, Any]:
     team_a = SeasonTeam.objects.get(season=winter, captain=captain_a)
     opponent_id = first.team_b_id if first.team_a_id == team_a.pk else first.team_a_id
     team_b = SeasonTeam.objects.select_related("captain").get(pk=opponent_id)
+    spring_team = SeasonTeam.objects.get(season=spring, captain=captain_a)
     roles = users | {"captainA": captain_a, "captainB": team_b.captain}
     return {
         "season_pk": winter.pk,
         "registration_season_pk": spring.pk,
+        "spring_team_pk": spring_team.pk,
         "match_pks": {"report": first.pk, "reschedule": rematch.pk},
         "reschedule_default_slot_at": rematch.default_slot_at.isoformat(),
         "teams": {"captainA": team_a.name, "captainB": team_b.name},
@@ -626,10 +667,17 @@ def _register_teams() -> dict[str, Any]:
     now = timezone.now()
     team_pks = [
         _register(
-            season, users[f"team{n}_captain"], name, [users[f"team{n}_p2"]], now
+            season,
+            users[f"team{n}_captain"],
+            name,
+            [users[f"team{n}_p2"]] + [users[r] for r in DEMO_EXTRA_MEMBERS[n]],
+            now,
         ).pk
         for n, name in enumerate(DEMO_TEAM_NAMES, start=1)
     ]
+    org = Organization.objects.get(pk=DEMO_SEASON_ORGS["demo_organizer"].pk)
+    for role, mmr in SYNCED_MMR.items():
+        ensure_org_user(users[role], org, mmr=mmr)
     return {"team_pks": team_pks}
 
 
