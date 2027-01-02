@@ -8,10 +8,11 @@ from django.db import transaction
 from django.utils import timezone
 
 from common.celery_publish import publish_task
-from seasons.models import Season, SeasonNotice
+from seasons.models import Season, SeasonMatch, SeasonNotice
 from seasons.notices.catalog import spec_for
 from seasons.notices.config import resolve_config
 from seasons.notices.schemas import NoticeFacts
+from seasons.services.audit import Actor, actor_id
 from seasons.tasks import deliver_season_notice
 from seasons.types import SeasonMessageKeyLiteral
 from telemetry.logging import get_logger
@@ -33,6 +34,28 @@ class NoticeItem:
 def stamp(at: datetime) -> int:
     """Epoch microseconds."""
     return (at - _EPOCH) // timedelta(microseconds=1)
+
+
+def time_changed_item(
+    match: SeasonMatch,
+    before: datetime,
+    actor: Actor,
+    now: datetime,
+    *,
+    by_staff: bool,
+) -> NoticeItem:
+    """``match`` already has its new time; ``before`` is the old one."""
+    return NoticeItem(
+        key="season.match_time_changed",
+        unique=f"{match.pk}:{stamp(now)}",
+        facts=NoticeFacts(
+            match_id=match.pk,
+            actor_id=actor_id(actor),
+            old_time=before,
+            new_time=match.scheduled_at,
+            by_staff=by_staff,
+        ),
+    )
 
 
 def _publish(season_id: int, notice_ids: list[int]) -> None:

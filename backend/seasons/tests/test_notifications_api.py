@@ -61,8 +61,8 @@ class NotificationOptionsTest(TemplateCase):
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()
 
-    def mutable(self) -> set[bool]:
-        return {item["mutable"] for item in self.options()["catalog"]}
+    def mutable_groups(self) -> set[str]:
+        return {i["group"] for i in self.options()["catalog"] if i["mutable"]}
 
     def test_every_message_with_its_flags(self) -> None:
         data = self.options()
@@ -79,26 +79,32 @@ class NotificationOptionsTest(TemplateCase):
         self.assertEqual(data["defaults"], resolved(default_notifications()))
 
     def test_organization_policy_decides_what_is_mutable(self) -> None:
-        self.assertEqual(self.mutable(), {False})
+        self.assertEqual(self.mutable_groups(), {"season_updates"})
         update_policy(
             self.org, actor=None, opt_out_groups=[GroupKey.SEASON_ACTIONS.value]
         )
-        self.assertEqual(self.mutable(), {True})
+        self.assertEqual(self.mutable_groups(), {"season_actions"})
         update_policy(self.org, actor=None, opt_out_groups=[])
-        self.assertEqual(self.mutable(), {False})
+        self.assertEqual(self.mutable_groups(), set())
 
     def test_league_without_an_organization_gets_the_registry_defaults(self) -> None:
         update_policy(
             self.org, actor=None, opt_out_groups=[GroupKey.SEASON_ACTIONS.value]
         )
         self.assertEqual([item.key for item in notification_catalog(None)], KEYS)
-        self.assertFalse(any(item.mutable for item in notification_catalog(None)))
+        self.assertEqual(
+            {item.group for item in notification_catalog(None) if item.mutable},
+            {"season_updates"},
+        )
         League.objects.filter(pk=self.league.pk).update(organization=None)
         response = self.client_for("site_admin").get(
             notification_options_url(self.league)
         )
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertFalse(any(i["mutable"] for i in response.json()["catalog"]))
+        self.assertEqual(
+            {i["group"] for i in response.json()["catalog"] if i["mutable"]},
+            {"season_updates"},
+        )
 
     def test_works_while_seasons_are_off(self) -> None:
         LeagueSeasonSettings.objects.filter(league=self.league).update(enabled=False)
@@ -167,6 +173,11 @@ class SeasonNotificationsTest(TemplateCase):
             ("placeholder", text("{new_time}"), "invalid_request"),
             ("brace", text("{team"), "invalid_request"),
             ("length", text("x" * 501), "too_long"),
+            (
+                "recipients",
+                config_with(season__team_approved={"recipients": "roster"}),
+                "invalid_request",
+            ),
         ):
             with self.subTest(name):
                 self.assert_code(self.write(config), code)

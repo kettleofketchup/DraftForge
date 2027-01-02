@@ -7,7 +7,13 @@ from app.models import CustomUser
 from league.models import League
 from notifications.models import NotificationPreference, group_scope
 from notifications.policy import set_preference, update_policy
-from notifications.registry import MESSAGE_TYPES, Channel, GroupKey, MessageKey
+from notifications.registry import (
+    MESSAGE_TYPES,
+    Channel,
+    GroupKey,
+    MessageKey,
+    get_message_type,
+)
 from seasons.api_schemas import MyNotificationsOut
 from seasons.models import LeagueSeasonSettings, Season
 from seasons.notices.catalog import CATALOG
@@ -17,29 +23,30 @@ from seasons.tests.test_permissions_matrix import MatrixCase, my_notifications_u
 UPDATES = GroupKey.SEASON_UPDATES.value
 SCOPE = group_scope(UPDATES)
 PROPOSED = MessageKey.SEASON_RESCHEDULE_PROPOSED
+DECLINED = MessageKey.SEASON_RESCHEDULE_DECLINED
 FIXED_KEYS: tuple[MessageKey, ...] = (
     MessageKey.SEASON_TEAM_APPROVED,
     MessageKey.SEASON_TEAM_REJECTED,
     MessageKey.SEASON_RESULT_REVIEW,
     PROPOSED,
 )
-ALL_LABELS = [
+ACTION_LABELS = [
     "Team approved",
     "Team rejected",
     "Result reported",
     "New time proposed",
 ]
+ALL_LABELS = [get_message_type(spec.key).label for spec in CATALOG]
 
 
 class MyNotificationsTest(MatrixCase):
     def setUp(self) -> None:
         self.season = make_season(self.league, status="regular_season")
-        self.use_catalog(FIXED_KEYS)
 
-    def use_catalog(self, keys: tuple[MessageKey, ...]) -> None:
+    def use_fixed_types_only(self) -> None:
         self.patched(
             "seasons.services.notifications.CATALOG",
-            tuple(spec for spec in CATALOG if spec.key in keys),
+            tuple(spec for spec in CATALOG if spec.key in FIXED_KEYS),
         )
 
     def patched(self, target: str, value: object) -> None:
@@ -75,9 +82,6 @@ class MyNotificationsTest(MatrixCase):
             for m in MESSAGE_TYPES
         )
         self.patched("notifications.policy.catalog.MESSAGE_TYPES", types)
-
-    def make_proposals_mutable(self) -> None:
-        self.change_proposals(group=GroupKey.SEASON_UPDATES)
 
     def test_anonymous_is_refused(self) -> None:
         for response in (self.call(role="anon"), self.mute(True, role="anon")):
@@ -121,35 +125,33 @@ class MyNotificationsTest(MatrixCase):
         self.assertFalse(self.mute(False).json()["updates_muted"])
 
     def test_nothing_can_be_muted_without_a_mutable_type(self) -> None:
+        self.use_fixed_types_only()
         data = self.read()
         self.assertFalse(data["can_mute"])
-        self.assertEqual(data["always_sent"], ALL_LABELS)
+        self.assertEqual(data["always_sent"], ACTION_LABELS)
 
     def test_channel_posts_are_not_listed_as_always_sent(self) -> None:
         self.change_proposals(
             group=GroupKey.SEASON_POSTS, channels=(Channel.CHANNEL_POST,)
         )
-        self.assertEqual(self.read()["always_sent"], ALL_LABELS[:3])
+        self.assertEqual(self.read()["always_sent"], ACTION_LABELS[:3])
 
-    def test_a_mutable_type_can_be_muted_and_is_not_always_sent(self) -> None:
-        self.make_proposals_mutable()
+    def test_updates_can_be_muted_and_are_not_always_sent(self) -> None:
         data = self.read()
         self.assertTrue(data["can_mute"])
-        self.assertEqual(data["always_sent"], ALL_LABELS[:3])
+        self.assertEqual(data["always_sent"], ACTION_LABELS)
 
     def test_policy_can_forbid_muting_the_group(self) -> None:
-        self.make_proposals_mutable()
         update_policy(self.org, actor=None, opt_out_groups=[])
         data = self.read()
         self.assertFalse(data["can_mute"])
         self.assertEqual(data["always_sent"], ALL_LABELS)
 
     def test_policy_can_make_one_message_essential(self) -> None:
-        self.make_proposals_mutable()
-        update_policy(self.org, actor=None, essential_keys=[PROPOSED.value])
+        update_policy(self.org, actor=None, essential_keys=[DECLINED.value])
         data = self.read()
-        self.assertFalse(data["can_mute"])
-        self.assertEqual(data["always_sent"], ALL_LABELS)
+        self.assertTrue(data["can_mute"])
+        self.assertEqual(data["always_sent"], [*ACTION_LABELS, "New time declined"])
 
     def test_works_while_seasons_are_off(self) -> None:
         LeagueSeasonSettings.objects.filter(league=self.league).update(enabled=False)

@@ -24,7 +24,7 @@ from seasons.models import (
     SeasonTeamMember,
 )
 from seasons.models.choices import LeftReason, MemberRole, SeasonStatus, TeamStatus
-from seasons.notices.emit import NoticeItem, emit, stamp
+from seasons.notices.emit import NoticeItem, emit, emit_many, stamp
 from seasons.notices.schemas import NoticeFacts
 from seasons.permissions import (
     AnyUser,
@@ -51,6 +51,7 @@ from seasons.services.mmr_caps import (
     find_violations,
 )
 from seasons.services.withdrawal import withdraw_team
+from seasons.types import SeasonMessageKeyLiteral
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -370,6 +371,20 @@ def _deactivate(
     return ids
 
 
+def _roster_item(
+    key: SeasonMessageKeyLiteral,
+    member: SeasonTeamMember,
+    actor: CustomUser,
+    *,
+    as_admin: bool,
+) -> NoticeItem:
+    return NoticeItem(
+        key=key,
+        unique=str(member.pk),
+        facts=NoticeFacts(member_id=member.pk, actor_id=actor.pk, as_admin=as_admin),
+    )
+
+
 def register_team(
     season: Season,
     actor: CustomUser,
@@ -404,10 +419,12 @@ def register_team(
                         captain=actor,
                         status=TeamStatus.PENDING,
                     )
-                    for user, role in roster:
+                    members = [
                         SeasonTeamMember.objects.create(
                             team=team, user=user, role=role, added_by=actor
                         )
+                        for user, role in roster
+                    ]
             except IntegrityError as exc:
                 raise _integrity_error(exc) from exc
             _check_caps(team, actor, override=False)
@@ -417,6 +434,14 @@ def register_team(
                 SeasonLogAction.TEAM_REGISTERED,
                 team=team,
                 details={"user_ids": [user.pk for user, _ in roster]},
+            )
+            emit_many(
+                season,
+                [
+                    _roster_item("season.roster_added", member, actor, as_admin=False)
+                    for member in members
+                    if member.user_id != actor.pk
+                ],
             )
     except MmrCapRefused as refusal:
         raise _record_refusal(
@@ -492,6 +517,10 @@ def add_member(
                     _ensure_league_users(season.league, [user])
             else:
                 _back_to_pending(team, ROSTER_CHANGED)
+            emit(
+                season,
+                _roster_item("season.roster_added", member, actor, as_admin=as_admin),
+            )
     except MmrCapRefused as refusal:
         raise _record_refusal(
             season, actor, refusal, team=team, team_name=team.name, user_ids=[user.pk]
@@ -540,6 +569,11 @@ def remove_member(
         )
         if not as_admin:
             _back_to_pending(team, ROSTER_CHANGED)
+        if reason == LeftReason.REMOVED:
+            emit(
+                season,
+                _roster_item("season.roster_removed", member, actor, as_admin=as_admin),
+            )
     log.info(
         "season_member_removed",
         system="seasons",

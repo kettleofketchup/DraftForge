@@ -36,6 +36,14 @@ def _message_off(spec: MessageSpec, reason: str) -> MessageConfig:
     return spec.default.model_copy(update={"enabled": False})
 
 
+def _with_defaults(spec: MessageSpec, message: MessageConfig) -> MessageConfig:
+    if "recipients" not in spec.options:
+        recipients = None
+    else:
+        recipients = message.recipients or spec.default.recipients
+    return message.model_copy(update={"recipients": recipients})
+
+
 def resolve_config(stored: object) -> NotificationConfig:
     """Read a stored config; anything unreadable is off, never on by default."""
     if not isinstance(stored, dict):
@@ -62,7 +70,9 @@ def resolve_config(stored: object) -> NotificationConfig:
             found[key] = _message_off(spec_for(key), "repeated")
             continue
         try:
-            found[key] = MessageConfig.model_validate(entry)
+            found[key] = _with_defaults(
+                spec_for(key), MessageConfig.model_validate(entry)
+            )
         except PydanticValidationError:
             found[key] = _message_off(spec_for(key), "fields")
     config.messages = [
@@ -85,10 +95,20 @@ def _check_custom_text(spec: MessageSpec, text: str) -> None:
         )
 
 
+def _check_options(spec: MessageSpec, message: MessageConfig) -> None:
+    if message.recipients is not None and "recipients" not in spec.options:
+        raise errors.season_error(
+            errors.INVALID_REQUEST,
+            f"{spec.key}: this message has no choice of recipients.",
+        )
+
+
 def normalize_config(data: NotificationConfig) -> NotificationConfig:
     sent = {message.key: message for message in data.messages}
     for message in data.messages:
-        _check_custom_text(spec_for(message.key), message.custom_text)
+        spec = spec_for(message.key)
+        _check_options(spec, message)
+        _check_custom_text(spec, message.custom_text)
     return data.model_copy(
         update={"messages": [sent[spec.key] for spec in CATALOG if spec.key in sent]}
     )

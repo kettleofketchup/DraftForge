@@ -26,6 +26,10 @@ class DMKindMapTests(SimpleTestCase):
                 "season.team_rejected": DMKind.SEASON_NOTICE,
                 "season.result_review": DMKind.SEASON_NOTICE,
                 "season.reschedule_proposed": DMKind.SEASON_NOTICE,
+                "season.reschedule_declined": DMKind.SEASON_NOTICE,
+                "season.match_time_changed": DMKind.SEASON_NOTICE,
+                "season.roster_added": DMKind.SEASON_NOTICE,
+                "season.roster_removed": DMKind.SEASON_NOTICE,
             },
         )
 

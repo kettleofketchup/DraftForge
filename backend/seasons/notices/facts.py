@@ -4,19 +4,31 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from seasons.models import RescheduleProposal, Season, SeasonMatch, SeasonTeam
+from seasons.models import (
+    RescheduleProposal,
+    Season,
+    SeasonMatch,
+    SeasonTeam,
+    SeasonTeamMember,
+)
 from seasons.models.choices import MatchStatus, ProposalStatus, TeamStatus
 from seasons.notices.schemas import NoticeFacts
 from seasons.services.guards import LIVE_SEASON_STATUSES
+from seasons.types import ACTIVE_TEAM_STATUSES
 
 
 @dataclass(frozen=True, slots=True)
 class Situation:
     season: Season
-    # The team whose captain is told.
+    # Its captain is told, unless ``member`` or ``other_team`` is set.
     team: SeasonTeam
     match: SeasonMatch | None = None
     proposal: RescheduleProposal | None = None
+    member: SeasonTeamMember | None = None
+    # Set when both teams of the match are told.
+    other_team: SeasonTeam | None = None
+    old_time: datetime | None = None
+    by_staff: bool = False
 
 
 Check = Callable[[Season, NoticeFacts, datetime], Situation | None]
@@ -98,11 +110,92 @@ def _reschedule_proposed(
     return None if team is None else Situation(season, team, match, proposal)
 
 
+def _reschedule_declined(
+    season: Season, facts: NoticeFacts, now: datetime
+) -> Situation | None:
+    match = _live_match(season, facts.match_id, MatchStatus.SCHEDULED)
+    if match is None or match.scheduled_at != facts.scheduled_at:
+        return None
+    proposal = RescheduleProposal.objects.filter(
+        pk=facts.proposal_id,
+        match_id=match.pk,
+        proposed_by_team_id__in=[match.team_a_id, match.team_b_id],
+        status=ProposalStatus.DECLINED,
+    ).first()
+    if proposal is None:
+        return None
+    team = _team(season, proposal.proposed_by_team_id)
+    return None if team is None else Situation(season, team, match, proposal)
+
+
+def _match_time_changed(
+    season: Season, facts: NoticeFacts, now: datetime
+) -> Situation | None:
+    match = _live_match(season, facts.match_id, MatchStatus.SCHEDULED)
+    if match is None or match.scheduled_at is None or facts.old_time is None:
+        return None
+    if match.scheduled_at != facts.new_time or match.scheduled_at <= now:
+        return None
+    team = _team(season, match.team_a_id)
+    other = _team(season, match.team_b_id)
+    if team is None or other is None:
+        return None
+    if {team.status, other.status} != {TeamStatus.APPROVED}:
+        return None
+    return Situation(
+        season,
+        team,
+        match,
+        other_team=other,
+        old_time=facts.old_time,
+        by_staff=bool(facts.by_staff),
+    )
+
+
+def _member(season: Season, member_id: int | None) -> SeasonTeamMember | None:
+    """The roster row with its team and user, or None when it has no user."""
+    member = (
+        SeasonTeamMember.objects.select_related("user", "team")
+        .filter(pk=member_id, season_id=season.pk, user__isnull=False)
+        .first()
+    )
+    if member is not None:
+        member.team.season = season
+    return member
+
+
+def _roster_added(
+    season: Season, facts: NoticeFacts, now: datetime
+) -> Situation | None:
+    member = _member(season, facts.member_id)
+    if member is None or not member.active:
+        return None
+    if member.team.status not in ACTIVE_TEAM_STATUSES:
+        return None
+    return Situation(season, member.team, member=member)
+
+
+def _roster_removed(
+    season: Season, facts: NoticeFacts, now: datetime
+) -> Situation | None:
+    member = _member(season, facts.member_id)
+    if member is None:
+        return None
+    on_team = SeasonTeamMember.objects.filter(
+        team_id=member.team_id, user_id=member.user_id, active=True
+    )
+    return None if on_team.exists() else Situation(season, member.team, member=member)
+
+
 _CHECKS: dict[str, Check] = {
     "season.team_approved": _decided(TeamStatus.APPROVED),
     "season.team_rejected": _decided(TeamStatus.REJECTED),
     "season.result_review": _result_review,
     "season.reschedule_proposed": _reschedule_proposed,
+    "season.reschedule_declined": _reschedule_declined,
+    "season.match_time_changed": _match_time_changed,
+    "season.roster_added": _roster_added,
+    "season.roster_removed": _roster_removed,
 }
 
 

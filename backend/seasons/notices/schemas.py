@@ -15,7 +15,8 @@ from seasons.types import SeasonMessageKeyLiteral
 
 SCHEMA_VERSION = 1
 CUSTOM_TEXT_MAX = 500
-OptionLiteral = Literal["text"]
+OptionLiteral = Literal["recipients", "text"]
+RecipientsLiteral = Literal["captains", "roster"]
 
 CustomText = Annotated[
     str,
@@ -31,6 +32,8 @@ class MessageConfig(NoticeSchema):
     key: SeasonMessageKeyLiteral
     enabled: StrictBool = True
     custom_text: CustomText = ""
+    # None: the type's default, or not applicable when it lacks the option.
+    recipients: RecipientsLiteral | None = None
 
 
 def _unique_keys(value: list[MessageConfig]) -> list[MessageConfig]:
@@ -61,9 +64,15 @@ class NoticeFacts(NoticeSchema):
     team_id: int | None = None
     match_id: int | None = None
     proposal_id: int | None = None
+    member_id: int | None = None
     actor_id: int | None = None
+    as_admin: bool | None = None
     decided_at: AwareDatetime | None = None
     reported_at: AwareDatetime | None = None
+    scheduled_at: AwareDatetime | None = None
+    old_time: AwareDatetime | None = None
+    new_time: AwareDatetime | None = None
+    by_staff: bool | None = None
 
 
 class DmPart(NoticeSchema):

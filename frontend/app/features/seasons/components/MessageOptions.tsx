@@ -1,10 +1,21 @@
 import { useId } from 'react';
 import { Label } from '~/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '~/components/ui/radio-group';
 import { Textarea } from '~/components/ui/textarea';
-import { textProblem, visibleOptions } from '../notificationRules';
+import {
+  recipientsOf,
+  textProblem,
+  visibleOptions,
+  type Recipients,
+} from '../notificationRules';
 import type { MessageConfig, NotificationCatalogItem } from '../schemas';
 
 const TEXT_MAX = 500;
+
+const RECIPIENT_CHOICES: { value: Recipients; label: string }[] = [
+  { value: 'roster', label: 'Whole roster' },
+  { value: 'captains', label: 'Captains only' },
+];
 
 interface Props {
   message: MessageConfig;
@@ -25,6 +36,31 @@ export function MessageOptions({
   const problem = textProblem(message.custom_text, spec.placeholders);
   return (
     <div className="flex flex-col gap-3">
+      {options.includes('recipients') && (
+        <div className="flex flex-col gap-2">
+          <Label id={`${id}-recipients`}>Send to</Label>
+          <RadioGroup
+            aria-labelledby={`${id}-recipients`}
+            className="flex flex-wrap gap-x-6 gap-y-2"
+            value={recipientsOf(message)}
+            onValueChange={(value) =>
+              onChange({ ...message, recipients: value as Recipients })
+            }
+            disabled={readOnly}
+          >
+            {RECIPIENT_CHOICES.map(({ value, label }) => (
+              <div key={value} className="flex items-center gap-2">
+                <RadioGroupItem
+                  value={value}
+                  id={`${id}-recipients-${value}`}
+                  data-testid={`notification-${spec.key}-recipients-${value}`}
+                />
+                <Label htmlFor={`${id}-recipients-${value}`}>{label}</Label>
+              </div>
+            ))}
+          </RadioGroup>
+        </div>
+      )}
       {options.includes('text') && (
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-text`}>Your text</Label>

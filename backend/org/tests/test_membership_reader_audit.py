@@ -77,6 +77,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "org/views_organization.py": "A",
     "org/views_profiles.py": "A",  # Org profile reads/edits target current members.
     "org/profile_merge.py": "H",  # Account merge retains historical rows.
+    "seasons/notices/recipients.py": "A",  # Departed roster members get no DM.
     "seasons/permissions.py": "A",  # Registrants must be current members.
     "seasons/services/lifecycle.py": "I",  # Counts season roster rows, not org members.
     "seasons/services/registration.py": "A",  # Roster members and approval need active rows.

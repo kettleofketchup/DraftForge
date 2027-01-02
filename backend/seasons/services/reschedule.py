@@ -9,7 +9,7 @@ from seasons import errors
 from seasons.log_actions import SeasonLogAction
 from seasons.models import RescheduleProposal, Season, SeasonMatch
 from seasons.models.choices import MatchStatus, ProposalStatus
-from seasons.notices.emit import NoticeItem, emit
+from seasons.notices.emit import NoticeItem, emit, time_changed_item
 from seasons.notices.schemas import NoticeFacts
 from seasons.permissions import MatchViewer, build_match_viewer
 from seasons.services.audit import Actor, actor_id, log_season
@@ -191,6 +191,20 @@ def _log(event: str, match: SeasonMatch, actor: Actor, **fields: object) -> None
     )
 
 
+def _announce_move(
+    match: SeasonMatch,
+    before: datetime | None,
+    actor: Actor,
+    now: datetime,
+    *,
+    by_staff: bool,
+) -> None:
+    """A first time, or the same time again, is not a move."""
+    if before is not None and before != match.scheduled_at:
+        item = time_changed_item(match, before, actor, now, by_staff=by_staff)
+        emit(match.season, item)
+
+
 def propose(
     match: SeasonMatch,
     actor: Actor,
@@ -277,6 +291,22 @@ def respond(
                 "after": m.scheduled_at.isoformat() if m.scheduled_at else None,
             },
         )
+        if accept:
+            _announce_move(m, before, actor, now, by_staff=False)
+        else:
+            emit(
+                m.season,
+                NoticeItem(
+                    key="season.reschedule_declined",
+                    unique=str(p.pk),
+                    facts=NoticeFacts(
+                        match_id=m.pk,
+                        proposal_id=p.pk,
+                        actor_id=actor_id(actor),
+                        scheduled_at=m.scheduled_at,
+                    ),
+                ),
+            )
     _log("season_reschedule_responded", m, actor, proposal_id=p.pk, status=p.status)
     return p
 
@@ -299,8 +329,13 @@ def withdraw(proposal: RescheduleProposal, actor: Actor) -> RescheduleProposal:
 
 
 def staff_set_time(
-    match: SeasonMatch, actor: Actor, scheduled_at: datetime
+    match: SeasonMatch,
+    actor: Actor,
+    scheduled_at: datetime,
+    *,
+    now: datetime | None = None,
 ) -> SeasonMatch:
+    now = now or timezone.now()
     with transaction.atomic():
         m = lock_match(match)
         viewer = build_match_viewer(actor, m.season)
@@ -323,5 +358,6 @@ def staff_set_time(
                 "superseded": superseded,
             },
         )
+        _announce_move(m, before, actor, now, by_staff=True)
     _log("season_match_scheduled", m, actor, superseded=superseded)
     return m
