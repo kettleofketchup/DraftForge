@@ -129,6 +129,28 @@ recorded line place where capacity permits. During roll call it delegates to
 `waitlist`, `ledger`, `line` and `capacity`. `input` uses the eligibility engine and
 must not import `events.discord`; `registration` reads constants and models.
 
+#### Staff placement
+
+`events/rosters/staff.py` `staff_place()` is the single core for staff placement
+(RS-23, RS-38). It locks the event, resolves the target roster, plans the outcome,
+collects eligibility and seating violations (`events/rosters/violations.py`), resolves
+them under the org's `staff_override_policy`, writes the row and records one ledger
+entry. Who delegates to it:
+
+| Caller | How |
+|---|---|
+| `signups.views` `place/` | `staff_place(action=STAFF_PLACED)` with the request's target |
+| `lifecycle.approve_signup` | `staff_place(action=APPROVED, require_open_seat=True, eligibility="none", check_state=False)`; the MMR edit runs in the same transaction |
+| `views.rosters` seat `grant/`, `rosters.seats.grant_seat` | `staff_place(list="seat", action=SEAT_GRANTED)` |
+| `lifecycle.staff_add_signup` | keeps engine placement; `_placement_overrides` uses `collect_violations(eligibility="new")` |
+
+`staff.py` imports `rosters.seat_grant` (seat writes and refusal messages), not
+`rosters.seats`, and owns `NOT_SORTED_MESSAGE` and `NO_OPEN_SEAT_MESSAGE`, which
+`lifecycle` re-exports. This keeps `lifecycle → staff` free of cycles. The view
+gathers Discord facts (`membership_facts`, `seat_role_ids`) before the lock. See
+[Staff overrides](../development/staff-overrides.md#staff-placement) for the outcome
+table and the codes.
+
 ### Event orchestration
 
 ```mermaid

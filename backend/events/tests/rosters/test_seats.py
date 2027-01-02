@@ -18,13 +18,11 @@ from events.models import Event, EventRosterSeat, EventSignup, SignupLedgerEntry
 from events.rosters.materialize import materialize_rosters
 from events.rosters.placement import event_rosters, open_general_seats, refill_event
 from events.rosters.read_model import roster_view
+from events.rosters.seat_grant import SEAT_REMOVED_MESSAGE, SEAT_TAKEN_MESSAGE
 from events.rosters.seats import (
     HOLD_FILLED_MESSAGE,
     HOLD_FULL_MESSAGE,
     NOT_HELD_MESSAGE,
-    SEAT_MAYBE_MESSAGE,
-    SEAT_REMOVED_MESSAGE,
-    SEAT_TAKEN_MESSAGE,
     SeatRefused,
     cancel_hold,
     grant_seat,
@@ -38,11 +36,13 @@ from events.signups.lifecycle import (
     reject_signup,
 )
 from events.signups.merge import merge_user_signups
-from events.signups.overrides import StaffReasonRequired
+from events.signups.overrides import OverrideRequired, StaffReasonRequired
 from events.signups.transfer import transfer_spot
 from events.signups.waitlist import demote_to_waitlist
 from events.tests.actors import SYSTEM
 from events.tests.rosters.helpers import RosterTestCase, mmr_gate, roster
+from org.settings_constants import StaffOverridePolicy
+from tests.helpers.override_policy import set_org_override_policy
 
 CAPTAINS = roster("main", 3, seats=[{"kind": "captain", "count": 1}])
 
@@ -196,15 +196,40 @@ class GrantTests(SeatTestCase):
         with self.assertRaisesMessage(SeatRefused, SEAT_REMOVED_MESSAGE):
             self.grant(reserved, self.fresh(seated[0]))
         maybe = create_tentative_signup(event, self.make_user(), actor=SYSTEM)
-        with self.assertRaisesMessage(SeatRefused, SEAT_MAYBE_MESSAGE):
+        set_org_override_policy(
+            self.org, StaffOverridePolicy.CONFIRM, ["maybe_special_seat"]
+        )
+        with self.assertRaises(OverrideRequired) as caught:
             self.grant(reserved, maybe)
-
-        reserved.maybe_allowed = True
-        reserved.save(update_fields=["maybe_allowed"])
+        self.assertEqual(
+            [v.code for v in caught.exception.violations], ["maybe_special_seat"]
+        )
+        reserved.refresh_from_db()
+        self.assertIsNone(reserved.signup_id)
+        set_org_override_policy(self.org, StaffOverridePolicy.SILENT)
         self.grant(reserved, maybe)
         reserved.refresh_from_db()
         self.assertEqual(reserved.signup_id, maybe.pk)
-        self.assertEqual(self.fresh(maybe).status, SignupStatus.APPROVED)
+        entry = SignupLedgerEntry.objects.get(
+            signup=maybe, action=SignupAction.SEAT_GRANTED
+        )
+        self.assertEqual(entry.rules_overridden, ["maybe_special_seat"])
+        self.grant(reserved, maybe)
+        self.assertEqual(
+            SignupLedgerEntry.objects.filter(
+                signup=maybe, action=SignupAction.SEAT_GRANTED
+            ).count(),
+            1,
+        )
+
+        allowed = EventRosterSeat.objects.create(
+            roster=event_rosters(event)[0], kind=SeatKind.RESERVED, maybe_allowed=True
+        )
+        other = create_tentative_signup(event, self.make_user(), actor=SYSTEM)
+        self.grant(allowed, other)
+        allowed.refresh_from_db()
+        self.assertEqual(allowed.signup_id, other.pk)
+        self.assertEqual(self.fresh(other).status, SignupStatus.APPROVED)
 
     def test_moving_between_special_seats_leaves_the_old_one_empty(self) -> None:
         event, seated, waiting = self.full_event(

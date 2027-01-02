@@ -1,6 +1,8 @@
 import { Armchair, Crown, Lock, Star, type LucideIcon } from 'lucide-react';
 import { z } from 'zod';
+import { OVERRIDE_REASON_MAX_LENGTH } from '~/components/api/overridesAPI';
 import type { EventRosterOut } from '~/components/events/rosters.generated';
+import type { EventSignupType } from '~/components/events/schemas';
 
 export type SeatKind = 'reserved' | 'held' | 'captain' | 'priority';
 
@@ -29,6 +31,13 @@ export const SEAT_KIND_ICONS: Record<SeatKind, LucideIcon> = {
 /** Mirrors backend/events/discord/embeds.py `_seat_name`. */
 export function seatName(seat: Pick<SeatLike, 'kind' | 'label'>): string {
   return seat.label || SEAT_KIND_LABELS[seat.kind];
+}
+
+/** Mirrors backend/events/rosters/seat_grant.py `may_take_special_seat`. */
+export function isMaybeSignup(
+  signup: Pick<EventSignupType, 'status' | 'commitment'>,
+): boolean {
+  return signup.status === 'tentative' || signup.commitment === 'maybe';
 }
 
 /** Each occupied special seat by the signup sitting in it. */
@@ -77,3 +86,26 @@ export const holdSeatFormSchema = z.object({
     .max(HOLD_NOTE_MAX_LENGTH),
 });
 export type HoldSeatFormValues = z.infer<typeof holdSeatFormSchema>;
+
+export const SORT_REASON_REQUIRED =
+  'Give a reason; it is recorded in signup history.';
+
+export const sortSignupFormSchema = z.object({
+  roster_key: z.string().min(1, 'Pick a roster.'),
+  force_main: z.boolean(),
+  reason: z.string().max(OVERRIDE_REASON_MAX_LENGTH),
+});
+export type SortSignupFormValues = z.infer<typeof sortSignupFormSchema>;
+
+/** The Sort form schema, with the reason required under the staff reason policy. */
+export function sortSignupSchemaFor(reasonRequired: boolean) {
+  return reasonRequired
+    ? sortSignupFormSchema.extend({
+        reason: z
+          .string()
+          .trim()
+          .min(1, SORT_REASON_REQUIRED)
+          .max(OVERRIDE_REASON_MAX_LENGTH),
+      })
+    : sortSignupFormSchema;
+}

@@ -1,18 +1,28 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { EventSignupsTab } from '~/components/events/page/EventSignupsTab';
 import type { EventRosterOut } from '~/components/events/rosters.generated';
-import type { EventSignupType } from '~/components/events/schemas';
+import type { EventSignupType, EventType } from '~/components/events/schemas';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import type { useSignupActionMutations } from '~/hooks/useEvent';
 import { resetGameType } from '~/test-utils/gameType';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('~/components/api/eventsAPI', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/components/api/eventsAPI')>()),
+  getStaffRosterSeats: vi.fn().mockResolvedValue({ rosters: [] }),
+}));
 vi.mock('~/features/conduct', () => ({ ConductBadge: () => null }));
 vi.mock('~/hooks/useResolvedUsers', () => ({
   useResolvedUsers: (pks: number[]) =>
@@ -69,11 +79,17 @@ function signup(
 }
 
 const rosters = [
-  { id: 10, name: 'Upper', order: 0 },
-  { id: 20, name: 'Lower', order: 1 },
+  { id: 10, key: 'upper', name: 'Upper', order: 0, gates: [], seats: [] },
+  { id: 20, key: 'lower', name: 'Lower', order: 1, gates: [], seats: [] },
 ] as unknown as EventRosterOut[];
 
-function renderTab(signups: EventSignupType[]) {
+function renderTab(
+  signups: EventSignupType[],
+  {
+    isAdmin = true,
+    state = 'signups_open',
+  }: { isAdmin?: boolean; state?: EventType['state'] } = {},
+) {
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
@@ -82,11 +98,11 @@ function renderTab(signups: EventSignupType[]) {
           <EventSignupsTab
             signups={signups}
             rosters={rosters}
-            isAdmin
+            isAdmin={isAdmin}
             signupActions={signupActions}
             eventId={1}
             orgId={1}
-            state="signups_open"
+            state={state}
             currentUserId={1}
             staffReasonPolicy={undefined}
           />
@@ -159,5 +175,33 @@ describe('EventSignupsTab waitlist holds', () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId('approve-signup-4')).toBeEnabled();
     expect(screen.queryByTestId('approve-held-hint-4')).toBeNull();
+  });
+
+  it('offers Sort on awaiting-sort and out-of-range rows for staff', () => {
+    renderTab(rows);
+    expect(screen.getByTestId('sort-signup-1')).toHaveTextContent('Sort…');
+    expect(screen.getByTestId('sort-signup-3')).toBeEnabled();
+    expect(screen.queryByTestId('sort-signup-4')).toBeNull();
+    expect(screen.queryByTestId('sort-signup-2')).toBeNull();
+  });
+
+  it('opens the Sort dialog for the held row', async () => {
+    renderTab(rows);
+    fireEvent.click(screen.getByTestId('sort-signup-1'));
+    expect(await screen.findByTestId('sort-signup-dialog')).toHaveTextContent(
+      'Sort Nick101 onto a roster',
+    );
+  });
+
+  it('never offers Sort to members', () => {
+    renderTab(rows, { isAdmin: false });
+    expect(screen.queryByTestId('sort-signup-1')).toBeNull();
+    expect(screen.queryByTestId('sort-signup-3')).toBeNull();
+  });
+
+  it('hides Sort when staff cannot place in this event state', () => {
+    renderTab(rows, { state: 'upcoming' });
+    expect(screen.queryByTestId('sort-signup-1')).toBeNull();
+    expect(screen.queryByTestId('sort-signup-3')).toBeNull();
   });
 });

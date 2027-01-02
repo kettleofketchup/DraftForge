@@ -10,8 +10,8 @@ ALL_CODES: list[str] = [
 ]
 
 WARNING_CODE_LABELS: dict[str, str] = {
-    "gate_outside": "Outside the signup gate window",
-    "gate_out_of_range": "Outside the gate's allowed range",
+    "gate_outside": "Outside a roster's skill gate",
+    "gate_out_of_range": "Outside every band of a roster's skill gate",
     "over_capacity": "Roster over capacity",
     "special_seat_role_mismatch": "Special seat given to the wrong role",
     "maybe_special_seat": "'Maybe' member placed in a special seat",

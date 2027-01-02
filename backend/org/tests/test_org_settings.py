@@ -458,7 +458,14 @@ class OrgSettingsApiTest(TestCase):
                 self.assertEqual(len(data["available_warning_codes"]), 6)
                 self.assertEqual(
                     data["available_warning_codes"][0],
-                    {"code": "gate_outside", "label": "Outside the signup gate window"},
+                    {"code": "gate_outside", "label": "Outside a roster's skill gate"},
+                )
+                self.assertEqual(
+                    data["available_warning_codes"][1],
+                    {
+                        "code": "gate_out_of_range",
+                        "label": "Outside every band of a roster's skill gate",
+                    },
                 )
 
     def test_get_denied_roles(self) -> None:

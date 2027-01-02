@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { EventSignupType } from '~/components/events/schemas';
+import { Badge } from '~/components/ui/badge';
 import { ConfirmDialog } from '~/components/ui/dialogs/ConfirmDialog';
 import {
   Form,
@@ -18,6 +19,7 @@ import type { UserType } from '~/components/user/types';
 import { filterUsers } from '~/lib/userSearch';
 import {
   grantSeatFormSchema,
+  isMaybeSignup,
   seatName,
   type GrantSeatFormValues,
   type SeatLike,
@@ -134,6 +136,20 @@ export function GrantSeatDialog({
                         form.setValue('signup_id', signup.id, {
                           shouldValidate: true,
                         });
+                    }}
+                    renderBadge={(user) => {
+                      const signup =
+                        user.pk != null ? byPk.get(user.pk) : undefined;
+                      return signup &&
+                        !seat?.maybe_allowed &&
+                        isMaybeSignup(signup) ? (
+                        <Badge
+                          variant="outline"
+                          data-testid={`grant-seat-maybe-${user.pk}`}
+                        >
+                          Maybe
+                        </Badge>
+                      ) : null;
                     }}
                     placeholder="Search signed-up members"
                     emptyMessage="No signed-up member matches."

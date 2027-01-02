@@ -349,8 +349,8 @@ describe('meansLabel', () => {
 });
 
 describe('action labels', () => {
-  it('cover all 24 ledger actions', () => {
-    expect(SIGNUP_LEDGER_ACTIONS).toHaveLength(24);
+  it('cover all 25 ledger actions', () => {
+    expect(SIGNUP_LEDGER_ACTIONS).toHaveLength(25);
     expect(Object.keys(SIGNUP_ACTION_LABELS).sort()).toEqual(
       [...SIGNUP_LEDGER_ACTIONS].sort(),
     );
@@ -366,6 +366,7 @@ describe('action labels', () => {
     expect(SIGNUP_ACTION_LABELS.promoted).toBe('Promoted from waitlist');
     expect(SIGNUP_ACTION_LABELS.backfilled).toBe('Starting record');
     expect(SIGNUP_ACTION_LABELS.withdrew).toBe('Withdrew');
+    expect(SIGNUP_ACTION_LABELS.staff_placed).toBe('Placed by staff');
   });
 
   it('falls back for unknown actions', () => {
@@ -378,6 +379,7 @@ describe('action labels', () => {
     expect(actionTone('demoted')).toMatch(/warning/);
     expect(actionTone('withdrew')).toMatch(/error/);
     expect(actionTone('swapped')).toMatch(/info/);
+    expect(actionTone('staff_placed')).toBe(actionTone('seat_granted'));
   });
 });
 

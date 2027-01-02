@@ -16,12 +16,13 @@ from events.constants import (
     ActorRole,
     Commitment,
     EventState,
+    RosterPlacement,
     SignupAction,
     SignupMeans,
     SignupStatus,
 )
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.rosters.placement import refill_event
+from events.rosters.placement import event_rosters, refill_event
 from events.signups.ledger import SignupActor
 from events.signups.lifecycle import (
     _create_action,
@@ -282,14 +283,34 @@ class LeafMutationLedgerTests(LedgerContractMixin, EventTestCase):
         entry = self.ledger(event)[0]
         self.assertEqual(
             entry.after["extra"],
-            {"mmr_override": 4200, "game_type": int(game_for_event(event))},
+            {
+                "mmr_override": 4200,
+                "game_type": int(game_for_event(event)),
+                **self._approve_placement(event),
+            },
         )
 
-    def test_approve_without_override_has_empty_extra(self, _notify: Any) -> None:
+    def test_approve_without_override_has_placement_extra(self, _notify: Any) -> None:
         event = self.make_event()
         signup = self._signup(event, SignupStatus.RSVP)
         approve_signup(signup, actor=self.staff_actor)
-        self.assertEqual(self.ledger(event)[0].after["extra"], {})
+        self.assertEqual(
+            self.ledger(event)[0].after["extra"], self._approve_placement(event)
+        )
+
+    def _approve_placement(self, event: Event) -> dict[str, Any]:
+        roster_key = event_rosters(event)[0].key
+        return {
+            "roster_key": roster_key,
+            "list": "main",
+            "seat_id": None,
+            "force_main": False,
+            "forced": False,
+            "from_placement": RosterPlacement.NONE,
+            "from_roster_key": roster_key,
+            "placement": RosterPlacement.MAIN,
+            "prompted": [],
+        }
 
     def test_leaf_raising_paths_write_nothing(self, _notify: Any) -> None:
         rows: list[tuple[str, Callable[..., Any], str]] = [

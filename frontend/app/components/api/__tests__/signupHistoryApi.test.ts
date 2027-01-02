@@ -31,9 +31,9 @@ describe('signup history schemas', () => {
     expect(parsed.results[1].subject.discord_id).toBe('100000000000009003');
   });
 
-  it('lists all 24 backend ledger actions', () => {
-    expect(SIGNUP_LEDGER_ACTIONS).toHaveLength(24);
-    expect(new Set(SIGNUP_LEDGER_ACTIONS).size).toBe(24);
+  it('lists all 25 backend ledger actions', () => {
+    expect(SIGNUP_LEDGER_ACTIONS).toHaveLength(25);
+    expect(new Set(SIGNUP_LEDGER_ACTIONS).size).toBe(25);
     expect(signupLedgerActionSchema.parse('promoted')).toBe('promoted');
   });
 

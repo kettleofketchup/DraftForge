@@ -8,6 +8,11 @@ Created by tests.populate.staff_placement.populate_staff_placement_data
 - 9671 is a member who meets every rule.
 - 9672 never joins the org and has no Steam ID.
 
+A second event, "Staff placement: gated rosters" (#524), has rosters upper
+(3000-3400) and lower (up to 3200) on reported Dota MMR, each full with two
+members (9673-9676). 9677 fits both gates and awaits sort, 9678 is outside
+every band of both gates, and 9679 is a Maybe on upper's fill list.
+
 User pks sit below the highest populate-all pk (9963), so auto-pk users created
 after populate-all never land on them.
 """
@@ -50,3 +55,38 @@ STAFF_PLACEMENT_USERS: Final[tuple[TestUser, ...]] = (
 )
 
 STAFF_PLACEMENT_EVENT: Final[str] = "Staff placement: members with Steam"
+
+STAFF_PLACEMENT_GATED_EVENT: Final[str] = "Staff placement: gated rosters"
+STAFF_PLACEMENT_UPPER_KEY: Final[str] = "upper"
+STAFF_PLACEMENT_LOWER_KEY: Final[str] = "lower"
+STAFF_PLACEMENT_BAND_SIZE: Final[int] = 200
+STAFF_PLACEMENT_BAND_COUNT: Final[int] = 2
+
+
+def _gated(pk: int, username: str, nickname: str, mmr: int) -> TestUser:
+    return _user(pk, username, nickname).model_copy(update={"mmr": mmr})
+
+
+STAFF_PLACEMENT_UPPER_SEATED: Final[tuple[TestUser, ...]] = (
+    _gated(9673, "sp_upper_one", "Upper Seat One", 3300),
+    _gated(9674, "sp_upper_two", "Upper Seat Two", 3350),
+)
+STAFF_PLACEMENT_LOWER_SEATED: Final[tuple[TestUser, ...]] = (
+    _gated(9675, "sp_lower_one", "Lower Seat One", 2800),
+    _gated(9676, "sp_lower_two", "Lower Seat Two", 2900),
+)
+STAFF_PLACEMENT_AWAITING_SORT: TestUser = _gated(
+    9677, "sp_awaiting_sort", "Awaiting Sort", 3100
+)
+STAFF_PLACEMENT_OUT_OF_RANGE: TestUser = _gated(
+    9678, "sp_out_of_range", "Out Of Range", 4000
+)
+STAFF_PLACEMENT_FILL_MAYBE: TestUser = _gated(9679, "sp_fill_maybe", "Fill Maybe", 3300)
+
+STAFF_PLACEMENT_GATED_USERS: Final[tuple[TestUser, ...]] = (
+    *STAFF_PLACEMENT_UPPER_SEATED,
+    *STAFF_PLACEMENT_LOWER_SEATED,
+    STAFF_PLACEMENT_AWAITING_SORT,
+    STAFF_PLACEMENT_OUT_OF_RANGE,
+    STAFF_PLACEMENT_FILL_MAYBE,
+)

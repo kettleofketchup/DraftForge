@@ -39,6 +39,11 @@ describe('optimisticSignupStatus', () => {
     expect(isSignupAction('transfer')).toBe(true);
     expect(optimisticSignupStatus('transfer', 'signups_open')).toBeNull();
   });
+
+  it('leaves place to the server', () => {
+    expect(isSignupAction('place')).toBe(true);
+    expect(optimisticSignupStatus('place', 'signups_open')).toBeNull();
+  });
 });
 
 describe('signupIdOf', () => {

@@ -23,6 +23,7 @@ from events.constants import (
     SignupStatus,
     StaffReasonPolicy,
 )
+from events.rosters.violations import SEATING_CODES
 from events.signups import ledger, overrides
 from events.signups.ledger import SignupActor, require_staff_reason
 from events.signups.overrides import (
@@ -569,3 +570,6 @@ class ModuleImportTest(SimpleTestCase):
     def test_all_codes_are_seating(self) -> None:
         self.assertIn(TICKED, ALL_CODES)
         self.assertIn(UNTICKED, ALL_CODES)
+
+    def test_codes_equal_all_codes(self) -> None:
+        self.assertEqual(set(SEATING_CODES), set(ALL_CODES))

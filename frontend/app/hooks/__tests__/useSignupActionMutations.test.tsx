@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   adminAddSignup: vi.fn(),
   transferSpot: vi.fn(),
   recheckSignup: vi.fn(),
+  placeSignup: vi.fn(),
 }));
 
 vi.mock('~/components/api/api', async (importOriginal) => ({
@@ -26,6 +27,7 @@ vi.mock('~/components/api/api', async (importOriginal) => ({
 
 import {
   signupHistoryKey,
+  staffRosterSeatsKey,
   useOptimisticEventSignups,
   useSignupActionMutations,
   useSignupMutation,
@@ -454,5 +456,94 @@ describe('recheck', () => {
     expect(rows?.find((r) => r.id === 1)?.eligibility_checked_at).toBe(
       '2026-12-21T12:00:00Z',
     );
+  });
+});
+
+describe('place', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.getEventSignups.mockResolvedValue([
+      signup(1, 'waitlisted'),
+      signup(2, 'approved'),
+    ]);
+  });
+
+  it('marks the row pending, writes the server row and refreshes seats', async () => {
+    const { client, hook } = setup();
+    await waitFor(() =>
+      expect(hook.result.current.list.signups).toHaveLength(2),
+    );
+    client.setQueryData(staffRosterSeatsKey(EVENT_ID), { rosters: [] });
+    const placed = deferred<EventSignupType>();
+    api.placeSignup.mockReturnValueOnce(placed.promise);
+    api.getEventSignups.mockReturnValue(new Promise(() => {}));
+    const body = {
+      roster_key: 'upper',
+      list: 'main' as const,
+      force_main: true,
+      reason: 'r',
+      acknowledged_codes: ['over_capacity'],
+    };
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = hook.result.current.actions.place.mutateAsync({ id: 1, body });
+    });
+    await waitFor(() =>
+      expect([...hook.result.current.list.pendingIds]).toEqual([1]),
+    );
+    expect(api.placeSignup).toHaveBeenCalledWith(1, body);
+    expect(statuses(hook.result.current.list.signups)).toEqual([
+      'waitlisted',
+      'approved',
+    ]);
+    await act(async () => {
+      placed.resolve({ ...signup(1, 'approved'), forced: true });
+      await pending;
+    });
+    const rows = client.getQueryData<EventSignupType[]>([
+      'event-signups',
+      EVENT_ID,
+    ]);
+    expect(rows?.map((s) => [s.id, s.status])).toEqual([
+      [1, 'approved'],
+      [2, 'approved'],
+    ]);
+    expect(
+      client.getQueryState(staffRosterSeatsKey(EVENT_ID))?.isInvalidated,
+    ).toBe(true);
+    expect(
+      client.getQueryState(['event-signups', EVENT_ID])?.isInvalidated,
+    ).toBe(true);
+  });
+
+  it('refreshes seats after a failed place too', async () => {
+    const { client, hook } = setup();
+    client.setQueryData(staffRosterSeatsKey(EVENT_ID), { rosters: [] });
+    api.placeSignup.mockRejectedValueOnce(new Error('409'));
+    await act(async () => {
+      await hook.result.current.actions.place
+        .mutateAsync({ id: 1, body: { roster_key: 'upper', list: 'fill' } })
+        .catch(() => undefined);
+    });
+    expect(
+      client.getQueryState(staffRosterSeatsKey(EVENT_ID))?.isInvalidated,
+    ).toBe(true);
+  });
+
+  it('approve forwards acknowledged codes', async () => {
+    const { hook } = setup();
+    api.approveSignup.mockResolvedValue(signup(1, 'approved'));
+    await act(async () => {
+      await hook.result.current.actions.approve.mutateAsync({
+        id: 1,
+        reason: 'r',
+        acknowledged_codes: ['gate_outside'],
+      });
+    });
+    expect(api.approveSignup).toHaveBeenCalledWith(1, {
+      mmr: undefined,
+      reason: 'r',
+      acknowledged_codes: ['gate_outside'],
+    });
   });
 });

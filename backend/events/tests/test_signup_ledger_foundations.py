@@ -47,6 +47,7 @@ EXPECTED_ACTIONS: list[str] = [
     "voice_presence_set",
     "seat_granted",
     "seat_released",
+    "staff_placed",
 ]
 
 

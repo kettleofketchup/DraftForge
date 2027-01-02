@@ -10,7 +10,8 @@ export type StaffSignupAction =
   | 'demote'
   | 'reinstate'
   | 'void_withdrawal'
-  | 'transfer';
+  | 'transfer'
+  | 'place';
 
 export const LEDGER_ACTION_FOR: Record<StaffSignupAction, string> = {
   admin_add: 'staff_added',
@@ -23,6 +24,7 @@ export const LEDGER_ACTION_FOR: Record<StaffSignupAction, string> = {
   reinstate: 'reinstated',
   void_withdrawal: 'voided_withdrawal',
   transfer: 'transferred_out',
+  place: 'staff_placed',
 };
 
 // backend/events/signups/ledger.py PLACEMENT_ACTIONS
@@ -36,6 +38,7 @@ export const PLACEMENT_ACTIONS: ReadonlySet<string> = new Set([
   'swapped',
   'seat_granted',
   'seat_released',
+  'staff_placed',
 ]);
 
 export function staffReasonMode(

@@ -165,7 +165,7 @@ def populate_all(force: bool = False) -> None:
         ("Signup Refusals Data", populate_signup_refusals_data),
         # Explicit pks (org 96, users 9660-9661), after every auto-pk step.
         ("Members-Only Signups Data", populate_members_only_signups_data),
-        # Explicit pks (org 97, users 9670-9672), after every auto-pk step.
+        # Explicit pks (org 97, users 9670-9679), after every auto-pk step.
         ("Staff Placement Data", populate_staff_placement_data),
         ("On-Behalf Signups Data", populate_on_behalf_signups_data),
         # Explicit pks (org 103, user 9720), after every auto-pk step.

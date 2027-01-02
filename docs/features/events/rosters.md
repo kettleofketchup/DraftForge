@@ -228,12 +228,14 @@ goes to the next member in line.
 A member staff added over eligibility (`staff_placed`, see
 [signup admission](signup-admission.md)) is placed like any Main signup: on a full
 roster they join the fill list, and promotion seats them as approved without
-re-checking eligibility. They are not `placement_locked`, so a refill still promotes
-them in line order.
+re-checking eligibility. A member added onto the fill list is not `placement_locked`, so
+a refill still promotes them in line order; one the engine seats directly is locked.
 
 Approving a fill-list member needs an open general seat on their roster
-("No open seat on this roster."). Awaiting-sort and out-of-range members must be placed
-on a roster first.
+("No open seat on this roster."). Approve uses the roster the member's gates pick, never
+just the first roster. Awaiting-sort and out-of-range members must be placed on a roster
+first ("Place this member on a roster first."), with **Sort…** (see
+[Staff placement](#staff-placement-sort)).
 
 Reinstating or voiding a removed Main signup seats it on the roster its gates pick, and
 void's capacity check counts that roster. When the gates leave it awaiting sort (several
@@ -293,7 +295,10 @@ template lists them in `special_seats`; the default roster and a template withou
 `special_seats` have none, and those events place members exactly as before. Events whose
 captains are chosen at roll call leave captain seats out of the template.
 
-A Maybe RSVP can be granted only a seat with `maybe_allowed`.
+Granting a Maybe a seat without `maybe_allowed` raises the `maybe_special_seat` warning
+under the org's staff override policy; a seat with `maybe_allowed` takes a Maybe with no
+warning. A seat with a Discord role raises `special_seat_role_mismatch` when the member
+lacks the role or it can't be checked.
 
 | Operation | What happens |
 |---|---|
@@ -305,12 +310,13 @@ A Maybe RSVP can be granted only a seat with `maybe_allowed`.
 
 Grant and release need a reason under every staff reason policy. They are recorded in the
 signup ledger as `seat_granted` and `seat_released` (placement actions) with the seat id,
-kind and roster key. Hold and cancel are logged (`seat_held`, `seat_hold_cancelled`).
+kind and roster key. A staff Sort or move is recorded as `staff_placed` ("Placed by
+staff"). Hold and cancel are logged (`seat_held`, `seat_hold_cancelled`).
 
 - A member who leaves a special seat any other way (withdrawal, rejection, demotion, a switch
   to Maybe, a ready-check drop) empties it: the next refill clears the link
   (`seat_vacated`). A restored member comes back to a general seat, not the special one.
-- Maybe RSVPs cannot be granted a seat yet. A place in a staff-granted seat cannot be
+- A place in a staff-granted seat cannot be
   transferred or swapped (`special_seat`).
 - Template seats change only as described under [Event rosters](#event-rosters); held seats
   are never touched by a template edit.
@@ -329,15 +335,42 @@ On the web, staff see a seat board at the top of the Signups tab (`RosterSeatsPa
 seat as a `RosterSeatChip` with Grant, Release and Cancel hold, and Hold seat per roster.
 Occupants carry the chip in the signup list.
 
+## Staff placement (Sort)
+
+Members **Awaiting roster** or **Outside skill range** show a **Sort…** button next to
+the disabled Approve on the Signups tab's Waitlist, for event admins while staff can
+place members. The Sort dialog lists each roster with its skill range and open seats
+("2 of 5 open", "Full (5 of 5)" or "No seat limit").
+
+- On a roster with an open seat the member is seated there.
+- On a full roster the dialog shows **Seat over capacity**. Left off, the member joins
+  that roster's **Waitlist** in sign-up order ("Upper is full. Without this, alice joins
+  Upper's Waitlist in sign-up order."). Turned on, the member is seated over capacity and
+  marked `forced`. Nobody already seated is moved.
+- A staff-placed member is `placement_locked`, so automatic re-placement leaves them
+  alone. A member sent to the Waitlist by Sort stays unlocked and is promoted in line.
+- Under the org's staff override policy, Sort, Approve and seat Grant name each rule the
+  placement breaks (skill gate, over capacity, a Maybe seated in main, special seat
+  rules). `silent` records them, `confirm` asks staff to confirm with a reason, `block`
+  refuses. See [Staff overrides](../../development/staff-overrides.md#staff-placement).
+
+Wording follows [Member wording](#member-wording-intent-and-status): **Sign Up** is the
+main intent, **Maybe** the second intent (never "Tentative") and **Waitlist** the queue.
+A Maybe seated by staff keeps its Maybe badge. Members never see who overrode what.
+
 ## API
 
 - Staff seats (event staff only, 403 otherwise; refusals are 400 `{"error": ...}`):
     - `POST /api/events/<id>/rosters/<key>/seats/` `{note, discord_id?}` holds a seat (201).
-    - `POST /api/events/roster-seats/<seat_id>/grant/` `{signup_id, reason}`.
+    - `POST /api/events/roster-seats/<seat_id>/grant/` `{signup_id, reason, acknowledged_codes?}`.
     - `POST /api/events/roster-seats/<seat_id>/release/` `{reason, to: "fill" | "none"}`.
     - `DELETE /api/events/roster-seats/<seat_id>/` cancels an empty hold (204).
 
-    Grant and release return `{seat, signup}`.
+    Grant and release return `{seat, signup}`. Grant can also answer `409`
+    `override_required` (see [Staff overrides](../../development/staff-overrides.md)).
+- `POST /api/events/signups/<id>/place/` `{roster_key, list, seat_id?, force_main?, reason?, acknowledged_codes?}`
+  places a member on a roster's main list, its Waitlist (`fill`) or a special seat, and
+  returns the signup row. See [Staff placement](../../api/endpoints.md#staff-placement).
 - Event detail (`GET /api/events/<id>/`) and the internal task endpoint return the template,
   the four settings and a read-only `rosters` list (`EventRosterOut`, seats included). The
   event list does not.

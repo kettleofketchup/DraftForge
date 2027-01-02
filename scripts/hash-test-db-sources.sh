@@ -49,6 +49,7 @@ populate_imports=(
     backend/events/rosters/backfill.py
     backend/events/rosters/materialize.py
     backend/events/rosters/schemas.py
+    backend/events/signups/admission.py
     backend/events/signups/capacity.py
     backend/events/signups/input.py
     backend/events/signups/ledger.py
@@ -82,6 +83,8 @@ populate_imports=(
     backend/org/leadership/reviews.py
     backend/org/leadership/traits.py
     backend/org/mmr.py
+    backend/org/settings_constants.py
+    backend/org/settings_service.py
     backend/org/standing/api.py
     backend/org/standing/ledger.py
     backend/org/standing/registry.py

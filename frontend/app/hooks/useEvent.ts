@@ -15,6 +15,7 @@ import type {
   DeleteEventOptions,
   EventStaffPayload,
   EventWritePayload,
+  PlaceSignupBody,
   SignupBody,
   SpotTransferResponse,
 } from '~/components/api/api';
@@ -33,6 +34,7 @@ import {
   getEventSignupHistory,
   getEventSignups,
   openSignups as openSignupsAPI,
+  placeSignup as placeSignupAPI,
   recheckSignup as recheckSignupAPI,
   reinstateSignup as reinstateSignupAPI,
   rejectSignup as rejectSignupAPI,
@@ -494,6 +496,16 @@ export interface SignupActionVars {
   reason?: string;
 }
 
+export interface ApproveVars extends SignupActionVars {
+  mmr?: number;
+  acknowledged_codes?: string[];
+}
+
+export type PlaceSignupVars = { id: number; body: PlaceSignupBody };
+
+export const staffRosterSeatsKey = (eventId: number) =>
+  ['event-roster-seats', eventId] as const;
+
 export interface VoidWithdrawalVars extends SignupActionVars {
   acknowledged_codes?: string[];
 }
@@ -555,10 +567,21 @@ export function useSignupActionMutations(eventId: number) {
     approve: useMutation(
       options(
         'approve',
-        ({ id, mmr, reason }: { id: number; mmr?: number; reason?: string }) =>
-          approveSignupAPI(id, { mmr, reason }),
+        ({ id, mmr, reason, acknowledged_codes }: ApproveVars) =>
+          approveSignupAPI(id, { mmr, reason, acknowledged_codes }),
       ),
     ),
+    place: useMutation({
+      ...options('place', ({ id, body }: PlaceSignupVars) =>
+        placeSignupAPI(id, body),
+      ),
+      onSettled: () => {
+        void queryClient.invalidateQueries({
+          queryKey: staffRosterSeatsKey(eventId),
+        });
+        invalidateAfterSignupActions();
+      },
+    }),
     reject: useMutation(
       options('reject', ({ id, reason }: SignupActionVars) =>
         rejectSignupAPI(id, reason),

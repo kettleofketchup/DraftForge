@@ -157,6 +157,27 @@ class SpotTransferApiTests(EventTestCase):
         entry = SignupLedgerEntry.objects.filter(event=event).latest("pk")
         self.assertEqual(entry.actor_role, ActorRole.STAFF)
 
+    def test_transfer_forced_seat_carries_forced(self) -> None:
+        event = self.transfer_event()
+        giver = self.join(event)
+        EventSignup.objects.filter(pk=giver.pk).update(
+            forced=True, staff_placed=True, placement_locked=True
+        )
+        recipient = self.make_user()
+
+        response = self.post(
+            giver, {"recipient_user_id": recipient.pk}, as_user=self.admin
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        given = self.row(giver)
+        taken = EventSignup.objects.nocache().get(event=event, user=recipient)
+        self.assertTrue(taken.forced)
+        self.assertTrue(taken.placement_locked)
+        self.assertFalse(taken.staff_placed)
+        self.assertTrue(given.staff_placed)
+        self.assertFalse(given.forced)
+
     def test_staff_owner_uses_member_path(self) -> None:
         with self.subTest("ineligible recipient refused, not prompted"):
             event = self.transfer_event()

@@ -1,8 +1,15 @@
 import { Lock } from 'lucide-react';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import type { OverrideAcknowledgement } from '~/components/api/overridesAPI';
+import { OverrideWarningDialog } from '~/components/events/OverrideWarningDialog';
 import type { EventRosterOut } from '~/components/events/rosters.generated';
 import type { EventSignupType } from '~/components/events/schemas';
+import {
+  isOverrideCancelled,
+  useOverridePromise,
+} from '~/components/events/useOverridePromise';
+import type { OrganizationType } from '~/components/organization/schemas';
 import { SecondaryButton } from '~/components/ui/buttons';
 import { DisplayName } from '~/components/user/avatar';
 import type { UserType } from '~/components/user/types';
@@ -26,14 +33,27 @@ const GRANTABLE = new Set([
   'waitlisted',
 ]);
 
+export const GRANT_CANCELLED = 'Not granted: the override was cancelled.';
+
+type GrantRequest = {
+  seatId: number;
+  signup_id: number;
+  name: string;
+};
+
+const grantSubject = ({ name }: GrantRequest): string => `seating ${name}`;
+
 /** Staff seat board: reserved, captain and held seats per roster, with their actions. */
 export function RosterSeatsPanel({
   eventId,
   rosters,
   signups,
   canChange,
+  organization,
 }: {
   eventId: number;
+  /** For the override dialog's settings link. */
+  organization?: OrganizationType | null;
   /** The event payload's rosters; staff notes on held seats load separately. */
   rosters: EventRosterOut[];
   /** Every signup of the event, for the Grant picker and occupant names. */
@@ -52,6 +72,25 @@ export function RosterSeatsPanel({
     [staffView],
   );
   const mutations = useRosterSeatMutations(eventId);
+  const { mutateAsync: grantMutate } = mutations.grant;
+  const sendGrant = useCallback(
+    ({
+      seatId,
+      signup_id,
+      reason,
+      acknowledged_codes,
+    }: GrantRequest & OverrideAcknowledgement) =>
+      grantMutate({
+        seatId,
+        signup_id,
+        reason: reason ?? '',
+        ...(acknowledged_codes.length ? { acknowledged_codes } : {}),
+      }),
+    [grantMutate],
+  );
+  const grantOverride = useOverridePromise(sendGrant, grantSubject, {
+    cancelledMessage: GRANT_CANCELLED,
+  });
   const [grantSeat, setGrantSeat] = useState<SeatLike | null>(null);
   const [releaseSeat, setReleaseSeat] = useState<SeatLike | null>(null);
   const [holdRoster, setHoldRoster] = useState<EventRosterOut | null>(null);
@@ -80,13 +119,11 @@ export function RosterSeatsPanel({
       signups.flatMap((signup) => {
         const user = userByPk.get(signup.user);
         if (!user || seatedIds.has(signup.id)) return [];
-        const maybe =
-          signup.status === 'tentative' || signup.commitment === 'maybe';
-        if (maybe ? !grantSeat?.maybe_allowed : !GRANTABLE.has(signup.status))
+        if (signup.status !== 'tentative' && !GRANTABLE.has(signup.status))
           return [];
         return [{ signup, user }];
       }),
-    [signups, userByPk, seatedIds, grantSeat],
+    [signups, userByPk, seatedIds],
   );
 
   const occupantName = (seat: SeatLike | null): string => {
@@ -134,14 +171,32 @@ export function RosterSeatsPanel({
         onGrant={(values) =>
           grantSeat === null
             ? Promise.resolve(false)
-            : mutations.grant
-                .mutateAsync({ seatId: grantSeat.id, ...values })
+            : grantOverride
+                .run(
+                  {
+                    seatId: grantSeat.id,
+                    signup_id: values.signup_id,
+                    name: occupantName({
+                      ...grantSeat,
+                      signup: values.signup_id,
+                    }),
+                  },
+                  values.reason,
+                )
                 .then(() => {
                   toast.success(`${seatName(grantSeat)} seat granted`);
                   return true;
                 })
-                .catch(fail('grant the seat'))
+                .catch((error: unknown) =>
+                  isOverrideCancelled(error)
+                    ? false
+                    : fail('grant the seat')(error),
+                )
         }
+      />
+      <OverrideWarningDialog
+        {...grantOverride.dialogProps}
+        organization={organization ?? null}
       />
       <ReleaseSeatDialog
         open={releaseSeat !== null}

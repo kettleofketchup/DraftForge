@@ -1465,6 +1465,52 @@ Signup rows (`EventSignupSerializer`) carry `friend_id_status`: `"not_found"`,
 `"unconfirmed"` or `null`. It is set only for viewers who see eligibility (the member and
 event staff) and only on events that need a Friend ID.
 
+### Staff placement
+
+Event staff only (`has_event_staff_access`, otherwise an empty `403`, checked before the
+body is read). These endpoints use the
+[staff override contract](../development/staff-overrides.md#staff-placement).
+
+| Method | Endpoint | Body |
+|--------|----------|------|
+| POST | `/api/events/signups/{id}/place/` | `{roster_key, list, seat_id?, force_main?, reason?, acknowledged_codes?}` |
+| POST | `/api/events/signups/{id}/approve/` | `{reason?, mmr?, acknowledged_codes?}` |
+| POST | `/api/events/roster-seats/{id}/grant/` | `{signup_id, reason, acknowledged_codes?}` |
+
+`place/` fields:
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `roster_key` | string | Required; a roster key on this event (slug, at most 32 characters) |
+| `list` | `"main"` \| `"fill"` \| `"seat"` | Required. `fill` is the roster's Waitlist |
+| `seat_id` | int | Required for `seat`, refused otherwise; a special seat on that roster |
+| `force_main` | bool | Default `false`; only with `main`. Seats the member over capacity |
+| `reason` | string | Default `""`, at most 2000 characters (a prompted override needs 1 to 500) |
+| `acknowledged_codes` | string[] | Default `[]`; at most 100 codes of at most 64 characters |
+
+```json
+{"roster_key": "upper", "list": "main", "force_main": true,
+ "reason": "Captain asked for them on Upper", "acknowledged_codes": ["over_capacity"]}
+```
+
+| Status | Body | When |
+|--------|------|------|
+| 200 | The signup row (`EventSignupSerializer`, with `roster`, `placement`, `fill_tier`, `placement_locked`, `forced`) | Placed, or already there (no-op) |
+| 400 | `{"error": "..."}` | Invalid body, unknown roster or seat, a seat or roster on another event, event state, a row that can't be placed, or a seated member asked into a full roster without `force_main` |
+| 400 | `{"code": "override_reason_required"}` | A prompted override with no reason, or one over 500 characters |
+| 400 | `{"error": "reason_required"}` | The staff reason policy needs a reason |
+| 403 | empty | Not event staff |
+| 404 | DRF default | No such signup |
+| 409 | `{"code": "override_required", "blocked": false, "violations": [...]}` | Policy `confirm`, codes not yet acknowledged |
+| 409 | `{"code": "override_required", "blocked": true, "violations": [...]}` | Policy `block` |
+
+`approve/` and `grant/` keep their `200` bodies (`grant/` returns `{seat, signup}`) and
+gain the same `409` and `override_reason_required` responses. Approve seats a Waitlist
+member on the roster their skill gates pick; an awaiting-sort or out-of-range member
+gets `400` "Place this member on a roster first.". A `409` on approve leaves an `mmr`
+edit unsaved; the retry applies it. A Maybe granted a seat without `maybe_allowed` now
+raises `maybe_special_seat` instead of a `400`.
+
 ## Leagues
 
 | Method | Endpoint | Description | Auth |

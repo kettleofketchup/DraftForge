@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   CheckCircle2,
   KeyRound,
+  ListOrdered,
   RotateCcw,
   Undo2,
   UserCheck,
@@ -36,6 +37,7 @@ import { TransferSpotDialog } from '~/components/events/TransferSpotDialog';
 import type { EventRosterOut } from '~/components/events/rosters.generated';
 import { RosterSeatChip } from '~/components/events/rosters/RosterSeatChip';
 import { RosterSeatsPanel } from '~/components/events/rosters/RosterSeatsPanel';
+import { SortSignupDialog } from '~/components/events/rosters/SortSignupDialog';
 import { seatsBySignup } from '~/components/events/rosters/seats';
 import type {
   EventSignupType,
@@ -51,6 +53,8 @@ import {
 } from '~/components/events/signupPartitions';
 import { signupRowMmr } from '~/components/events/signupRowMmr';
 import { staffReasonMode } from '~/components/events/staffReasonPolicy';
+import { useApproveOverride } from '~/components/events/useApproveOverride';
+import { usePlaceSignup } from '~/components/events/usePlaceSignup';
 import { useSignupOverride } from '~/components/events/useSignupOverride';
 import { useStaffAction } from '~/components/events/useStaffAction';
 import {
@@ -237,6 +241,14 @@ export function EventSignupsTab({
   const entityContext = useMemo(() => ({ orgId }), [orgId]);
   const { mutateAsync: adminAdd } = signupActions.adminAdd;
   const placement = useStaffPlacement(adminAdd);
+  const { mutateAsync: approveSignup } = signupActions.approve;
+  const approveOverride = useApproveOverride(approveSignup);
+  const placeSignup = usePlaceSignup(signupActions.place.mutateAsync);
+  const [sortSignup, setSortSignup] = useState<EventSignupType | null>(null);
+  const liveSortSignup = sortSignup
+    ? (signups.find((s) => s.id === sortSignup.id) ?? sortSignup)
+    : null;
+  const canSort = isAdmin && !!rosters && staffCanPlace(state, signupCloseMode);
   const rows: WaitlistRow[] = useMemo(
     () =>
       rosters === undefined
@@ -335,6 +347,7 @@ export function EventSignupsTab({
           rosters={seatRosters}
           signups={allSignups ?? signups}
           canChange={staffCanPlace(state, signupCloseMode)}
+          organization={organization}
         />
       )}
       {isAdmin && eventId && staffCanPlace(state, signupCloseMode) && (
@@ -554,6 +567,17 @@ export function EventSignupsTab({
                   </TooltipTrigger>
                   <TooltipContent>{HELD_APPROVE_HINT[hold]}</TooltipContent>
                 </Tooltip>
+              )}
+              {signup.status === 'waitlisted' && hold && canSort && (
+                <SecondaryButton
+                  size="sm"
+                  data-testid={`sort-signup-${signup.id}`}
+                  onClick={() => setSortSignup(signup)}
+                  disabled={signupActions.place.isPending}
+                >
+                  <ListOrdered className="h-3.5 w-3.5" aria-hidden />
+                  <span className="ml-1">Sort…</span>
+                </SecondaryButton>
               )}
               {canRestoreSignup(signup.status) && (
                 <Tooltip>
@@ -817,11 +841,10 @@ export function EventSignupsTab({
             'approve',
             liveApprovalSignup,
             (r) =>
-              signupActions.approve.mutateAsync({
-                id: signupId,
-                mmr,
-                reason: r,
-              }),
+              approveOverride.approve(
+                { id: signupId, mmr, name: playerName },
+                r,
+              ),
             { reason },
           );
           if (!success) return false;
@@ -944,6 +967,27 @@ export function EventSignupsTab({
       />
       <OverrideWarningDialog
         {...placement.dialogProps}
+        organization={organization ?? null}
+      />
+      <OverrideWarningDialog
+        {...approveOverride.dialogProps}
+        organization={organization ?? null}
+      />
+      {rosters && liveSortSignup && (
+        <SortSignupDialog
+          signup={liveSortSignup}
+          name={DisplayName(userMap.get(liveSortSignup.user) ?? liveSortSignup)}
+          rosters={rosters}
+          open
+          onOpenChange={(open) => {
+            if (!open) setSortSignup(null);
+          }}
+          place={placeSignup.place}
+          reasonMode={reasonMode('place', liveSortSignup)}
+        />
+      )}
+      <OverrideWarningDialog
+        {...placeSignup.dialogProps}
         organization={organization ?? null}
       />
     </div>
