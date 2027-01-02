@@ -49,6 +49,16 @@ class EventRepeater(
     ends_at = models.DateField(null=True, blank=True)
     generate_days_ahead = models.IntegerField(default=7)
     is_active = models.BooleanField(default=True)
+    host = models.ForeignKey(
+        "app.CustomUser",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="hosted_event_series",
+    )
+    helpers = models.ManyToManyField(
+        "app.CustomUser", blank=True, related_name="helped_event_series"
+    )
     created_by = models.ForeignKey(
         "app.CustomUser",
         on_delete=models.SET_NULL,
@@ -119,6 +129,11 @@ class Event(
     )
     helpers = models.ManyToManyField(
         "app.CustomUser", blank=True, related_name="helped_events"
+    )
+    # Only staff inherited at creation get event management rights. Later
+    # additions through the event staff editor remain ordinary operators.
+    series_admins = models.ManyToManyField(
+        "app.CustomUser", blank=True, related_name="administered_series_events"
     )
     contributions_awarded_at = models.DateTimeField(null=True, blank=True)
     conduct_finalized_at = models.DateTimeField(null=True, blank=True)

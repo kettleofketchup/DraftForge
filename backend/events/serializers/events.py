@@ -341,7 +341,29 @@ class EventRepeaterSlimSerializer(serializers.ModelSerializer):
         ]
 
 
+class EventStaffFieldsMixin(serializers.Serializer):
+    """Read-only in ordinary updates. Assignments require the staff endpoint."""
+
+    host = EventStaffUserSerializer(read_only=True)
+    helpers = EventStaffUserSerializer(many=True, read_only=True)
+    user_can_manage_event_staff = serializers.BooleanField(
+        read_only=True, default=False
+    )
+
+    def to_representation(self, instance: Event | EventRepeater) -> dict[str, Any]:
+        nicks: dict[int, str | None] = {}
+        org_id = instance.organization_id
+        if org_nicknames_public(org_id):
+            staff_ids = [user.pk for user in instance.helpers.all()]
+            if instance.host_id is not None:
+                staff_ids.append(instance.host_id)
+            nicks = guild_nicknames(org_id, staff_ids)
+        self.context["_staff_guild_nicknames"] = nicks
+        return super().to_representation(instance)
+
+
 class EventRepeaterSerializer(
+    EventStaffFieldsMixin,
     RosterTemplateFieldMixin,
     HeroDraftOwnerMixin,
     LobbySteamLeagueMixin,
@@ -370,6 +392,9 @@ class EventRepeaterSerializer(
             "ends_at",
             "generate_days_ahead",
             "is_active",
+            "host",
+            "helpers",
+            "user_can_manage_event_staff",
             "created_by",
             "created_at",
             "updated_at",
@@ -512,6 +537,22 @@ class EventRepeaterSerializer(
             **READY_CHECK_FIELD_KWARGS,
         }
 
+    def validate_organization(self, value: Organization) -> Organization:
+        if self.instance is not None and value.pk != self.instance.organization_id:
+            raise serializers.ValidationError(
+                "A series cannot move to another organization."
+            )
+        return value
+
+    def update(
+        self, instance: EventRepeater, validated_data: dict[str, Any]
+    ) -> EventRepeater:
+        # A concurrent staff edit must survive an ordinary series PATCH.
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save(update_fields=[*validated_data, "updated_at"])
+        return instance
+
     def validate_description(self, value: str | None) -> str | None:
         return nh3.clean(value) if value else value
 
@@ -604,6 +645,7 @@ class EventSlimSerializer(serializers.ModelSerializer):
 
 
 class EventSerializer(
+    EventStaffFieldsMixin,
     RosterTemplateFieldMixin,
     HeroDraftOwnerMixin,
     LobbySteamLeagueMixin,
@@ -622,31 +664,16 @@ class EventSerializer(
     # Per-request override; populated in the view layer AFTER the cached payload
     # is resolved, so the cache stays user-agnostic.
     user_can_manage = serializers.BooleanField(read_only=True, default=False)
-    user_can_manage_event_staff = serializers.BooleanField(
-        read_only=True, default=False
-    )
+    user_is_series_admin_only = serializers.BooleanField(read_only=True, default=False)
     manage_viewer_pk = serializers.IntegerField(
         read_only=True, allow_null=True, default=None
     )
     user_is_event_operator = serializers.BooleanField(read_only=True, default=False)
-    host = EventStaffUserSerializer(read_only=True)
-    helpers = EventStaffUserSerializer(many=True, read_only=True)
     steam_id_required = serializers.BooleanField(read_only=True)
     rosters = serializers.SerializerMethodField()
 
     def get_rosters(self, instance: Event) -> list[dict[str, Any]]:
         return roster_payloads(instance)
-
-    def to_representation(self, instance: Event) -> dict[str, Any]:
-        nicks: dict[int, str | None] = {}
-        org_id = instance.organization_id
-        if org_nicknames_public(org_id):
-            staff_ids = [user.pk for user in instance.helpers.all()]
-            if instance.host_id is not None:
-                staff_ids.append(instance.host_id)
-            nicks = guild_nicknames(org_id, staff_ids)
-        self.context["_staff_guild_nicknames"] = nicks
-        return super().to_representation(instance)
 
     class Meta:
         model = Event
@@ -789,6 +816,7 @@ class EventSerializer(
             "dota_lobby_password_mode",
             "dota_lobby_password",
             "user_can_manage",
+            "user_is_series_admin_only",
             "user_can_manage_event_staff",
             "manage_viewer_pk",
             "user_is_event_operator",

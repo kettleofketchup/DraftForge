@@ -47,6 +47,7 @@ from events.tournament_sync import (
     validate_tournament_sync,
 )
 from lobby.passwords import PasswordMode
+from org.models import OrgUser
 from telemetry.logging import get_logger
 
 logger = get_logger(__name__)
@@ -170,6 +171,37 @@ def _today() -> datetime.date:
     return datetime.date.today()
 
 
+@transaction.atomic
+def _save_series_event(event: Event) -> None:
+    """Snapshot staff once, in the same transaction as the new instance."""
+    # A scheduler may hold an older repeater. Read both roles under the
+    # same lock as the staff editor, before publishing any Discord tasks.
+    series = (
+        EventRepeater.objects.nocache()
+        .select_for_update()
+        .only("host_id")
+        .get(pk=event.event_repeater_id, organization_id=event.organization_id)
+    )
+    staff_ids = set(series.helpers.nocache().values_list("pk", flat=True))
+    if series.host_id is not None:
+        staff_ids.add(series.host_id)
+    active = set(
+        OrgUser.objects.nocache()
+        .active()
+        .filter(
+            organization_id=event.organization_id,
+            user_id__in=staff_ids,
+            user__is_active=True,
+        )
+        .values_list("user_id", flat=True)
+    )
+    event.host_id = series.host_id if series.host_id in active else None
+    event.save()
+    if active:
+        event.helpers.add(*(active - {event.host_id}))
+        event.series_admins.add(*active)
+
+
 def generate_events_for_repeater(repeater: EventRepeater) -> list[Event]:
     """Generate upcoming events for a repeater. Returns list of created Events."""
     today = _today()
@@ -197,7 +229,7 @@ def generate_events_for_repeater(repeater: EventRepeater) -> list[Event]:
         event.dota_lobby_password = series_lobby_password(repeater, "", "")
         event.tournament_date = dt
         apply_signup_open_policy(event, timezone.now())
-        event.save()
+        _save_series_event(event)
         create_tournament_for_event(event)
         materialize_rosters(event)
         ensure_discord_event(event)
@@ -280,7 +312,7 @@ def create_off_schedule_event(
     )
     event.tournament_date = scheduled_at
     apply_signup_open_policy(event, timezone.now())
-    event.save()
+    _save_series_event(event)
 
     create_tournament_for_event(event)
     materialize_rosters(event)

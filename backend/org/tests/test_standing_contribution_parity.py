@@ -75,9 +75,10 @@ CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 14
 REOPEN_QUERIES = 16
 PATCH_NAME_QUERIES = 24
 PATCH_UNRELATED_QUERIES = 18
-STAFF_PUT_QUERIES = 51
+# Removing a staff member deletes any inherited event grant in one statement.
+STAFF_PUT_QUERIES = 52
 STAFF_PUT_NOOP_QUERIES = 34
-STAFF_PUT_OPEN_QUERIES = 32
+STAFF_PUT_OPEN_QUERIES = 33
 # Connection ledgers add 11 queries to merge/delete: one owner-loss EXISTS,
 # seven SET_NULL updates (connection creator/updater/credential owner/authorizer,
 # run requester, adoption actor, token issuer), and three membership cascades
@@ -113,16 +114,19 @@ STAFF_PUT_OPEN_QUERIES = 32
 # The seasons identity hooks add 13 to the Discord merge, 15 to the claim merge,
 # six to user deletes and promotion release, eight to admin deletion and two
 # to the admin confirmation.
-MERGE_DISCORD_QUERIES = 331
-MERGE_CLAIM_QUERIES = 299
-DELETE_API_QUERIES = 180
-DELETE_ADMIN_QUERIES = 244
-DELETE_ADMIN_CONFIRM_QUERIES = 66
+# Series host, helpers and inherited event grants add three cleanup statements,
+# two M2M collector reads on admin confirmation, and four merge operations
+# (three relation transfers and a series host/helper deduplication check).
+MERGE_DISCORD_QUERIES = 338
+MERGE_CLAIM_QUERIES = 306
+DELETE_API_QUERIES = 183
+DELETE_ADMIN_QUERIES = 249
+DELETE_ADMIN_CONFIRM_QUERIES = 68
 # A send to an org member settles pool membership with one OrgUser EXISTS
 # instead of the recent-tournament lookups.
 PROMO_SEND_QUERIES = 29
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 197
+PROMO_RELEASE_QUERIES = 200
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8

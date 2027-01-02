@@ -21,7 +21,7 @@ from events.eligibility import (
     validate_friend_id,
 )
 from events.models import Event, EventSignup
-from events.permissions import has_event_staff_access
+from events.permissions import has_org_or_league_staff_access
 from org.models import Organization, OrgUser
 from org.models_profiles import PlayerDotaProfile
 from org.permissions import has_org_staff_access
@@ -289,7 +289,7 @@ def _may_validate_proof(
     event = Event.objects.filter(pk=event_id, organization_id=org.pk).first()
     return (
         event is not None
-        and has_event_staff_access(actor, event)
+        and has_org_or_league_staff_access(actor, event)
         and EventSignup.objects.filter(event=event, user_id=user_pk).exists()
     )
 

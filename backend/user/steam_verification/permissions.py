@@ -11,7 +11,7 @@ from django.db.models import OuterRef, QuerySet, Subquery
 from app.models import CustomUser
 from events.constants import SignupStatus
 from events.models import Event, EventSignup
-from events.permissions import has_event_staff_access
+from events.permissions import has_org_or_league_staff_access
 
 VOUCH_EXCLUDED_STATUSES: Final[tuple[str, ...]] = (
     SignupStatus.CANCELLED,
@@ -63,7 +63,7 @@ def can_verify_steam_account(
     if _is_site_staff(actor):
         return VerifyGrant(org_id=None)
     for event in self_signup_events(target):
-        if has_event_staff_access(actor, event):
+        if has_org_or_league_staff_access(actor, event):
             return VerifyGrant(org_id=event.organization_id)
     return None
 
@@ -75,4 +75,6 @@ def can_view_steam_verification(
         return False
     if _is_site_staff(viewer):
         return True
-    return any(has_event_staff_access(viewer, e) for e in self_signup_events(target))
+    return any(
+        has_org_or_league_staff_access(viewer, e) for e in self_signup_events(target)
+    )

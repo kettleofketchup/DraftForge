@@ -27,6 +27,7 @@ from events.signups.line import waitlist_rank
 class EventRepeaterAdmin(admin.ModelAdmin):
     list_display = ["name", "organization", "frequency", "is_active", "created_at"]
     list_filter = ["is_active", "frequency", "organization"]
+    readonly_fields = ["host", "helpers"]
 
     def delete_model(self, request: HttpRequest, obj: EventRepeater) -> None:
         teardown_event_repeater(obj, actor=cast(CustomUser, request.user))
@@ -55,6 +56,7 @@ class EventAdmin(admin.ModelAdmin):
         "state",
         "host",
         "helpers",
+        "series_admins",
         "contributions_awarded_at",
         "conduct_finalized_at",
     ]
