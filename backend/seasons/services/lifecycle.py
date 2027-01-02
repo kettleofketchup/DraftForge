@@ -32,6 +32,7 @@ from seasons.models.choices import (
     SeasonStatus,
     TeamStatus,
 )
+from seasons.models.config import SeasonConfigFields
 from seasons.services import playoffs, schedule
 from seasons.services.audit import Actor, actor_id, log_season
 from seasons.services.reschedule import supersede_pending_for
@@ -107,7 +108,7 @@ def default_tiebreakers(format: str) -> list[str]:
     return list(types.DEFAULT_TIEBREAKERS_ROUND_ROBIN)
 
 
-def _league_timezone(league: League) -> str:
+def league_timezone(league: League) -> str:
     if league.timezone in available_timezones():
         return league.timezone
     log.warning(
@@ -119,18 +120,21 @@ def _league_timezone(league: League) -> str:
     return "UTC"
 
 
-def _validate_config(season: Season) -> None:
-    if season.roster_min > season.roster_max:
+def validate_config(obj: SeasonConfigFields) -> None:
+    if obj.roster_min > obj.roster_max:
         raise errors.season_error(
             errors.INVALID_ROSTER_SIZE,
             "Minimum roster size cannot exceed the maximum.",
         )
-    if season.format == SeasonFormat.SWISS and not season.swiss_rounds:
+    if obj.format == SeasonFormat.SWISS and not obj.swiss_rounds:
         raise errors.season_error(
             errors.SWISS_ROUNDS_REQUIRED, "Swiss seasons need a number of rounds."
         )
-    if season.timezone not in available_timezones():
+    if obj.timezone not in available_timezones():
         raise errors.season_error(errors.INVALID_TIMEZONE, "Unknown timezone.")
+
+
+def validate_dates(season: Season) -> None:
     dates: list[datetime] = [
         value
         for value in (getattr(season, field) for field in DATE_ORDER)
@@ -163,8 +167,9 @@ def create_season(league: League, actor: Actor, data: SeasonCreate) -> Season:
         season.name = values["name"] or f"Season {number}"
         season.description = nh3.clean(values["description"])
         season.tiebreakers = values["tiebreakers"] or default_tiebreakers(season.format)
-        season.timezone = values["timezone"] or _league_timezone(league)
-        _validate_config(season)
+        season.timezone = values["timezone"] or league_timezone(league)
+        validate_config(season)
+        validate_dates(season)
         season.save()
         Division.objects.create(
             season=season, name=DEFAULT_DIVISION_NAME, order=0, is_default=True
@@ -231,7 +236,8 @@ def update_season(season: Season, actor: Actor, data: SeasonUpdate) -> Season:
             and list(locked.tiebreakers) == default_tiebreakers(old_format)
         ):
             locked.tiebreakers = default_tiebreakers(locked.format)
-        _validate_config(locked)
+        validate_config(locked)
+        validate_dates(locked)
         if changes:
             locked.save()
             log_season(
@@ -285,7 +291,8 @@ def _check_transition(season: Season, to: str, now: datetime) -> None:
         )
     if to == SeasonStatus.REGISTRATION_OPEN:
         if season.status == SeasonStatus.DRAFT:
-            _validate_config(season)
+            validate_config(season)
+            validate_dates(season)
         elif SeasonMatch.objects.filter(season=season).exists():
             raise errors.season_error(
                 errors.BAD_TRANSITION,

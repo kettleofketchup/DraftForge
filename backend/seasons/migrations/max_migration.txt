@@ -1,1 +1,1 @@
-0002_mmr_total_and_player_caps
+0003_season_template

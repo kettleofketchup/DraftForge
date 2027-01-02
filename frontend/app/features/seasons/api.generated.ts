@@ -224,21 +224,6 @@ export type ScheduleSet = z.infer<typeof ScheduleSetSchema>;
 
 export const SeasonCreateSchema = z
   .object({
-    name: z.string().max(100),
-    description: z.string().max(10000),
-    registration_opens_at: z.union([
-      z.string().datetime({ offset: true }),
-      z.null(),
-    ]),
-    registration_closes_at: z.union([
-      z.string().datetime({ offset: true }),
-      z.null(),
-    ]),
-    roster_lock_at: z.union([z.string().datetime({ offset: true }), z.null()]),
-    season_starts_at: z.union([
-      z.string().datetime({ offset: true }),
-      z.null(),
-    ]),
     roster_min: z.number().int().gte(1).lte(50),
     roster_max: z.number().int().gte(1).lte(50),
     team_mmr_total_cap: z.union([
@@ -276,6 +261,21 @@ export const SeasonCreateSchema = z
       z.literal(8),
     ]),
     playoff_best_of: z.union([z.literal(1), z.literal(3), z.literal(5)]),
+    name: z.string().max(100),
+    description: z.string().max(10000),
+    registration_opens_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    registration_closes_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    roster_lock_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+    season_starts_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
   })
   .strict();
 export type SeasonCreate = z.infer<typeof SeasonCreateSchema>;
@@ -589,33 +589,6 @@ export type ViewerBlock = z.infer<typeof ViewerBlockSchema>;
 
 export const SeasonDetailSchema = z
   .object({
-    pk: z.number().int(),
-    league_id: z.number().int(),
-    number: z.number().int(),
-    name: z.string(),
-    description: z.string(),
-    status: z.enum([
-      'draft',
-      'registration_open',
-      'registration_closed',
-      'regular_season',
-      'playoffs',
-      'completed',
-      'cancelled',
-    ]),
-    registration_opens_at: z.union([
-      z.string().datetime({ offset: true }),
-      z.null(),
-    ]),
-    registration_closes_at: z.union([
-      z.string().datetime({ offset: true }),
-      z.null(),
-    ]),
-    roster_lock_at: z.union([z.string().datetime({ offset: true }), z.null()]),
-    season_starts_at: z.union([
-      z.string().datetime({ offset: true }),
-      z.null(),
-    ]),
     roster_min: z.number().int(),
     roster_max: z.number().int(),
     team_mmr_total_cap: z.union([z.number().int(), z.null()]),
@@ -644,6 +617,33 @@ export const SeasonDetailSchema = z
       z.literal(8),
     ]),
     playoff_best_of: z.union([z.literal(1), z.literal(3), z.literal(5)]),
+    pk: z.number().int(),
+    league_id: z.number().int(),
+    number: z.number().int(),
+    name: z.string(),
+    description: z.string(),
+    status: z.enum([
+      'draft',
+      'registration_open',
+      'registration_closed',
+      'regular_season',
+      'playoffs',
+      'completed',
+      'cancelled',
+    ]),
+    registration_opens_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    registration_closes_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    roster_lock_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+    season_starts_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
     divisions: z.array(DivisionOutSchema),
     team_count: z.number().int(),
     current_round: z.union([z.number().int(), z.null()]),

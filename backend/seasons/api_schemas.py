@@ -98,13 +98,7 @@ class SeasonSchema(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class SeasonCreate(SeasonSchema):
-    name: SeasonName = ""
-    description: SeasonDescription = ""
-    registration_opens_at: AwareDatetime | None = None
-    registration_closes_at: AwareDatetime | None = None
-    roster_lock_at: AwareDatetime | None = None
-    season_starts_at: AwareDatetime | None = None
+class SeasonConfigIn(SeasonSchema):
     roster_min: RosterSize = 5
     roster_max: RosterSize = 7
     team_mmr_total_cap: TeamMmrTotalCap | None = None
@@ -120,6 +114,15 @@ class SeasonCreate(SeasonSchema):
     reschedule_window_days: WindowDays = 3
     playoff_size: PlayoffSizeLiteral = 0
     playoff_best_of: PlayoffBestOfLiteral = 3
+
+
+class SeasonCreate(SeasonConfigIn):
+    name: SeasonName = ""
+    description: SeasonDescription = ""
+    registration_opens_at: AwareDatetime | None = None
+    registration_closes_at: AwareDatetime | None = None
+    roster_lock_at: AwareDatetime | None = None
+    season_starts_at: AwareDatetime | None = None
 
 
 SEASON_NULLABLE_FIELDS: frozenset[str] = frozenset(
@@ -222,17 +225,7 @@ class ViewerBlock(SeasonSchema):
     roster_locked: bool
 
 
-class SeasonDetail(SeasonSchema):
-    pk: int
-    league_id: int
-    number: int
-    name: str
-    description: str
-    status: SeasonStatusLiteral
-    registration_opens_at: datetime | None
-    registration_closes_at: datetime | None
-    roster_lock_at: datetime | None
-    season_starts_at: datetime | None
+class SeasonConfigOut(SeasonSchema):
     roster_min: int
     roster_max: int
     team_mmr_total_cap: int | None
@@ -248,6 +241,19 @@ class SeasonDetail(SeasonSchema):
     reschedule_window_days: int
     playoff_size: PlayoffSizeLiteral
     playoff_best_of: PlayoffBestOfLiteral
+
+
+class SeasonDetail(SeasonConfigOut):
+    pk: int
+    league_id: int
+    number: int
+    name: str
+    description: str
+    status: SeasonStatusLiteral
+    registration_opens_at: datetime | None
+    registration_closes_at: datetime | None
+    roster_lock_at: datetime | None
+    season_starts_at: datetime | None
     divisions: list[DivisionOut]
     team_count: int
     current_round: int | None
