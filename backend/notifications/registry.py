@@ -64,6 +64,9 @@ class MessageKey(StrEnum):
     SEASON_TEAM_REJECTED = "season.team_rejected"
     SEASON_RESULT_REVIEW = "season.result_review"
     SEASON_RESCHEDULE_PROPOSED = "season.reschedule_proposed"
+    SEASON_RESCHEDULE_DECLINED = "season.reschedule_declined"
+    SEASON_ROSTER_ADDED = "season.roster_added"
+    SEASON_ROSTER_REMOVED = "season.roster_removed"
 
 
 CONDUCT_GROUP = GroupKey.CONDUCT
@@ -374,6 +377,30 @@ MESSAGE_TYPES: tuple[MessageType, ...] = (
         group=GroupKey.SEASON_ACTIONS,
         label="New time proposed",
         description="The other captain proposed a new time for your match.",
+        audience=Audience.SEASON_MEMBER,
+        channels=DM_ONLY,
+    ),
+    MessageType(
+        key=MessageKey.SEASON_RESCHEDULE_DECLINED,
+        group=GroupKey.SEASON_UPDATES,
+        label="New time declined",
+        description="The other captain declined the new time you proposed.",
+        audience=Audience.SEASON_MEMBER,
+        channels=DM_ONLY,
+    ),
+    MessageType(
+        key=MessageKey.SEASON_ROSTER_ADDED,
+        group=GroupKey.SEASON_UPDATES,
+        label="Added to a roster",
+        description="You were added to a season team.",
+        audience=Audience.SEASON_MEMBER,
+        channels=DM_ONLY,
+    ),
+    MessageType(
+        key=MessageKey.SEASON_ROSTER_REMOVED,
+        group=GroupKey.SEASON_UPDATES,
+        label="Removed from a roster",
+        description="You were removed from a season team.",
         audience=Audience.SEASON_MEMBER,
         channels=DM_ONLY,
     ),

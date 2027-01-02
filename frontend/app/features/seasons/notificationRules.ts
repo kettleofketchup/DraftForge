@@ -11,6 +11,9 @@ const RECIPIENTS: Record<MessageConfig['key'], string> = {
   'season.team_rejected': 'DM to the captain',
   'season.result_review': 'DM to the other captain',
   'season.reschedule_proposed': 'DM to the other captain',
+  'season.reschedule_declined': 'DM to the captain who proposed it',
+  'season.roster_added': 'DM to the player',
+  'season.roster_removed': 'DM to the player',
 };
 
 /** What the message does now, e.g. "DM to the captain" or "Off". */

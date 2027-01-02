@@ -22,6 +22,9 @@ describe('messageStatus', () => {
       'DM to the captain',
       'DM to the other captain',
       'DM to the other captain',
+      'DM to the captain who proposed it',
+      'DM to the player',
+      'DM to the player',
     ]);
   });
 

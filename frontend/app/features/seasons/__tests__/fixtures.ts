@@ -238,6 +238,9 @@ const MESSAGE_LABELS = {
   'season.team_rejected': 'Team rejected',
   'season.result_review': 'Result reported',
   'season.reschedule_proposed': 'New time proposed',
+  'season.reschedule_declined': 'New time declined',
+  'season.roster_added': 'Added to a roster',
+  'season.roster_removed': 'Removed from a roster',
 } as const;
 
 export const MESSAGE_KEYS = Object.keys(
@@ -255,7 +258,7 @@ export function catalogItem(
     group: 'season_actions',
     mutable: false,
     options: ['text'],
-    placeholders: key.startsWith('season.team')
+    placeholders: /^season\.(team|roster)_/.test(key)
       ? ['season', 'league', 'team']
       : ['season', 'league', 'match', 'match_time', 'round'],
     ...over,

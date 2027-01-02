@@ -12,6 +12,11 @@ MATCH_PLACEHOLDERS: tuple[str, ...] = (
     "match_time",
     "round",
 )
+RESCHEDULE_PLACEHOLDERS: tuple[str, ...] = (
+    *MATCH_PLACEHOLDERS,
+    "old_time",
+    "new_time",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,8 +50,26 @@ CATALOG: tuple[MessageSpec, ...] = (
     MessageSpec(
         key="season.reschedule_proposed",
         options=("text",),
-        placeholders=(*MATCH_PLACEHOLDERS, "old_time", "new_time"),
+        placeholders=RESCHEDULE_PLACEHOLDERS,
         default=MessageConfig(key="season.reschedule_proposed"),
+    ),
+    MessageSpec(
+        key="season.reschedule_declined",
+        options=("text",),
+        placeholders=RESCHEDULE_PLACEHOLDERS,
+        default=MessageConfig(key="season.reschedule_declined"),
+    ),
+    MessageSpec(
+        key="season.roster_added",
+        options=("text",),
+        placeholders=TEAM_PLACEHOLDERS,
+        default=MessageConfig(key="season.roster_added"),
+    ),
+    MessageSpec(
+        key="season.roster_removed",
+        options=("text",),
+        placeholders=TEAM_PLACEHOLDERS,
+        default=MessageConfig(key="season.roster_removed"),
     ),
 )
 

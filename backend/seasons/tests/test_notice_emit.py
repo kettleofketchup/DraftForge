@@ -15,13 +15,14 @@ from structlog.testing import capture_logs
 from app.models import CustomUser
 from common.celery_publish import publish_task
 from config.celery import app as celery_app
-from seasons.api_schemas import ReportedGame, TeamDecision
+from seasons.api_schemas import MemberRef, ReportedGame, TeamDecision
 from seasons.models import (
     RescheduleProposal,
     Season,
     SeasonMatch,
     SeasonNotice,
     SeasonTeam,
+    SeasonTeamMember,
 )
 from seasons.models.choices import NoticeStatus
 from seasons.notices.emit import NoticeItem, emit, emit_many, stamp
@@ -34,8 +35,8 @@ from seasons.notices.schemas import (
     disabled_notifications,
 )
 from seasons.services.lifecycle import transition
-from seasons.services.registration import decide
-from seasons.services.reschedule import propose
+from seasons.services.registration import add_member, decide, remove_member
+from seasons.services.reschedule import propose, respond
 from seasons.services.results import report
 from seasons.services.withdrawal import withdraw_team
 from seasons.tasks import deliver_season_notice
@@ -55,6 +56,18 @@ APPROVED = "season.team_approved"
 REJECTED = "season.team_rejected"
 REVIEW = "season.result_review"
 PROPOSED = "season.reschedule_proposed"
+DECLINED = "season.reschedule_declined"
+ADDED = "season.roster_added"
+REMOVED = "season.roster_removed"
+EMITTED: tuple[SeasonMessageKeyLiteral, ...] = (
+    APPROVED,
+    REJECTED,
+    REVIEW,
+    PROPOSED,
+    DECLINED,
+    ADDED,
+    REMOVED,
+)
 DAY = timedelta(hours=24)
 
 
@@ -101,6 +114,20 @@ class EmitCase(TestCase):
 
 
 class EmitPointTests(EmitCase):
+    def change_roster(
+        self, message_key: str
+    ) -> tuple[Season, str, NoticeFacts, CustomUser]:
+        season, team = self.registration()
+        player = make_org_member(self.org)
+        if message_key == ADDED:
+            ref = MemberRef(user_id=player.pk)
+            member = add_member(team, self.admin, ref, "player", as_admin=True)
+        else:
+            member = SeasonTeamMember.objects.create(team=team, user=player)
+            remove_member(team, self.admin, member, as_admin=True)
+        facts = NoticeFacts(member_id=member.pk, actor_id=self.admin.pk, as_admin=True)
+        return season, str(member.pk), facts, player
+
     def act(self, message_key: str) -> tuple[Season, str, NoticeFacts, CustomUser]:
         """Do the action; return its season, unique part, facts and addressee."""
         if message_key in (APPROVED, REJECTED):
@@ -132,9 +159,30 @@ class EmitPointTests(EmitCase):
                 ),
                 match.team_b.captain,
             )
+        if message_key in (ADDED, REMOVED):
+            return self.change_roster(message_key)
         season, match = self.live(timedelta(days=2))
-        proposal = self.propose(match)
         assert match.team_a is not None and match.team_b is not None
+        if message_key == DECLINED:
+            proposal = RescheduleProposal.objects.create(
+                match=match,
+                proposed_by_team=match.team_a,
+                proposed_by=match.team_a.captain,
+                proposed_at=timezone.now() + timedelta(days=3),
+            )
+            respond(proposal, match.team_b.captain, False)
+            return (
+                season,
+                str(proposal.pk),
+                NoticeFacts(
+                    match_id=match.pk,
+                    proposal_id=proposal.pk,
+                    actor_id=match.team_b.captain_id,
+                    scheduled_at=match.scheduled_at,
+                ),
+                match.team_a.captain,
+            )
+        proposal = self.propose(match)
         return (
             season,
             str(proposal.pk),
@@ -147,7 +195,7 @@ class EmitPointTests(EmitCase):
         )
 
     def test_each_action_records_one_notice_and_queues_it(self) -> None:
-        for message_key in (APPROVED, REJECTED, REVIEW, PROPOSED):
+        for message_key in EMITTED:
             with self.subTest(message_key=message_key):
                 SeasonNotice.objects.all().delete()
                 self.publish.reset_mock()
@@ -176,13 +224,7 @@ class EmitPointTests(EmitCase):
                 self.assertEqual(plan.dm.user_ids, [addressee.pk])
 
     def test_nothing_is_recorded_when_switched_off(self) -> None:
-        keys: tuple[SeasonMessageKeyLiteral, ...] = (
-            APPROVED,
-            REJECTED,
-            REVIEW,
-            PROPOSED,
-        )
-        for message_key in keys:
+        for message_key in EMITTED:
             message_off = NotificationConfig(
                 messages=[MessageConfig(key=message_key, enabled=False)]
             ).model_dump(mode="json")
@@ -200,7 +242,7 @@ class EmitPointTests(EmitCase):
         self.publish.assert_not_called()
 
     def test_rolled_back_action_leaves_nothing(self) -> None:
-        for message_key in (APPROVED, REJECTED, REVIEW, PROPOSED):
+        for message_key in EMITTED:
             with (
                 self.subTest(message_key=message_key),
                 self.captureOnCommitCallbacks(execute=True) as callbacks,

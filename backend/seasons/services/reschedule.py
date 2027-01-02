@@ -277,6 +277,20 @@ def respond(
                 "after": m.scheduled_at.isoformat() if m.scheduled_at else None,
             },
         )
+        if not accept:
+            emit(
+                m.season,
+                NoticeItem(
+                    key="season.reschedule_declined",
+                    unique=str(p.pk),
+                    facts=NoticeFacts(
+                        match_id=m.pk,
+                        proposal_id=p.pk,
+                        actor_id=actor_id(actor),
+                        scheduled_at=m.scheduled_at,
+                    ),
+                ),
+            )
     _log("season_reschedule_responded", m, actor, proposal_id=p.pk, status=p.status)
     return p
 

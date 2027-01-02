@@ -61,9 +61,12 @@ class NoticeFacts(NoticeSchema):
     team_id: int | None = None
     match_id: int | None = None
     proposal_id: int | None = None
+    member_id: int | None = None
     actor_id: int | None = None
+    as_admin: bool | None = None
     decided_at: AwareDatetime | None = None
     reported_at: AwareDatetime | None = None
+    scheduled_at: AwareDatetime | None = None
 
 
 class DmPart(NoticeSchema):

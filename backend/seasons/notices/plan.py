@@ -14,7 +14,7 @@ from seasons.models.choices import NoticeStatus
 from seasons.notices.catalog import CATALOG
 from seasons.notices.config import resolve_config
 from seasons.notices.facts import current_situation
-from seasons.notices.limits import rate_limited
+from seasons.notices.limits import over_cap
 from seasons.notices.recipients import recipient_ids
 from seasons.notices.render import render
 from seasons.notices.schemas import (
@@ -129,7 +129,7 @@ def _build_dm(notice: SeasonNotice, now: datetime) -> DmPart:
     user_ids = recipient_ids(situation, facts.actor_id)
     if not user_ids:
         raise _Drop("no_recipients")
-    if rate_limited(situation):
+    if over_cap(notice, facts, situation):
         raise _Drop("rate_limited")
     org_id = season.league.organization_id
     rendered = render(

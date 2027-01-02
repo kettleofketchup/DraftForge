@@ -1,0 +1,1 @@
+- Players hear on Discord when they join or leave a season roster, and captains when a proposed match time is declined. Members can mute season updates on the season page. Seasons already running keep these messages off until an admin turns them on.

@@ -102,6 +102,9 @@ SeasonMessageKeyLiteral = Literal[
     "season.team_rejected",
     "season.result_review",
     "season.reschedule_proposed",
+    "season.reschedule_declined",
+    "season.roster_added",
+    "season.roster_removed",
 ]
 SeasonMessageGroupLiteral = Literal["season_actions", "season_updates", "season_posts"]
 

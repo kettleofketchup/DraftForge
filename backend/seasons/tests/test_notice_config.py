@@ -212,19 +212,23 @@ class NormalizeConfigTest(SimpleTestCase):
         )
 
     def test_every_documented_placeholder_is_accepted(self) -> None:
+        reschedule = {
+            "season",
+            "league",
+            "match",
+            "match_time",
+            "round",
+            "old_time",
+            "new_time",
+        }
         expected = {
             APPROVED: {"season", "league", "team"},
             REJECTED: {"season", "league", "team"},
             REVIEW: {"season", "league", "match", "match_time", "round"},
-            PROPOSED: {
-                "season",
-                "league",
-                "match",
-                "match_time",
-                "round",
-                "old_time",
-                "new_time",
-            },
+            PROPOSED: reschedule,
+            "season.reschedule_declined": reschedule,
+            "season.roster_added": {"season", "league", "team"},
+            "season.roster_removed": {"season", "league", "team"},
         }
         self.assertEqual({s.key: set(s.placeholders) for s in CATALOG}, expected)
         for spec in CATALOG:
