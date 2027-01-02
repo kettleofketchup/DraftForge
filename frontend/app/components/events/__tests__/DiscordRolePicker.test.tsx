@@ -74,6 +74,25 @@ describe('DiscordRolePicker', () => {
     expect(getDiscordRoles).not.toHaveBeenCalled();
   });
 
+  it('opens inside the dialog around it', async () => {
+    render(
+      <div role="dialog">
+        <DiscordRolePicker
+          loader={vi.fn().mockResolvedValue(ROLES)}
+          value={[]}
+          onChange={vi.fn()}
+          data-testid="roles"
+        />
+      </div>,
+    );
+    await open();
+    const option = screen.getByRole('button', { name: /^@Casters/ });
+    expect(
+      option.closest('[data-slot="popover-content"]')?.parentElement
+        ?.parentElement,
+    ).toHaveAttribute('role', 'dialog');
+  });
+
   describe('single', () => {
     async function renderSingle(value: string[]) {
       const onChange = vi.fn();

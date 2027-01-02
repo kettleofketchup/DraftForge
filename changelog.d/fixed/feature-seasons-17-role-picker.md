@@ -1,0 +1,1 @@
+- The Discord role list now scrolls with the mouse wheel and by touch in the event and season dialogs.

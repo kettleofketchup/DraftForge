@@ -8,6 +8,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '~/components/ui/popover';
+import { useDialogPortal } from '~/components/ui/portal-container';
 import { cn } from '~/lib/utils';
 
 type RoleSource =
@@ -45,6 +46,7 @@ export function DiscordRolePicker({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [triggerRef, dialog] = useDialogPortal();
 
   const fetchRoles = useCallback(
     async (refresh = false) => {
@@ -89,6 +91,7 @@ export function DiscordRolePicker({
         <PopoverTrigger asChild>
           <Button
             {...triggerProps}
+            ref={triggerRef}
             data-testid={testId}
             type="button"
             variant="outline"
@@ -115,7 +118,13 @@ export function DiscordRolePicker({
             )}
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-64 p-2" align="start">
+        <PopoverContent
+          portalContainer={dialog}
+          collisionBoundary={dialog ?? undefined}
+          collisionPadding={8}
+          className="flex max-h-(--radix-popover-content-available-height) w-64 flex-col p-2"
+          align="start"
+        >
           {error && (
             <div className="px-2 py-1.5 text-sm text-destructive">{error}</div>
           )}
@@ -124,7 +133,7 @@ export function DiscordRolePicker({
               No roles found
             </div>
           )}
-          <div className="max-h-48 overflow-y-auto space-y-1">
+          <div className="max-h-48 min-h-0 overflow-y-auto space-y-1">
             {[...roles]
               .sort((a, b) => b.position - a.position)
               .map((role) => (

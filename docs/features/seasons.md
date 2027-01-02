@@ -145,6 +145,10 @@ match time are entered in the season's timezone, which starts as the league's
 timezone; the form names it under each date. A new season starts as a draft and
 opens on its Manage tab.
 
+If the league has [templates](#season-templates), the form starts with a **Start
+from** choice: one of the templates, or *Built-in defaults*. A line at the bottom
+says whether the new season will send [Discord messages](#discord-messages).
+
 Use **Edit season** on the Manage tab to change it later. What you can change
 depends on the status:
 
@@ -156,6 +160,27 @@ depends on the status:
 | Playoffs, Completed, Cancelled | Name, description and dates |
 
 Locked fields are greyed out with the reason underneath.
+
+### Season templates
+
+A template holds the rules you reuse from season to season: roster sizes, MMR
+caps, format, match length, points, tiebreakers, the weekly slot and its
+timezone, the reschedule window, the playoffs and the
+[Discord messages](#discord-messages). It never holds dates, a status, divisions,
+teams or matches.
+
+- **Templates** on the league's Seasons tab lists the league's templates. League
+  admins can create, edit and delete them there.
+- **Save as template** on a season's Manage tab makes a template from that season.
+  Its message settings come along, and a switch decides whether seasons created
+  from the template send messages.
+- One template per league can be the **default**. New season starts from it
+  unless you pick something else.
+
+Creating a season copies the template's values. Editing or deleting a template
+later never changes a season that already exists, and editing a season never
+changes the template. A league can keep up to 50 templates, each with its own
+name.
 
 ### Transitions
 
@@ -243,6 +268,129 @@ The MMR caps themselves are public. Individual MMR is not:
   players therefore shows the captain no numbers, only the caps; a refused
   change then names the cap without the team's MMR.
 - **Everyone else** sees no MMR.
+
+## Discord messages
+
+A season can send Discord messages to captains and players, and post its news in
+a channel of the organization's Discord server. Every message links to the season
+page; answering a proposal or a reported result still happens on the site.
+
+League admins choose the messages with **Discord messages** on the season's
+Manage tab, or in a [template](#season-templates). They can be changed until the
+season is completed or cancelled. Switching seasons off for the league stops all of
+them.
+
+!!! note "Seasons that already existed stay off"
+    Seasons created before this feature send nothing until a league admin turns
+    the messages on. When a later version adds another message to captains or
+    players, it stays off in seasons that are already past draft.
+
+### What is sent
+
+In a new season every message is switched on, but nothing is posted to a channel
+until an admin picks one.
+
+| Message | When | Who gets it | Starts as |
+|---|---|---|---|
+| **Captains need to act** | | | |
+| Team approved | A league admin approves a team | Its captain | DM |
+| Team rejected | A league admin rejects a team, with the reason if one was given | Its captain | DM |
+| Result reported | A captain reports a result | The other captain | DM |
+| New time proposed | A captain proposes another match time | The other captain | DM |
+| **Updates** | | | |
+| New time declined | The other captain declines the proposal | The captain who proposed it | DM |
+| Match time changed | An accepted proposal or league staff move a match that already had a time | Both rosters, or captains only | DM to both rosters |
+| Added to a roster | A captain or league admin adds someone, including when the team registers | That player | DM |
+| Removed from a roster | A captain or league admin removes someone. Leaving a team yourself sends nothing | That player | DM |
+| Match reminder | Before each match, and once for a match set too late for every chosen time | Both rosters, or captains only; also a channel | DM to both rosters, 24 hours before |
+| **Channel posts** | | | |
+| Registration open | Registration opens or reopens | The channel | Waiting for a channel |
+| New matches | The round-robin schedule or a Swiss round is published | The channel | Waiting for a channel |
+| Results | League staff confirm or enter a result, or a league admin corrects one | The channel | Waiting for a channel |
+| Playoff bracket | The playoff bracket is created | The channel | Waiting for a channel |
+| Champion | The season is completed with a champion. Without playoffs, each division's winner gets its own post | The channel | Waiting for a channel |
+
+The person who caused a message does not get a DM about it. A roster includes
+substitutes. Players who have left the organization get nothing.
+
+A message is checked again just before it goes out. If it is no longer true, for
+example because the proposal was withdrawn or the match was played, cancelled or
+moved, it is not sent. A DM that could not be sent within 24 hours, or a channel
+post within 6 hours, is dropped; a reminder is dropped much sooner.
+
+### Changing a message
+
+**Customize** opens the settings a message has:
+
+- **Send to** (match time changed, match reminder): the whole roster or only the
+  captains.
+- **When** (match reminder): one to three of 24 hours, 3 hours, 1 hour and 15
+  minutes before the match. Each time sends one reminder. If a match is set when
+  several are due at once, only one goes out.
+- **Send as** (match reminder): a DM, a channel post, or both.
+- **Channel** and **Ping role** (match reminder and channel posts): see
+  [Channels and roles](#channels-and-roles).
+- **Your text** (every message): up to 500 characters that replace the opening
+  sentence. The details and the link are always added below it.
+
+Your text can contain these placeholders:
+
+| Placeholder | Becomes | Available in |
+|---|---|---|
+| `{season}`, `{league}` | Their names | Every message |
+| `{team}` | The team's name | Team approved and rejected, added to and removed from a roster |
+| `{match}` | Both teams, such as *Radiant Five vs Dire Straits* | Result reported, the two proposal messages, match time changed, match reminder, results |
+| `{match_time}` | The match time, shown in each reader's own timezone | The same messages as `{match}` |
+| `{round}` | *Week 3*, or *Semifinals* in the playoffs | The same messages as `{match}`, and new matches |
+| `{old_time}`, `{new_time}` | The time before the move and the time after it; for a proposal, the current and the proposed time | New time proposed, new time declined, match time changed |
+| `{registration_closes}` | When registration closes | Registration open |
+| `{result}` | The score, or the forfeit | Results |
+| `{champion}` | The winning team's name | Champion |
+
+Any other text in curly braces is refused. Mentions typed into your text or into
+a team's name do not ping anyone; use **Ping role** instead.
+
+### Channels and roles
+
+Channel posts need an organization with a linked Discord server. Pick a **Default
+channel** for the season, and give a message its own channel where you want
+another one. Only text and announcement channels of the organization's server can
+be chosen. A badge shows whether the bot can post there.
+
+Each post can ping one role. The list offers only roles that Discord allows
+anyone to mention. If a role is missing, switch on **Allow anyone to @mention
+this role** for it in Discord. A post still goes out, without the ping, if its
+role stops being mentionable.
+
+Posts name teams, never players. A post that Discord refused or did not confirm
+is listed under **Recent problems** at the top of the season's Discord messages.
+An unconfirmed post is never sent again, so that nothing is posted twice.
+
+### Muting updates
+
+Members can switch off the *Updates* messages on a season's Overview tab, under
+**Discord messages from this organization's seasons**. The choice covers every
+season in that organization. The card also names the messages that are always
+sent: the captains' messages in the first group. It appears only to signed-in
+viewers, in leagues that belong to an organization.
+
+### Limits
+
+So that nobody can be flooded, within any 24 hours:
+
+- a player gets at most three *added to a roster* and three *removed from a
+  roster* messages from one season;
+- one captain's roster changes send at most twice the season's maximum roster
+  size in messages. League admins' changes do not count toward this limit;
+- once a team has withdrawn three proposals for a match, its further proposals
+  for that match are not announced;
+- once the captains have moved a match three times, their further moves are not
+  posted to the channel and ping no role. Players get a DM about the new time only
+  after it has stood for two hours, or for half the time left until the match if
+  that is shorter. Moves by league staff do not count and are always announced at
+  once.
+
+The change itself always goes through; only the message is left out or held back.
 
 ## Playing in a season (captains and players)
 

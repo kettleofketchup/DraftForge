@@ -406,9 +406,9 @@ class SeasonCaptainsDemoTests(TestCase):
         user = CustomUser.objects.create(username="demo_after_populate")
         org = Organization.objects.create(name="Demo After Populate Org")
         league = League.objects.create(name="Demo After Populate", organization=org)
-        self.assertGreater(user.pk, 13249)
-        self.assertGreater(org.pk, 1304)
-        self.assertGreater(league.pk, 1309)
+        self.assertGreater(user.pk, 13299)
+        self.assertGreater(org.pk, 1305)
+        self.assertGreater(league.pk, 1311)
         self.assertIsNone(reset_season_scenario(ORGANIZER)["season_pk"])
         self.assertIsNotNone(reset_season_scenario(CAPTAINS)["season_pk"])
 

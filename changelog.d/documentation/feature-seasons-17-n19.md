@@ -1,0 +1,1 @@
+- Seasons docs explain templates and Discord messages: what is sent, to whom, and how to change or mute it.
