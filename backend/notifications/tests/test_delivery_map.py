@@ -22,6 +22,10 @@ class DMKindMapTests(SimpleTestCase):
                 "lobby.info": DMKind.LOBBY_INFO,
                 "rsvp.signup_receipt": DMKind.SIGNUP_CONFIRMATION,
                 "rsvp.reachability_check": DMKind.SIGNUP_CONFIRMATION,
+                "season.team_approved": DMKind.SEASON_NOTICE,
+                "season.team_rejected": DMKind.SEASON_NOTICE,
+                "season.result_review": DMKind.SEASON_NOTICE,
+                "season.reschedule_proposed": DMKind.SEASON_NOTICE,
             },
         )
 

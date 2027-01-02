@@ -25,6 +25,8 @@ MatchStatus = _text_choices("MatchStatus", types.MATCH_STATUSES)
 ReportResponse = _text_choices("ReportResponse", types.REPORT_RESPONSES)
 ProposalStatus = _text_choices("ProposalStatus", types.PROPOSAL_STATUSES)
 NextSlot = _text_choices("NextSlot", types.NEXT_SLOTS)
+NoticeStatus = _text_choices("NoticeStatus", types.NOTICE_STATUSES)
+ChannelState = _text_choices("ChannelState", types.CHANNEL_STATES)
 
 MATCH_BEST_OF_CHOICES: list[tuple[int, str]] = [
     (value, f"Best of {value}") for value in types.MATCH_BEST_OF

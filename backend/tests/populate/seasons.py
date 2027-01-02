@@ -21,6 +21,7 @@ from seasons.api_schemas import (
 from seasons.errors import season_error
 from seasons.models import LeagueSeasonSettings, Season, SeasonMatch, SeasonTeam
 from seasons.models.choices import MatchStatus, SeasonStatus
+from seasons.notices.schemas import disabled_notifications
 from seasons.services.lifecycle import create_season, transition
 from seasons.services.registration import decide, register_team
 from seasons.services.reschedule import propose, staff_set_time
@@ -219,6 +220,13 @@ def _slot_fields(slot: datetime) -> dict[str, Any]:
     }
 
 
+def _create_silent(league: League, admin: CustomUser, data: SeasonCreate) -> Season:
+    season = create_season(league, admin, data)
+    season.notifications = disabled_notifications()
+    season.save(update_fields=["notifications"])
+    return season
+
+
 def _register(
     season: Season,
     captain: CustomUser,
@@ -256,7 +264,7 @@ def _team_season(
     extras = extra_members or {}
     count = len(team_names) if team_names is not None else TEAM_COUNTS[scenario]
     registered_at = slot - timedelta(hours=3)
-    season = create_season(
+    season = _create_silent(
         league,
         admin,
         SeasonCreate.model_validate(
@@ -292,7 +300,7 @@ def _round(season: Season, round_n: int) -> list[SeasonMatch]:
 
 def _build_registration(league: League, users: Users, now: datetime) -> Season:
     admin = users["admin"]
-    season = create_season(
+    season = _create_silent(
         league,
         admin,
         SeasonCreate(
@@ -467,7 +475,7 @@ def _build_demo_captains(league: League, users: Users, now: datetime) -> Season:
             ResultRequest(games=_games(match.team_a_id, 2)),
             now=slot + timedelta(hours=3),
         )
-    spring = create_season(
+    spring = _create_silent(
         league,
         admin,
         SeasonCreate(

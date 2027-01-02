@@ -138,7 +138,13 @@ class RegistryInvariantTest(TestCase):
     def test_reference_defaults(self) -> None:
         opt_outable = {g.key for g in GROUPS if g.opt_outable_default}
         self.assertEqual(
-            opt_outable, {"roster_changes", "pre_game_reminders", "series_updates"}
+            opt_outable,
+            {
+                "roster_changes",
+                "pre_game_reminders",
+                "series_updates",
+                "season_updates",
+            },
         )
         essential = {m.key for m in MESSAGE_TYPES if m.essential_default}
         self.assertEqual(

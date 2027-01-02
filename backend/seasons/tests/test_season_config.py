@@ -1,7 +1,12 @@
 from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase
 
-from seasons.api_schemas import SeasonConfigIn, SeasonConfigOut, SeasonUpdate
+from seasons.api_schemas import (
+    SeasonConfigIn,
+    SeasonConfigOut,
+    SeasonDetail,
+    SeasonUpdate,
+)
 from seasons.models import SeasonTemplate
 from seasons.models.config import SeasonConfigFields
 from seasons.serializers.season import SEASON_CONFIG_FIELDS
@@ -18,12 +23,19 @@ DATES = {
 class SeasonConfigParityTest(SimpleTestCase):
     def test_every_layer_names_the_same_settings(self) -> None:
         columns = {f.name for f in SeasonConfigFields._meta.local_fields}
+        self.assertIn("notifications", columns)
+        columns -= {"notifications"}
         self.assertEqual(columns, set(SeasonConfigIn.model_fields))
         self.assertEqual(columns, set(SeasonConfigOut.model_fields))
         self.assertEqual(
             columns, set(SeasonUpdate.model_fields) - DATES - {"name", "description"}
         )
         self.assertEqual(set(SEASON_CONFIG_FIELDS), columns | DATES)
+
+    def test_notifications_stay_out_of_the_public_and_update_shapes(self) -> None:
+        for model in (SeasonConfigOut, SeasonUpdate, SeasonDetail):
+            with self.subTest(model=model.__name__):
+                self.assertNotIn("notifications", model.model_fields)
 
 
 class SeasonTemplateModelTest(TestCase):

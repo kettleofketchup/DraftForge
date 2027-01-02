@@ -7,6 +7,7 @@ from discordbot.dm.keys import (
     leadership_review_key,
     lobby_info_key,
     reaction_signup_confirmation_key,
+    season_notice_key,
     signup_confirmation_key,
     signup_reminder_key,
     tournament_draft_link_key,
@@ -77,6 +78,11 @@ class DMKeyTests(SimpleTestCase):
             "friend_id_check:event:3:discord:d:req:r",
         )
 
+    def test_season_notice_key(self) -> None:
+        self.assertEqual(
+            season_notice_key(notice_id=3, user_pk=4), "season_notice:3:user:4"
+        )
+
     def test_every_kind_has_builder(self) -> None:
         self.assertEqual(set(KEY_BUILDERS), set(DMKind))
 
@@ -134,6 +140,18 @@ class DMContextTests(SimpleTestCase):
             validate_context(
                 DMKind.FRIEND_ID_CHECK, {"result": "not_found", "friend_id": "1"}
             )
+
+    def test_season_notice_context_holds_ids_only(self) -> None:
+        data = {
+            "notice_id": 1,
+            "message_key": "season.team_approved",
+            "match_id": None,
+            "team_id": 2,
+        }
+        self.assertEqual(validate_context(DMKind.SEASON_NOTICE, data), data)
+        for bad in ({"content": "hi"}, {"message_key": "Your team was approved"}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                validate_context(DMKind.SEASON_NOTICE, {**data, **bad})
 
     def test_legacy_flag_backfill_only(self) -> None:
         data = {"legacy_kind_unknown": True}

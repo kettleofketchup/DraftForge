@@ -566,6 +566,7 @@ class DMKind(models.TextChoices):
     PROFILE_REMINDER = "profile_reminder"
     FRIEND_ID_CHECK = "friend_id_check"
     POST_EVENT_SURVEY = "post_event_survey"
+    SEASON_NOTICE = "season_notice"
 
 
 class DMStatus(models.TextChoices):
@@ -583,6 +584,7 @@ class DMSubject(models.TextChoices):
     TOURNAMENT = "tournament"
     GAME_LOBBY = "game_lobby"
     CAPTAIN_SNAPSHOT = "captain_snapshot"
+    SEASON = "season"
 
 
 class DiscordDMQuerySet(models.QuerySet["DiscordDM"]):

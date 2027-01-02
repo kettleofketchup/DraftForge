@@ -20,11 +20,13 @@ from seasons.models import (
     SeasonTeam,
     SeasonTeamMember,
 )
+from seasons.notices.schemas import disabled_notifications
 from seasons.permissions import build_match_viewer, can_register, has_conflict
 from seasons.services import reschedule
 from seasons.services.lifecycle import transition
 from seasons.services.registration import decide
 from tests.data.seasons import (
+    DEMO_SCENARIOS,
     SCENARIOS,
     SEASON_DISABLED_LEAGUES,
     SEASON_LEAGUES,
@@ -138,6 +140,15 @@ class SeasonPopulateTests(TestCase):
         self.assertEqual(public, [])
         publish.assert_not_called()
         dm.assert_not_called()
+
+    def test_scenario_seasons_send_no_messages(self) -> None:
+        for scenario in (*SCENARIOS, *DEMO_SCENARIOS):
+            reset_season_scenario(scenario)
+        seasons = list(Season.objects.all())
+        self.assertEqual(len(seasons), 5)
+        for season in seasons:
+            with self.subTest(season=season.name):
+                self.assertEqual(season.notifications, disabled_notifications())
 
     def test_each_scenario_resets(self) -> None:
         for scenario in SCENARIOS:

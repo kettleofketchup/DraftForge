@@ -84,6 +84,13 @@ class FriendIdCheckContext(_Context):
     result: Literal["not_found", "unconfirmed"]
 
 
+class SeasonNoticeContext(_Context):
+    notice_id: int
+    message_key: str = Field(pattern=r"^season\.[a-z_]+$")
+    match_id: int | None = None
+    team_id: int | None = None
+
+
 class EmptyContext(_Context):
     pass
 
@@ -103,6 +110,7 @@ CONTEXT_MODELS: dict[DMKind, type[BaseModel]] = {
     DMKind.TEST_NOTIFICATION: EmptyContext,
     DMKind.PROFILE_REMINDER: ProfileReminderContext,
     DMKind.FRIEND_ID_CHECK: FriendIdCheckContext,
+    DMKind.SEASON_NOTICE: SeasonNoticeContext,
 }
 
 

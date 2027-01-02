@@ -97,6 +97,23 @@ ProposalStatusLiteral = Literal[
     "pending", "accepted", "declined", "withdrawn", "superseded"
 ]
 
+SeasonMessageKeyLiteral = Literal[
+    "season.team_approved",
+    "season.team_rejected",
+    "season.result_review",
+    "season.reschedule_proposed",
+]
+
+NOTICE_STATUSES: tuple[str, ...] = ("pending", "done", "dropped", "failed")
+CHANNEL_STATES: tuple[str, ...] = (
+    "none",
+    "pending",
+    "sending",
+    "sent",
+    "uncertain",
+    "failed",
+)
+
 NEXT_SLOTS: tuple[str, ...] = ("a", "b")
 NextSlotLiteral = Literal["a", "b"]
 
@@ -119,3 +136,7 @@ CANCEL_REASON_MAX = 500
 TIMEZONE_MAX = 50
 DISCORD_USERNAME_MAX = 32
 LOG_ACTION_MAX = 50
+NOTICE_MESSAGE_KEY_MAX = 64
+NOTICE_KEY_MAX = 150
+NOTICE_REASON_MAX = 64
+NOTICE_TOKEN_MAX = 64
