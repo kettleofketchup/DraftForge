@@ -144,6 +144,12 @@ describe('RosterBoard waitlist holds', () => {
       'Outside skill range',
     );
     expect(
+      within(screen.getByTestId('event-signup-status-1')).queryByText(
+        'Waitlisted',
+      ),
+    ).toBeNull();
+    expect(screen.getByTestId('board-row-1').title).toContain('Waitlisted');
+    expect(
       within(screen.getByTestId('roster-awaiting-panel')).getByTestId(
         'board-row-1',
       ),

@@ -311,7 +311,7 @@ export function BoardRow({
                 Maybe
               </HintBadge>
             )}
-            <EventStateBadge state={status} className="shrink-0" />
+            {!hold && <EventStateBadge state={status} className="shrink-0" />}
             {extraBadges && (
               <span className="hidden min-w-0 items-center gap-1 @sm:inline-flex">
                 {extraBadges}
