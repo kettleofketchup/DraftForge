@@ -11,9 +11,9 @@ from collections.abc import Sequence
 from urllib.parse import urlsplit
 
 import discord
-from discord.utils import escape_markdown, escape_mentions
 from django.conf import settings
 
+from common.discord_format import plain_text
 from discordbot.custom_ids import TentativeId
 from events.eligibility_contract.reasons import ReasonCode
 from events.eligibility_contract.schemas import (
@@ -57,8 +57,7 @@ def _clip(value: str, limit: int) -> str:
 
 
 def _safe(value: str) -> str:
-    text = escape_mentions(escape_markdown(value))
-    return re.sub(r"<([@#:/])", "<\u200b\\1", text)
+    return plain_text(value, keep_urls=True, single_line=False)
 
 
 def _snowflake(value: str | None) -> str | None:

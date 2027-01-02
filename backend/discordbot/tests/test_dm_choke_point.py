@@ -106,6 +106,7 @@ R7_MEMBER_KINDS: frozenset[str] = frozenset(
         "TOURNAMENT_HERODRAFT_LINK",
         "LOBBY_INFO",
         "SIGNUP_CONFIRMATION",
+        "SEASON_NOTICE",
     }
 )
 R7_SENDERS: frozenset[str] = frozenset(

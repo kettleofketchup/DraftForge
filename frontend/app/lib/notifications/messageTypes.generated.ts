@@ -8,6 +8,7 @@ export const AudienceSchema = z.enum([
   'subscriber',
   'tournament_participant',
   'match_player',
+  'season_member',
 ]);
 export type Audience = z.infer<typeof AudienceSchema>;
 
@@ -21,6 +22,9 @@ export const GroupKeySchema = z.enum([
   'pre_game_reminders',
   'series_updates',
   'match_links',
+  'season_actions',
+  'season_updates',
+  'season_posts',
   'conduct',
 ]);
 export type GroupKey = z.infer<typeof GroupKeySchema>;
@@ -53,6 +57,10 @@ export const MessageKeySchema = z.enum([
   'tournament.draft_link',
   'tournament.herodraft_link',
   'lobby.info',
+  'season.team_approved',
+  'season.team_rejected',
+  'season.result_review',
+  'season.reschedule_proposed',
 ]);
 export type MessageKey = z.infer<typeof MessageKeySchema>;
 
@@ -123,6 +131,27 @@ export const MESSAGE_REGISTRY: MessageRegistry = {
       label: 'Match links',
       description:
         'Draft, hero draft and lobby details for matches you play in.',
+      optOutableDefault: false,
+      essentialLocked: false,
+    },
+    {
+      key: 'season_actions',
+      label: 'Captains need to act',
+      description: 'Season messages a captain has to act on or know about.',
+      optOutableDefault: false,
+      essentialLocked: false,
+    },
+    {
+      key: 'season_updates',
+      label: 'Updates',
+      description: 'News about the season teams and matches you play in.',
+      optOutableDefault: true,
+      essentialLocked: false,
+    },
+    {
+      key: 'season_posts',
+      label: 'Channel posts',
+      description: 'Season news posted in a Discord channel.',
       optOutableDefault: false,
       essentialLocked: false,
     },
@@ -313,6 +342,51 @@ export const MESSAGE_REGISTRY: MessageRegistry = {
       label: 'Lobby details',
       description: 'The lobby name, password and your side for a match.',
       audience: 'match_player',
+      channels: ['dm'],
+      essentialDefault: false,
+      essentialLocked: false,
+      urgent: false,
+    },
+    {
+      key: 'season.team_approved',
+      group: 'season_actions',
+      label: 'Team approved',
+      description: 'Your team was approved for a season.',
+      audience: 'season_member',
+      channels: ['dm'],
+      essentialDefault: false,
+      essentialLocked: false,
+      urgent: false,
+    },
+    {
+      key: 'season.team_rejected',
+      group: 'season_actions',
+      label: 'Team rejected',
+      description: 'Your team was not accepted into a season.',
+      audience: 'season_member',
+      channels: ['dm'],
+      essentialDefault: false,
+      essentialLocked: false,
+      urgent: false,
+    },
+    {
+      key: 'season.result_review',
+      group: 'season_actions',
+      label: 'Result reported',
+      description:
+        'The other captain reported a result for you to agree with or dispute.',
+      audience: 'season_member',
+      channels: ['dm'],
+      essentialDefault: false,
+      essentialLocked: false,
+      urgent: false,
+    },
+    {
+      key: 'season.reschedule_proposed',
+      group: 'season_actions',
+      label: 'New time proposed',
+      description: 'The other captain proposed a new time for your match.',
+      audience: 'season_member',
       channels: ['dm'],
       essentialDefault: false,
       essentialLocked: false,

@@ -16,6 +16,7 @@ from seasons.models import (
     SeasonTeam,
     SeasonTeamMember,
 )
+from seasons.notices.schemas import disabled_notifications
 from seasons.services.lifecycle import create_season, transition
 
 _seq = count(1)
@@ -65,11 +66,12 @@ def make_season(league: League, **overrides: Any) -> Season:
     create_fields = {
         k: v for k, v in overrides.items() if k in SeasonCreate.model_fields
     }
-    extra = {k: v for k, v in overrides.items() if k not in create_fields}
+    extra = {"notifications": disabled_notifications()} | {
+        k: v for k, v in overrides.items() if k not in create_fields
+    }
     season = create_season(league, None, SeasonCreate.model_validate(create_fields))
-    if extra:
-        Season.objects.filter(pk=season.pk).update(**extra)
-        season.refresh_from_db()
+    Season.objects.filter(pk=season.pk).update(**extra)
+    season.refresh_from_db()
     return season
 
 

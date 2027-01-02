@@ -382,6 +382,7 @@ DMKindValue = Literal[
     "profile_reminder",
     "friend_id_check",
     "post_event_survey",
+    "season_notice",
 ]
 DMStatusValue = Literal[
     "pending",
@@ -392,7 +393,9 @@ DMStatusValue = Literal[
     "skipped_no_discord",
     "skipped_disabled",
 ]
-DMSubjectValue = Literal["event", "tournament", "game_lobby", "captain_snapshot"]
+DMSubjectValue = Literal[
+    "event", "tournament", "game_lobby", "captain_snapshot", "season"
+]
 DMErrorClassValue = Literal[
     "pre_send", "rate_limit_timeout", "before_send_failed", "permanent"
 ]

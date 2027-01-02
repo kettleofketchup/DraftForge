@@ -1,0 +1,58 @@
+from dataclasses import dataclass
+from datetime import timedelta
+
+from seasons.notices.schemas import MessageConfig, OptionLiteral
+from seasons.types import SeasonMessageKeyLiteral
+
+COMMON_PLACEHOLDERS: tuple[str, ...] = ("season", "league")
+TEAM_PLACEHOLDERS: tuple[str, ...] = (*COMMON_PLACEHOLDERS, "team")
+MATCH_PLACEHOLDERS: tuple[str, ...] = (
+    *COMMON_PLACEHOLDERS,
+    "match",
+    "match_time",
+    "round",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class MessageSpec:
+    key: SeasonMessageKeyLiteral
+    options: tuple[OptionLiteral, ...]
+    placeholders: tuple[str, ...]
+    default: MessageConfig
+    expires_after: timedelta = timedelta(hours=24)
+
+
+CATALOG: tuple[MessageSpec, ...] = (
+    MessageSpec(
+        key="season.team_approved",
+        options=("text",),
+        placeholders=TEAM_PLACEHOLDERS,
+        default=MessageConfig(key="season.team_approved"),
+    ),
+    MessageSpec(
+        key="season.team_rejected",
+        options=("text",),
+        placeholders=TEAM_PLACEHOLDERS,
+        default=MessageConfig(key="season.team_rejected"),
+    ),
+    MessageSpec(
+        key="season.result_review",
+        options=("text",),
+        placeholders=MATCH_PLACEHOLDERS,
+        default=MessageConfig(key="season.result_review"),
+    ),
+    MessageSpec(
+        key="season.reschedule_proposed",
+        options=("text",),
+        placeholders=(*MATCH_PLACEHOLDERS, "old_time", "new_time"),
+        default=MessageConfig(key="season.reschedule_proposed"),
+    ),
+)
+
+_SPECS: dict[str, MessageSpec] = {spec.key: spec for spec in CATALOG}
+
+
+def spec_for(key: str) -> MessageSpec:
+    """Raises KeyError for an unknown key."""
+    return _SPECS[key]

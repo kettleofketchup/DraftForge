@@ -11,6 +11,7 @@ from seasons.models.choices import (
     PointsModel,
     SeasonFormat,
 )
+from seasons.notices.schemas import default_notifications
 
 
 def default_tiebreakers() -> list[str]:
@@ -50,6 +51,8 @@ class SeasonConfigFields(models.Model):
     playoff_best_of = models.PositiveSmallIntegerField(
         choices=PLAYOFF_BEST_OF_CHOICES, default=3
     )
+
+    notifications = models.JSONField(default=default_notifications)
 
     class Meta:
         abstract = True

@@ -27,6 +27,7 @@ class Audience(StrEnum):
     SUBSCRIBER = "subscriber"
     TOURNAMENT_PARTICIPANT = "tournament_participant"
     MATCH_PLAYER = "match_player"
+    SEASON_MEMBER = "season_member"
 
 
 class GroupKey(StrEnum):
@@ -36,6 +37,9 @@ class GroupKey(StrEnum):
     PRE_GAME_REMINDERS = "pre_game_reminders"
     SERIES_UPDATES = "series_updates"
     MATCH_LINKS = "match_links"
+    SEASON_ACTIONS = "season_actions"
+    SEASON_UPDATES = "season_updates"
+    SEASON_POSTS = "season_posts"
     CONDUCT = "conduct"
 
 
@@ -56,6 +60,10 @@ class MessageKey(StrEnum):
     TOURNAMENT_DRAFT_LINK = "tournament.draft_link"
     TOURNAMENT_HERODRAFT_LINK = "tournament.herodraft_link"
     LOBBY_INFO = "lobby.info"
+    SEASON_TEAM_APPROVED = "season.team_approved"
+    SEASON_TEAM_REJECTED = "season.team_rejected"
+    SEASON_RESULT_REVIEW = "season.result_review"
+    SEASON_RESCHEDULE_PROPOSED = "season.reschedule_proposed"
 
 
 CONDUCT_GROUP = GroupKey.CONDUCT
@@ -164,6 +172,24 @@ GROUPS: tuple[MessageGroup, ...] = (
         key=GroupKey.MATCH_LINKS,
         label="Match links",
         description="Draft, hero draft and lobby details for matches you play in.",
+        opt_outable_default=False,
+    ),
+    MessageGroup(
+        key=GroupKey.SEASON_ACTIONS,
+        label="Captains need to act",
+        description="Season messages a captain has to act on or know about.",
+        opt_outable_default=False,
+    ),
+    MessageGroup(
+        key=GroupKey.SEASON_UPDATES,
+        label="Updates",
+        description="News about the season teams and matches you play in.",
+        opt_outable_default=True,
+    ),
+    MessageGroup(
+        key=GroupKey.SEASON_POSTS,
+        label="Channel posts",
+        description="Season news posted in a Discord channel.",
         opt_outable_default=False,
     ),
     MessageGroup(
@@ -317,6 +343,38 @@ MESSAGE_TYPES: tuple[MessageType, ...] = (
         label="Lobby details",
         description="The lobby name, password and your side for a match.",
         audience=Audience.MATCH_PLAYER,
+        channels=DM_ONLY,
+    ),
+    MessageType(
+        key=MessageKey.SEASON_TEAM_APPROVED,
+        group=GroupKey.SEASON_ACTIONS,
+        label="Team approved",
+        description="Your team was approved for a season.",
+        audience=Audience.SEASON_MEMBER,
+        channels=DM_ONLY,
+    ),
+    MessageType(
+        key=MessageKey.SEASON_TEAM_REJECTED,
+        group=GroupKey.SEASON_ACTIONS,
+        label="Team rejected",
+        description="Your team was not accepted into a season.",
+        audience=Audience.SEASON_MEMBER,
+        channels=DM_ONLY,
+    ),
+    MessageType(
+        key=MessageKey.SEASON_RESULT_REVIEW,
+        group=GroupKey.SEASON_ACTIONS,
+        label="Result reported",
+        description="The other captain reported a result for you to agree with or dispute.",
+        audience=Audience.SEASON_MEMBER,
+        channels=DM_ONLY,
+    ),
+    MessageType(
+        key=MessageKey.SEASON_RESCHEDULE_PROPOSED,
+        group=GroupKey.SEASON_ACTIONS,
+        label="New time proposed",
+        description="The other captain proposed a new time for your match.",
+        audience=Audience.SEASON_MEMBER,
         channels=DM_ONLY,
     ),
 )

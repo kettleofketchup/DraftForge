@@ -48,7 +48,12 @@ class CatalogTests(SimpleTestCase):
         catalog = build_catalog(None)
         self.assertEqual(
             {g.key for g in catalog.groups if g.opt_outable},
-            {"roster_changes", "pre_game_reminders", "series_updates"},
+            {
+                "roster_changes",
+                "pre_game_reminders",
+                "series_updates",
+                "season_updates",
+            },
         )
         self.assertEqual(catalog.granularity, Granularity.GROUP)
         self.assertTrue(catalog.dm_fallback_ephemeral)

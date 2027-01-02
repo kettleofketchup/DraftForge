@@ -1,7 +1,6 @@
 """Enqueue DF-role syncs when an org roster changes."""
 
 from collections.abc import Iterable
-from typing import Any
 
 from django.core.cache import cache
 from django.db import transaction
@@ -9,6 +8,7 @@ from django.db.models import F, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from common.celery_publish import publish_task
 from discordbot.models_server_management import DiscordServerManagement
 from discordbot.server_management.constants import PENDING_TTL_S, pending_key
 from discordbot.server_management.tasks import (
@@ -22,23 +22,10 @@ from telemetry.logging import get_logger
 log = get_logger(__name__)
 
 SYNC_COUNTDOWN_S = 5
-_BROKER_TIMEOUT_S = 0.5
 _SYNCING_STATES = (
     DiscordServerManagement.State.ENABLED,
     DiscordServerManagement.State.REVOKING,
 )
-
-
-def publish_task(task: Any, args: list[Any], countdown: int) -> None:
-    celery_app = task.app
-    transport = dict(celery_app.conf.broker_transport_options or {})
-    transport.update(
-        socket_connect_timeout=_BROKER_TIMEOUT_S, socket_timeout=_BROKER_TIMEOUT_S
-    )
-    with celery_app.connection_for_write(
-        connect_timeout=_BROKER_TIMEOUT_S, transport_options=transport
-    ) as conn:
-        task.apply_async(args=args, countdown=countdown, retry=False, connection=conn)
 
 
 def _publish(org_id: int, reason: str) -> None:
