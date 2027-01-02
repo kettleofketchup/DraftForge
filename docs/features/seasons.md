@@ -1,0 +1,214 @@
+---
+search:
+  exclude: true
+---
+
+# League Seasons
+
+A season is a long team competition inside a league: teams register, play one
+match a week through a regular season, and the best teams finish in a playoff.
+League admins switch seasons on per league; a league with seasons enabled shows a
+**Seasons** tab next to Info, Tournaments and Matches.
+
+Each season page has five tabs:
+
+- **Overview:** key dates, the rules summary and, for a player on a team, their
+  own team card.
+- **Teams:** every registered team with its captain, player count and status.
+  Click a team to see its roster. Rosters of organizations with a private member
+  list show "Roster is private" to viewers outside the organization.
+- **Schedule:** the regular-season matches, grouped by week.
+- **Standings:** one table per division.
+- **Playoffs:** the single-elimination bracket, once it exists.
+
+Everything on these tabs is public. Draft seasons are visible only to league
+admins.
+
+## Words used here
+
+| Word | Meaning |
+|---|---|
+| Season | One competition in a league, numbered Season 1, Season 2, ... |
+| Division | A group of teams that play each other. Every season has a default division, Main |
+| Match | A best-of-N meeting between two teams (Bo1, Bo2 or Bo3) |
+| Game | One game of Dota inside a match |
+
+## Lifecycle
+
+| Status | What happens |
+|---|---|
+| Draft | Admins prepare the season. Nobody else sees it |
+| Registration open | Captains register teams; admins approve or reject them |
+| Registration closed | No new teams; admins finish approvals |
+| Regular season | The schedule exists and matches are played week by week |
+| Playoffs | The top teams play a single-elimination bracket |
+| Completed | Final standings and the champion are fixed |
+| Cancelled | The season stopped early. Played results stay; open matches are cancelled |
+
+## Formats
+
+- **Round robin:** every team in a division plays every other team once. With
+  an odd number of teams, one team has a bye each week.
+- **Double round robin:** the same, twice, with sides swapped in the second half.
+- **Swiss:** a fixed number of rounds. Each round pairs teams with similar
+  records who have not met yet. The next round is generated once every match of
+  the current round is finished. With an odd number of teams, the team with the
+  fewest byes among the lowest-ranked gets the bye.
+
+## Matches and the weekly slot
+
+Every season has a weekly match slot, a weekday and time in the season's
+timezone (copied from the league), for example *Sunday 19:00 America/New_York*.
+Week 1 is the first slot on or after the season start, and week *n* is *n-1*
+weeks later. Match times on the site are shown in your own local time; hover or
+focus a time to see it in the league's timezone.
+
+Matches are best of 1, 2 or 3. A Bo2 match can end 1-1, which is a draw.
+
+## Standings and tiebreakers
+
+Each match adds to a team's record:
+
+- **Points.** Either *game points* (one point per game won, the default) or
+  *3 / 1 / 0* (3 for a match win, 1 for a draw, 0 for a loss).
+- **Bye:** counts as a match win with a sweep (2-0 in a Bo2 or Bo3, 1-0 in a
+  Bo1). A bye counts once its week has started.
+- **Forfeit:** the opponent wins with a sweep; the forfeiting team loses 0 to
+  the sweep.
+- **Double forfeit:** a played match lost by both teams, 0-0 in games, no points
+  for either team.
+- **Withdrawal:** a team that withdraws keeps its row (marked *Withdrawn*) and is
+  ranked below every active team. Its remaining matches become forfeits that
+  count for its opponents as their weeks open.
+
+Ties are broken in the season's tiebreaker order, shown under each standings
+table. The default order is:
+
+1. **Head-to-head:** points from the matches between the tied teams only, used
+   only if every pair of them has met.
+2. **Game difference:** games won minus games lost.
+3. **Buchholz** (Swiss) or **Sonneborn-Berger** (round robin):
+    - Buchholz is the sum of your opponents' points. Each bye you received counts
+      as a virtual opponent with your own points, so a bye does not cost you this
+      tiebreaker.
+    - Sonneborn-Berger adds the points of every opponent you beat, and half the
+      points of every opponent you drew.
+4. **Coin flip:** a fixed, reproducible draw, so the order is never left open.
+
+Whenever a tiebreaker splits a tied group, any teams still tied start again from
+the first tiebreaker.
+
+## Playoffs
+
+A season can send its top 2, 4 or 8 teams to a single-elimination playoff. Seeds
+come from the final standings and the bracket pairs 1 against the lowest seed
+(for 8 teams: 1v8, 4v5, 2v7, 3v6). Playoff matches are best of 1, 3 or 5, one
+round per week after the regular season. A team that withdraws during the
+playoffs forfeits its next match and its opponent advances.
+
+## Running a season (league admins)
+
+League admins see a **New season** button on the league's Seasons tab and a
+**Manage** tab on every season page.
+
+### Creating a season
+
+**New season** opens a form grouped into Basics, Dates, Roster, Format, Schedule
+and Playoffs. Leave the name blank to get *Season N*. Every date and the weekly
+match time are entered in the season's timezone, which starts as the league's
+timezone; the form names it under each date. A new season starts as a draft and
+opens on its Manage tab.
+
+Use **Edit season** on the Manage tab to change it later. What you can change
+depends on the status:
+
+| Status | Editable |
+|---|---|
+| Draft | Everything |
+| Registration open | Everything, except the format once a team is approved |
+| Registration closed, Regular season | Name, description and dates; the playoff size can only be lowered |
+| Playoffs, Completed, Cancelled | Name, description and dates |
+
+Locked fields are greyed out with the reason underneath.
+
+### Transitions
+
+The Manage tab shows the current status and a button for each next step. Every
+step asks for confirmation first.
+
+| Button | From | What it does |
+|---|---|---|
+| Open registration | Draft, Registration closed | Publishes the season and lets captains register. Reopening is refused once matches exist |
+| Close registration | Registration open | Stops new registrations. Pending teams stay pending |
+| Start regular season | Registration closed | Needs a start date, no pending teams, at least two approved teams in each division with teams, and every roster within the size limits. Generates the schedule (or Swiss round 1) |
+| Start playoffs | Regular season, with a playoff size | Needs every regular match finished (and every Swiss round played). Builds the bracket from the standings |
+| Complete season | Regular season without playoffs, or Playoffs | Needs every match finished (with playoffs: the final decided) |
+| Cancel season | Any open status after Draft | Cancels open matches; finished results stay. Cannot be undone |
+
+If a step is refused, the reason and its code appear in a message.
+
+### Divisions
+
+Every season starts with one division, *Main*. Before the schedule exists you
+can add divisions, rename them and move pending or approved teams between them
+from the Manage tab. Once the regular season starts, divisions are fixed.
+
+### Approvals
+
+When teams are waiting for a decision, the Manage tab lists them under
+**Approvals** (the Teams tab offers the same Approve and Reject actions). Each
+pending team shows its average MMR against the cap that applies to it, and the
+players who are not yet league members: approving the team makes them members.
+
+- **Approve** accepts the team. If its average MMR is above the cap, you are
+  asked to **Approve anyway** first.
+- **Reject** asks for an optional reason, which the captain sees. The team's
+  name becomes free for another team.
+
+## Playing in a season (captains and players)
+
+### Registering a team
+
+While a season's registration is open, members of the league's organization
+see **Register team** on the season's row in the Seasons tab and on its Overview
+tab. The person who registers becomes the team's captain and its first player;
+the captain cannot be removed from the roster.
+
+1. Give the team a name. Names must be unique within the season.
+2. Add members with the member picker and choose each one's role: player or
+   substitute. Everyone on the roster must be an active member of the
+   organization, and nobody can be on two teams in the same season.
+3. Select **Register**. The team is *pending* until a league admin approves it.
+
+The picker searches the organization's members by name. If the organization
+keeps its member list private, the picker asks for a member's **exact Discord
+username** instead: type it and press Enter (or select **Look up**). Exact
+lookups are rate limited, so the picker never looks a name up while you type.
+
+The dialog shows how many people are on the roster against the season's roster
+size. It never shows MMR: the MMR cap is checked by league admins when they
+approve the team.
+
+### Rosters and roster lock
+
+A captain edits the team from the **Your team** card on the Overview tab:
+rename the team, add members, remove them, or switch someone between player and
+substitute. The captain is always a player.
+
+Changing an **approved** team (a rename or any roster change) sends it back to
+*pending*, so a league admin reviews the new roster. The captain is asked to
+confirm before the change is made.
+
+Rosters lock at the season's roster lock time, or when the regular season
+starts, whichever comes first. After that the card shows **Roster locked** and
+only league admins can change the roster.
+
+### Withdrawing and leaving
+
+- **Withdraw team** (captain): available while the roster is unlocked. Every
+  member leaves the team and it cannot be reopened; to play, register a new
+  team. League admins can withdraw a team at any point of the season.
+- **Leave team** (players and substitutes): available until the regular season
+  starts, even after roster lock, so nobody is stuck on a team they were added
+  to. Leaving an approved team sends it back to *pending*. The captain cannot
+  leave; a league admin must make someone else captain first.

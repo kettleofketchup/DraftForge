@@ -49,7 +49,7 @@ run *args:
         -v "$PWD:$PWD" -w "$PWD" "${DF_PW_IMAGE:-{{pw_image}}}" \
         node_modules/.bin/playwright test "$@"
 
-# All suites except demos: chromium, then herodraft, events-sequential, dota-lobby-sequential and org-features-sequential (they still run when chromium fails; a phase the args leave empty is skipped)
+# All suites except demos: chromium, then herodraft, events-sequential, dota-lobby-sequential, org-features-sequential and seasons-sequential (they still run when chromium fails; a phase the args leave empty is skipped)
 [group('test::pw')]
 headless *args:
     #!/usr/bin/env bash
@@ -62,7 +62,7 @@ headless *args:
     # one chromium failure would leave them all "did not run". Run them as a
     # second invocation instead, still after chromium.
     chromium=(--project=chromium)
-    sequential=(--project=herodraft --project=events-sequential --project=dota-lobby-sequential --project=org-features-sequential --no-deps)
+    sequential=(--project=herodraft --project=events-sequential --project=dota-lobby-sequential --project=org-features-sequential --project=seasons-sequential --no-deps)
     # Playwright exits 1 on "No tests found", the same as a failed test, so
     # skip a phase the filters leave empty and fail only when both are.
     count() {
@@ -199,7 +199,7 @@ all *args:
 # Run only @cicd tagged tests (fast smoke tests for CI/CD)
 [group('test::pw')]
 cicd *args:
-    {{cicd}} --project=chromium --project=mobile-pixel5 --project=mobile-iphone13 --project=mobile-iphone-se --project=herodraft --project=events-sequential --project=layout --project=dota-lobby-sequential --project=org-features-sequential --no-deps "$@"
+    {{cicd}} --project=chromium --project=mobile-pixel5 --project=mobile-iphone13 --project=mobile-iphone-se --project=herodraft --project=events-sequential --project=layout --project=dota-lobby-sequential --project=org-features-sequential --project=seasons-sequential --no-deps "$@"
 
 # Fail when an e2e test runs in no recipe a CI workflow calls and is not in tests/playwright/cicd-exclusions.json
 [group('test::pw')]
@@ -234,6 +234,12 @@ cicd-events *args:
 [group('test::pw')]
 cicd-org-features *args:
     {{cicd}} --project=org-features-sequential --no-deps "$@"
+
+# The seasons specs in order (seasons-sequential): they reset fixed-pk
+# season scenarios
+[group('test::pw')]
+cicd-seasons *args:
+    {{cicd}} --project=seasons-sequential --no-deps "$@"
 
 # The dota-lobby specs in order (dota-lobby-sequential): they share one
 # simulated dota_lobby. Specs that need it skip unless `just test::dota-lobby up`

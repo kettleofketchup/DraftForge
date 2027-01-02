@@ -8,6 +8,7 @@ export default [
   route('organizations', 'routes/organizations.tsx'),
   route('organizations/:organizationId', 'routes/organization.tsx'),
   route('leagues', 'routes/leagues.tsx'),
+  route('leagues/:leagueId/seasons/:seasonId/:tab?', 'routes/season.tsx'),
   route('leagues/:leagueId/:tab?', 'routes/league.tsx'),
   route('events', 'routes/events.tsx'),
   route('events/:eventId/:tab?', 'routes/event.tsx'),

@@ -30,7 +30,12 @@ export interface EditLeagueOptions {
 /**
  * Tab names for league page navigation.
  */
-export type LeagueTab = 'info' | 'tournaments' | 'matches' | 'lobby-bots';
+export type LeagueTab =
+  | 'info'
+  | 'tournaments'
+  | 'matches'
+  | 'lobby-bots'
+  | 'seasons';
 
 /**
  * Page Object for League pages.
@@ -53,6 +58,7 @@ export class LeaguePage {
   readonly tournamentsTab: Locator;
   readonly matchesTab: Locator;
   readonly lobbyBotsTab: Locator;
+  readonly seasonsTab: Locator;
   readonly botAccessPanel: Locator;
 
   // Edit modal elements
@@ -85,6 +91,7 @@ export class LeaguePage {
     );
     this.matchesTab = page.locator('[data-testid="league-tab-matches"]');
     this.lobbyBotsTab = page.locator('[data-testid="league-tab-lobby-bots"]');
+    this.seasonsTab = page.locator('[data-testid="league-tab-seasons"]');
     this.botAccessPanel = page.locator('[data-testid="bot-access-panel"]');
 
     // Edit modal elements
@@ -148,6 +155,7 @@ export class LeaguePage {
       tournaments: this.tournamentsTab,
       matches: this.matchesTab,
       'lobby-bots': this.lobbyBotsTab,
+      seasons: this.seasonsTab,
     };
 
     const tab = tabLocators[tabName];
@@ -356,6 +364,7 @@ export class LeaguePage {
       tournaments: this.tournamentsTab,
       matches: this.matchesTab,
       'lobby-bots': this.lobbyBotsTab,
+      seasons: this.seasonsTab,
     };
 
     await expect(tabLocators[tabName]).toHaveAttribute('data-state', 'active');
@@ -452,6 +461,7 @@ export async function clickLeagueTab(
     tournaments: 'league-tab-tournaments',
     matches: 'league-tab-matches',
     'lobby-bots': 'league-tab-lobby-bots',
+    seasons: 'league-tab-seasons',
   };
 
   await page.locator(`[data-testid="${tabTestIds[tabName]}"]`).click();
