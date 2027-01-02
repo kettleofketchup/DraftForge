@@ -15,6 +15,7 @@ import type {
   ActivityHeroDraftEntry,
 } from '~/lib/activity-types';
 import { useActivityViewStore } from '~/store/activityViewStore';
+import { activityOrgThemesAllowed } from '~/theme/cookies';
 import { ActivityHeader, useActivityMenu } from '../ActivityHeader';
 import { useLeaveGuard } from '../LeaveDraftConfirm';
 
@@ -36,6 +37,25 @@ vi.mock('~/components/ui/dropdown-menu', () => {
   );
   return {
     DropdownMenu: Pass,
+    DropdownMenuCheckboxItem: ({
+      children,
+      checked,
+      onCheckedChange,
+      ...rest
+    }: {
+      children?: ReactNode;
+      checked?: boolean;
+      onCheckedChange?: (checked: boolean) => void;
+    }) => (
+      <div
+        role="menuitemcheckbox"
+        aria-checked={checked}
+        onClick={() => onCheckedChange?.(!checked)}
+        {...rest}
+      >
+        {children}
+      </div>
+    ),
     DropdownMenuContent: Pass,
     DropdownMenuLabel: Pass,
     DropdownMenuTrigger: Pass,
@@ -289,6 +309,36 @@ describe('ActivityHeader', () => {
     expect(mocks.openExternal).toHaveBeenCalledWith(
       'https://site.test/herodraft/156',
     );
+  });
+});
+
+describe('organization theme setting', () => {
+  it('toggles for the session while storage is blocked', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new DOMException('blocked', 'SecurityError');
+      },
+      setItem: () => {
+        throw new DOMException('blocked', 'SecurityError');
+      },
+      removeItem: () => {
+        throw new DOMException('blocked', 'SecurityError');
+      },
+    });
+    try {
+      render(<ActivityHeader />);
+      const item = screen.getByRole('menuitemcheckbox', {
+        name: 'Show organization theme',
+      });
+      expect(item).toBeChecked();
+      fireEvent.click(item);
+      expect(item).not.toBeChecked();
+      expect(activityOrgThemesAllowed()).toBe(false);
+      fireEvent.click(item);
+      expect(item).toBeChecked();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

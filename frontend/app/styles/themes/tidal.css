@@ -28,23 +28,29 @@
   --card-foreground: oklch(0.965 0.012 190);
   --popover-foreground: oklch(0.965 0.012 190);
   --base-content: oklch(0.965 0.012 190);
-  --muted-foreground: oklch(0.78 0.03 195);
+  --muted-foreground: oklch(
+    0.78 var(--surface-chroma, 0.03) var(--surface-hue, 195)
+  );
   --text-primary: oklch(0.965 0.012 190);
   --text-secondary: oklch(0.88 0.022 192);
-  --text-muted: oklch(0.78 0.03 195);
+  --text-muted: oklch(0.78 var(--surface-chroma, 0.03) var(--surface-hue, 195));
 
   /* Colors */
   --primary: oklch(0.87 0.085 190);
   --primary-hover: oklch(0.92 0.065 190);
   --primary-foreground: oklch(0.23 0.04 205);
-  --secondary: oklch(0.335 0.042 203);
-  --secondary-hover: oklch(0.39 0.045 203);
+  --secondary: oklch(
+    0.335 var(--surface-chroma, 0.042) var(--surface-hue, 203)
+  );
+  --secondary-hover: oklch(
+    0.39 var(--surface-chroma, 0.045) var(--surface-hue, 203)
+  );
   --secondary-foreground: oklch(0.965 0.012 190);
-  --accent: oklch(0.355 0.045 203);
+  --accent: oklch(0.355 var(--surface-chroma, 0.045) var(--surface-hue, 203));
   --accent-foreground: oklch(0.965 0.012 190);
   --interactive: oklch(0.89 0.045 55);
   --interactive-foreground: oklch(0.23 0.04 205);
-  --border: oklch(0.36 0.04 203);
+  --border: oklch(0.36 var(--surface-chroma, 0.04) var(--surface-hue, 203));
   --border-glow: var(--border);
 
   /* Ink */
@@ -76,9 +82,11 @@
   --destructive: oklch(0.8 0.123 20);
   --destructive-foreground: oklch(0.18 0.04 20);
   --destructive-hover: oklch(0.85 0.09 20);
-  --selection: oklch(0.87 0.085 190);
+  --selection: var(--primary);
   --selection-foreground: oklch(0.23 0.04 205);
-  --selection-surface: oklch(0.37 0.05 198);
+  --selection-surface: oklch(
+    0.37 var(--surface-chroma, 0.05) var(--surface-hue, 198)
+  );
 
   /* Main action */
   --primary-fill: oklch(0.87 0.085 190);
@@ -209,10 +217,14 @@
   /* Edges, fields and focus. A field needs 3:1 on a card; a hairline does not. */
   --secondary-edge: transparent;
   --select-edge: var(--field-border);
-  --select-edge-hover: oklch(0.67 0.055 200);
+  --select-edge-hover: oklch(
+    0.67 var(--surface-chroma, 0.055) var(--surface-hue, 200)
+  );
   --select-edge-open: var(--primary);
-  --node-edge: oklch(0.54 0.05 203);
-  --field-border: oklch(0.58 0.05 203);
+  --node-edge: oklch(0.54 var(--surface-chroma, 0.05) var(--surface-hue, 203));
+  --field-border: oklch(
+    0.58 var(--surface-chroma, 0.05) var(--surface-hue, 203)
+  );
   --field-border-quiet: var(--field-border);
   --ring: oklch(0.88 0.08 190);
   --focus-halo: color-mix(in oklab, var(--ring) 70%, transparent);
@@ -260,7 +272,9 @@
   --sidebar-foreground: oklch(0.965 0.012 190);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: oklch(0.23 0.04 205);
-  --sidebar-accent: oklch(0.335 0.042 203);
+  --sidebar-accent: oklch(
+    0.335 var(--surface-chroma, 0.042) var(--surface-hue, 203)
+  );
   --sidebar-accent-foreground: oklch(0.965 0.012 190);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);

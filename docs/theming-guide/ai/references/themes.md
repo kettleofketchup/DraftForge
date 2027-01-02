@@ -14,6 +14,9 @@ A theme is one CSS file of custom properties. Components read tokens and never n
 | Required tokens and contrast pairs | `frontend/app/theme/contract.ts` |
 | Which theme a page shows | `resolveTheme()` in `frontend/app/theme/resolve.ts` |
 | The `/themes` page and its samples | `frontend/app/features/themes/` |
+| What an organization's colors turn into | `buildOrgThemeVars()` in `frontend/app/theme/orgTheme.ts` |
+| What an organization may choose | `backend/org/theme/schemas.py`, then `just py::gen-org-theme-api` |
+| The Appearance editor | `frontend/app/features/org-theme/` |
 
 `frontend/tailwind.config.js` is not a token source. Findings that point there are wrong.
 
@@ -46,7 +49,7 @@ A theme is one CSS file of custom properties. Components read tokens and never n
 | `draftforge/no-inline-theme-gradient` | `from-`, `via-` and `to-` with a theme color |
 | `draftforge/no-surface-as-ink` | `text-accent`, `text-secondary`; `bg-destructive` under a label |
 | `draftforge/no-arbitrary-color-literals` | Color literals inside `[...]` |
-| `theme-contract.test.ts` | Missing or unknown tokens, `var()` of nothing, hue-named tokens, `--color-*` aliases, the default theme named outside the registry |
+| `theme-contract.test.ts` | Missing or unknown tokens, neutrals that ignore a background tint, `var()` of nothing, hue-named tokens, `--color-*` aliases, the default theme named outside the registry |
 | `theme-css.test.ts` | Color values in CSS outside the theme files, unlayered rules that shadow a utility, `hover:text-primary` without the link cue |
 | `theme-contrast.test.ts` | `bg-x/N text-x` and `bg-x-fill/N text-fill-foreground` without a contrast pair |
 | `theme-utilities.test.ts` | What the named utilities compile to |
@@ -56,8 +59,8 @@ Review has to catch the rest: literal radii, font families and elevation, a toke
 ## Reviewing a theme change
 
 - [ ] The change is in the theme's file and the registry, with no component edit. A component that needs one had a hard-wired value: fix that separately.
-- [ ] `textSurface` and `tintSurface` in the registry equal `--base-200` and `--base-300`.
-- [ ] Tintable surfaces keep `var(--surface-chroma, …)` and `var(--surface-hue, …)`.
+- [ ] `textSurface` and `tintSurface` in the registry equal `--base-200` and `--base-300`, and `colors` equals the tokens of the same names.
+- [ ] Tintable surfaces, and the borders, quiet fills and muted text in `NEUTRAL_TOKENS`, keep `var(--surface-chroma, …)` and `var(--surface-hue, …)`.
 - [ ] Values that repeat a color refer to it with `var()` or `color-mix()`.
 - [ ] A flat theme uses one-color gradients for `--brand-*` control backgrounds and `--brand-title-bg`, not `none`: they carry hover, open and checked states.
 - [ ] "No shadow" is `0 0 #0000` inside a shadow list and `0 0 0 transparent` for `--icon-shadow*`, never `none`.
@@ -66,9 +69,12 @@ Review has to catch the rest: literal radii, font families and elevation, a toke
 - [ ] It was looked at on `/themes`, and `just test::pw::spec themes` passes.
 - [ ] Overlays use the `components/ui` wrappers, which follow `PortalContainerContext`; a bare Radix `Portal` takes the page's theme inside a specimen.
 - [ ] The server never reads the `df-theme` cookie: cached HTML is shared by all viewers.
+- [ ] A theme organizations may pick is in the backend's `ThemeId`; any other has `orgSelectable: false`. A removed or renamed value is in `RETIRED_VALUES`.
+- [ ] Organization input stays structured: no CSS, URLs or variable names from the API. Fixed-meaning colors are not in `ORG_VARIABLES`.
+- [ ] A new kind of page that belongs to an organization is in `frontend/app/theme/pageOrg.ts`.
 - [ ] No light mode: `className="dark"` stays on `<html>`.
 
-How to add, rename or remove a theme, or add a token: [`THEMING-GUIDE.md` §"Working With Themes"](../../../THEMING-GUIDE.md#working-with-themes).
+How to add, rename or remove a theme, or add a token: [`THEMING-GUIDE.md` §"Working With Themes"](../../../THEMING-GUIDE.md#working-with-themes). How organization themes work: [§"Organization themes"](../../../THEMING-GUIDE.md#organization-themes).
 
 ## Severity
 

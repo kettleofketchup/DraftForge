@@ -3,6 +3,7 @@ import {
   ClipboardCheck,
   Crown,
   KeyRound,
+  Palette,
   UserCog,
   type LucideIcon,
 } from 'lucide-react';
@@ -13,6 +14,7 @@ import type { SettingsFormUnit } from '~/components/patterns/settingsSaveBar';
 import { DISCORD_SETTINGS_SECTIONS } from '~/features/discord-server-management/access';
 import { leadershipAccess } from '~/features/leadership/access';
 import { useOrgFeatureAccess } from '~/features/org-features';
+import { useAppearanceSection } from '~/features/org-theme/useAppearanceSection';
 import { useSurveySettingsSection } from '~/features/surveys/components/SurveySettingsSection';
 import { useIsOrganizationAdmin } from '~/hooks/usePermissions';
 import { useApiAccessSection } from './ApiAccessSection';
@@ -53,6 +55,15 @@ export function useCanUseApiTokens(org: OrganizationType | undefined): boolean {
 }
 
 export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
+  {
+    id: 'appearance',
+    label: 'Appearance',
+    icon: Palette,
+    keywords: ['theme', 'colour', 'color', 'font', 'brand', 'design'],
+    group: 'Organization',
+    useSection: useAppearanceSection,
+    useVisible: useIsOrganizationAdmin,
+  },
   {
     id: 'staff-placement',
     label: 'Staff placement',

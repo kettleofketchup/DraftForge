@@ -45,7 +45,9 @@ import {
 } from '~/hooks/useEvent';
 import { useIsOrganizationStaff } from '~/hooks/usePermissions';
 import { generateMeta } from '~/lib/seo';
+import { queryClient } from '~/root';
 import { useUserStore } from '~/store/userStore';
+import { warmOrgTheme } from '~/theme/warm';
 import type { Route } from './+types/series';
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
@@ -53,6 +55,7 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   if (!id) return { repeater: null };
   try {
     const resp = await api.get(`/events/repeaters/${id}/`);
+    await warmOrgTheme(queryClient, resp.data.organization);
     return { repeater: resp.data };
   } catch {
     return { repeater: null };

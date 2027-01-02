@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -291,17 +292,19 @@ describe('HeroDraftModal supported-content boundary', () => {
         initialEntries={['/previous', `/herodraft/${fixture.id}`]}
         initialIndex={1}
       >
-        <TooltipProvider>
-          <SharedPopoverProvider>
-            <Routes>
-              <Route
-                path="/previous"
-                element={<div data-testid="previous" />}
-              />
-              <Route path="/herodraft/:id" element={<HeroDraftPage />} />
-            </Routes>
-          </SharedPopoverProvider>
-        </TooltipProvider>
+        <QueryClientProvider client={new QueryClient()}>
+          <TooltipProvider>
+            <SharedPopoverProvider>
+              <Routes>
+                <Route
+                  path="/previous"
+                  element={<div data-testid="previous" />}
+                />
+                <Route path="/herodraft/:id" element={<HeroDraftPage />} />
+              </Routes>
+            </SharedPopoverProvider>
+          </TooltipProvider>
+        </QueryClientProvider>
       </MemoryRouter>,
     );
     await screen.findByTestId('herodraft-modal');

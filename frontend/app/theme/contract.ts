@@ -32,6 +32,30 @@ export const TINTABLE_TOKENS: readonly string[] = [
   '--sidebar',
 ];
 
+/**
+ * Quiet surfaces, edges and text beside those surfaces. They follow the tint
+ * too, unless the theme gives them a brand colour, white or a colourless film.
+ */
+export const NEUTRAL_TOKENS: readonly string[] = [
+  '--secondary',
+  '--secondary-hover',
+  '--accent',
+  '--muted-foreground',
+  '--text-muted',
+  '--border',
+  '--field-border',
+  '--field-border-quiet',
+  '--secondary-edge',
+  '--select-edge',
+  '--select-edge-hover',
+  '--node-edge',
+  '--elevated-ring',
+  '--selection-surface',
+  '--disabled-bg',
+  '--sidebar-accent',
+  '--sidebar-border',
+];
+
 /** Every token a theme must define, in its file or through RECIPE_TOKENS. */
 export const REQUIRED_TOKENS: readonly string[] = [
   ...RECIPE_TOKENS,
@@ -169,14 +193,7 @@ export const REQUIRED_TOKENS: readonly string[] = [
 
 // --- Contrast ---------------------------------------------------------------
 
-/** Least contrast between a control at rest and hovered, open or checked. */
-export const MIN_STATE_CONTRAST = 1.1;
-
-/** Strongest background tint an organization can set, as OKLCH chroma. */
-export const MAX_TINT_CHROMA = 0.045;
-
-/** OKLab distance below which two colours can be taken for each other. */
-export const MIN_DISTANCE = 0.12;
+export { MAX_TINT_CHROMA, MIN_DISTANCE, MIN_STATE_CONTRAST } from './limits';
 
 /** What the primary must not be mistaken for. */
 export const DISTINCT_FROM_PRIMARY: readonly string[] = [

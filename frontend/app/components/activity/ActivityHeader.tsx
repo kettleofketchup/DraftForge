@@ -5,6 +5,7 @@ import { Badge } from '~/components/ui/badge';
 import { SecondaryButton } from '~/components/ui/buttons';
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -21,6 +22,8 @@ import type {
 import { openExternal } from '~/lib/discord';
 import { cn } from '~/lib/utils';
 import { sameView, useActivityViewStore } from '~/store/activityViewStore';
+import { setActivityOrgThemesAllowed } from '~/theme/cookies';
+import { useActivityOrgThemesAllowed } from '~/theme/useViewerTheme';
 import { LeaveDraftConfirm, useLeaveGuard } from './LeaveDraftConfirm';
 
 const STATUS_LABEL: Record<DraftStatus, string> = {
@@ -75,6 +78,7 @@ export function ActivityHeader({
   const menuOpen = useActivityMenu((s) => s.open);
   const setMenuOpen = useActivityMenu((s) => s.setOpen);
   const drafts = useActivityViewStore((s) => s.drafts);
+  const orgThemesAllowed = useActivityOrgThemesAllowed();
   const guard = useLeaveGuard();
   const externalUrl = view ? activityExternalUrl(view) : undefined;
 
@@ -165,6 +169,14 @@ export function ActivityHeader({
             {isCurrent({ kind: 'bracket' }) && <Check className="size-4" />}
             <span>Bracket</span>
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuCheckboxItem
+            checked={orgThemesAllowed}
+            onCheckedChange={setActivityOrgThemesAllowed}
+            data-testid="activity-menu-org-theme"
+          >
+            Show organization theme
+          </DropdownMenuCheckboxItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <SecondaryButton

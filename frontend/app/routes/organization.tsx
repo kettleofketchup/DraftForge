@@ -93,6 +93,7 @@ import { queryClient } from '~/root';
 import { useOrgStore } from '~/store/orgStore';
 import { useUserCacheStore } from '~/store/userCacheStore';
 import { useUserStore } from '~/store/userStore';
+import { warmOrgTheme } from '~/theme/warm';
 import type { Route } from './+types/organization';
 
 export async function loader({ params }: Route.LoaderArgs) {
@@ -107,10 +108,12 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   const pk = params.organizationId ? parseInt(params.organizationId, 10) : null;
   if (!pk) return { organization: null };
 
+  const warmed = warmOrgTheme(queryClient, pk);
   try {
     const organization = await fetchOrganization(pk);
     // Seed TanStack Query cache so useOrganization() doesn't re-fetch
     queryClient.setQueryData(['organization', pk], organization);
+    await warmed;
     return { organization };
   } catch {
     return { organization: null };

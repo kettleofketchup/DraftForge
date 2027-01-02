@@ -1,13 +1,8 @@
+import type { OrgThemeConfig } from '~/features/org-theme/api.generated';
+
 import type { ThemeId } from './registry';
 
-export interface OrgThemeConfig {
-  base: ThemeId;
-  primary: string | null;
-  accent: string | null;
-  background_tint: string | null;
-  radius: string | null;
-  heading_font: string | null;
-}
+export type { OrgThemeConfig };
 
 export type ThemeVars = Record<`--${string}`, string>;
 

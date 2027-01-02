@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   blend,
   contrast,
-  formatOklch,
+  formatRgb,
   oklabDistance,
   oklchToRgbClipped,
   oklchToRgbMapped,
   parseHex,
+  quantize,
   rgbToHex,
   rgbToOklch,
 } from '../color';
@@ -85,11 +86,10 @@ describe('oklch', () => {
     expect(Math.abs(clipped.h - 150)).toBeGreaterThan(1);
   });
 
-  it('formats a CSS value', () => {
-    expect(formatOklch({ l: 0.70204, c: 0.183, h: 293 })).toBe(
-      'oklch(0.702 0.183 293)',
-    );
-    expect(formatOklch({ l: 0.5, c: 1e-9, h: 0 })).toBe('oklch(0.5 0 0)');
+  it('formats the painted colour', () => {
+    expect(formatRgb(parseHex('#0b1f3a'))).toBe('rgb(11 31 58)');
+    expect(formatRgb([1.2, -0.1, 0.5])).toBe('rgb(255 0 128)');
+    expect(quantize([1.2, -0.1, 0.5])).toEqual([1, 0, 128 / 255]);
   });
 });
 

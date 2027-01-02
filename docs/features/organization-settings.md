@@ -51,11 +51,11 @@ section link falls back to Leagues for them. See [Locked features](organization-
 Desktop fields start beside the sidebar with a fixed gutter rather than centering
 across the window; their width is capped for readability:
 
-| Group                  | Sections                                                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Organization**       | General, Members, Rules, Admin Team, Staff placement, Sign-up records, Conduct (when the [conduct](organization-conduct.md) feature is unlocked) |
-| **Discord**            | Discord (connection), [Server management](discord-server-management.md)                                                                          |
-| **New Event Defaults** | Event, Tournament, Lobby, Eligibility, [Rosters](events/rosters.md#configuring-rosters), Discord, Ready check                                     |
+| Group                  | Sections                                                                                                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Organization**       | General, Members, Rules, Admin Team, [Appearance](#appearance), Staff placement, Sign-up records, Conduct (when the [conduct](organization-conduct.md) feature is unlocked) |
+| **Discord**            | Discord (connection), [Server management](discord-server-management.md)                                                                                                     |
+| **New Event Defaults** | Event, Tournament, Lobby, Eligibility, [Rosters](events/rosters.md#configuring-rosters), Discord, Ready check                                                               |
 
 The **New Event Defaults** sections hold the values the create-event form pre-fills (see
 [Events: Organization Event Defaults](events.md#organization-event-defaults)). They used
@@ -72,7 +72,7 @@ field error is marked in the sidebar and opens on save.
 
 The open section is kept in the URL as `?settings=<section>`, so a link such as
 `/organizations/12?settings=staff-placement` opens the modal on that section. Section
-ids are `general`, `discord`, `discord-server-management`, `members`, `rules`, `admins`, `staff-placement`, `signup-records`, `conduct`,
+ids are `general`, `discord`, `discord-server-management`, `members`, `rules`, `admins`, `appearance`, `staff-placement`, `signup-records`, `conduct`,
 `defaults-event`, `defaults-tournament`, `defaults-lobby`, `defaults-discord` and
 `defaults-ready`. The older `?tab=settings&section=<id>` links are rewritten to
 `?settings=<id>`.
@@ -126,6 +126,53 @@ organization cannot be changed.
 Every saved change writes an `OrgLog` entry (`action="update"`,
 `details={"area": "settings", "changed_fields": [...]}`). Saving without changing
 anything writes nothing.
+
+---
+
+## Appearance
+
+The **Appearance** section sets how the organization's pages look to everyone: its own page and
+those of its leagues, events, event series, tournaments, drafts and hero drafts. Lists and all
+other pages keep the viewer's own theme.
+
+| Field               | Meaning                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| **Theme**           | **Site default** (no organization theme), or one of the themes shown on `/themes` as a base |
+| **Main colour**     | Main buttons, links and active tabs                                                         |
+| **Second colour**   | Secondary buttons, selections and highlights                                                |
+| **Background tint** | A slight tint of the dark background, its borders and other quiet surfaces                  |
+| **Corners**         | From **Square** to **Round**                                                                |
+| **Heading font**    | One of the fonts the themes use                                                             |
+
+Everything but **Theme** is optional; **Use theme colour** or **Theme default** goes back to the
+base theme's own value. Colours are written as `#1a2b3c`, with or without the `#`.
+
+A colour that would be hard to read is corrected, not refused. A note under the field says what
+happened: text and links use a lighter shade, button text switched to black, a dark button gets
+an outline, or the colour is close to one with a fixed meaning, such as warnings or Dire. No
+note prevents saving. Colours with a fixed meaning (Radiant and Dire, picks and bans, success
+and error) are the same in every organization.
+
+The panel under the fields shows the theme while it is edited. **Preview on this page** applies
+it to the whole site, for that browser only, until it is saved or discarded, the modal is closed
+or another page opens. **Reset to site default** removes the theme once it is saved; until then
+**Discard** brings it back.
+
+### What viewers see
+
+- The organization's theme takes the place of the viewer's own choice on these pages, including
+  dialogs, menus and messages opened there.
+- A saved change shows at once for the admin, and for others when they next load a page. A page
+  that was opened recently can show the old theme for a moment first, for up to 10 minutes
+  after the change.
+- **Show organization themes on their pages** on `/themes` turns them off in one browser. In the
+  Discord Activity the header menu has **Show organization theme** instead. An admin who turned
+  them off still sees the preview, and the section says so.
+
+The theme is public and has its own table and
+[endpoint](../api/endpoints.md#organization-theme); it is not part of `OrgSettings`. How the
+colours are derived, and how to add a theme organizations can pick, is in the
+[Theming Guide](../THEMING-GUIDE.md#organization-themes).
 
 ---
 
@@ -312,6 +359,7 @@ database hash, so CI runs one fresh populate for that PR.
 | Django admin                  | `backend/org/admin.py` (`OrgSettingsAdmin`)                                                                                                                                                                             |
 | API client and schemas        | `frontend/app/components/api/orgSettingsAPI.ts`                                                                                                                                                                         |
 | Modal                         | `frontend/app/components/organization/OrgSettingsDialog.tsx` (shell: `components/patterns/SettingsDialog.tsx`)                                                                                                          |
+| Appearance section            | `frontend/app/features/org-theme/`, `backend/org/theme/`                                                                                                                                                                |
 | Sections and access hook      | `frontend/app/components/organization/tabs/orgSettings/`                                                                                                                                                                |
 | New event defaults sections   | `frontend/app/components/events/useOrgEventDefaultsSections.tsx`                                                                                                                                                        |
 | Tests                         | `backend/org/tests/test_org_settings.py`, `frontend/app/components/organization/__tests__/OrgSettingsDialog.test.tsx`, `tabs/orgSettings/__tests__/`, `frontend/tests/playwright/e2e/org-features/org-settings.spec.ts` |

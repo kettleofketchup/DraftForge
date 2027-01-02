@@ -28,6 +28,7 @@ import { getLogger } from '~/lib/logger';
 import { Sentry } from '~/lib/sentry';
 import { resolveSessionHint } from '~/lib/sessionHint';
 import { themeHeadScript } from '~/theme/headScript';
+import { ThemeController } from '~/theme/ThemeController';
 import { useAppliedTheme } from '~/theme/useAppliedTheme';
 import type { Route } from './+types/root';
 import './app.css';
@@ -130,7 +131,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     pathname === '/activity' || activityEntryPath(pathname, search) !== null;
   const locale = loaderData?.locale ?? 'en';
   useChangeLanguage(locale);
-  const { htmlProps } = useAppliedTheme();
+  const { htmlProps, orgQuery } = useAppliedTheme(queryClient);
 
   return (
     <html
@@ -148,6 +149,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <QueryClientProvider client={queryClient}>
+          <ThemeController {...orgQuery} />
           <TooltipProvider delayDuration={300}>
             <SharedPopoverProvider>
               <div className="flex flex-col w-screen h-screen justify-between">

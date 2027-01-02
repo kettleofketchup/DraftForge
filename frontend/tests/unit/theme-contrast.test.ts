@@ -155,7 +155,7 @@ const only = (tokens: string, on: Layer[]) =>
       JSON.stringify(p.on) === JSON.stringify(on),
   ) ?? expect.unreachable(`no pair ${tokens} on ${JSON.stringify(on)}`);
 
-// Computed by hand for the design document; a mismatch is a bug in the maths.
+// Computed by hand; a mismatch is a bug in the maths.
 it.each<[string, Layer[], number]>([
   ['--primary', [{ token: '--base-200' }], 3.97],
   ['--muted-foreground', [{ token: '--base-200' }], 4.3],
@@ -202,13 +202,17 @@ it.each(
   }
 });
 
-const TINT_CHROMAS = [0.015, 0.03, MAX_TINT_CHROMA];
+/** From a neutral tint to the strongest the theme allows. */
+const tintChromas = (id: ThemeId) =>
+  [0, 1 / 3, 2 / 3, 1].map(
+    (share) => share * (themeDef(id).maxTintChroma ?? MAX_TINT_CHROMA),
+  );
 const TINT_HUES = Array.from({ length: 72 }, (_, i) => i * 5);
 
 /** The worst value of every pair over all tints, by pair id. */
 function measureTinted(id: ThemeId): Map<string, number> {
   const worst = new Map<string, number>();
-  for (const chroma of TINT_CHROMAS)
+  for (const chroma of tintChromas(id))
     for (const hue of TINT_HUES) {
       const tokens = themeTokens(id, {
         '--surface-hue': `${hue}`,

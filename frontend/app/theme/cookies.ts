@@ -56,3 +56,32 @@ export function setViewerTheme(id: ThemeId | null): void {
 export function setOrgThemesAllowed(allowed: boolean): void {
   write(ORG_THEMES_COOKIE, allowed ? null : ORG_THEMES_OFF);
 }
+
+// --- Discord Activity -------------------------------------------------------
+
+/** The Activity's iframe cannot see the site's cookies, so it keeps its own setting. */
+const ACTIVITY_KEY = ORG_THEMES_COOKIE;
+
+let activityAllowed: boolean | null = null;
+
+export function activityOrgThemesAllowed(): boolean {
+  if (activityAllowed === null) {
+    try {
+      activityAllowed = localStorage.getItem(ACTIVITY_KEY) !== ORG_THEMES_OFF;
+    } catch {
+      activityAllowed = true;
+    }
+  }
+  return activityAllowed;
+}
+
+export function setActivityOrgThemesAllowed(allowed: boolean): void {
+  activityAllowed = allowed;
+  try {
+    if (allowed) localStorage.removeItem(ACTIVITY_KEY);
+    else localStorage.setItem(ACTIVITY_KEY, ORG_THEMES_OFF);
+  } catch {
+    // Lasts for this session.
+  }
+  notifyThemeInputs();
+}

@@ -1,6 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
-import { subscribeThemeInputs, viewerThemeInputs } from './inputs';
+import { activityOrgThemesAllowed } from './cookies';
+import {
+  subscribeThemeInputs,
+  themePreview,
+  viewerThemeInputs,
+} from './inputs';
 import type { ThemeId } from './registry';
 
 export const SITE_DEFAULT = 'site-default';
@@ -15,3 +20,24 @@ export function useViewerTheme(): ViewerThemeChoice {
     () => null,
   );
 }
+
+const allowed = () => true;
+
+/** Whether this browser shows organization themes; true on the server and while hydrating. */
+export const useOrgThemesAllowed = (): boolean =>
+  useSyncExternalStore(
+    subscribeThemeInputs,
+    () => viewerThemeInputs().orgThemesAllowed,
+    allowed,
+  );
+
+export const useActivityOrgThemesAllowed = (): boolean =>
+  useSyncExternalStore(subscribeThemeInputs, activityOrgThemesAllowed, allowed);
+
+/** Whether the theme editor's draft restyles the page now. */
+export const useThemePreviewed = (): boolean =>
+  useSyncExternalStore(
+    subscribeThemeInputs,
+    () => themePreview() !== undefined,
+    () => false,
+  );

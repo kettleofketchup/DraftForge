@@ -83,6 +83,7 @@ describe('useOrgSettingsAccess', () => {
       canOpen: true,
       isAdmin: true,
       visibleSectionIds: [
+        'appearance',
         'staff-placement',
         'signup-records',
         'surveys',
@@ -99,6 +100,7 @@ describe('useOrgSettingsAccess', () => {
         canOpen: true,
         isAdmin: true,
         visibleSectionIds: [
+          'appearance',
           'staff-placement',
           'signup-records',
           'conduct',
@@ -112,6 +114,7 @@ describe('useOrgSettingsAccess', () => {
       access(org({ owner_id: VIEWER, can_manage_conduct: false }))
         .visibleSectionIds,
     ).toEqual([
+      'appearance',
       'staff-placement',
       'signup-records',
       'surveys',
@@ -139,6 +142,7 @@ describe('useOrgSettingsAccess', () => {
         } as Partial<OrganizationType>),
       ).visibleSectionIds,
     ).toEqual([
+      'appearance',
       'staff-placement',
       'signup-records',
       'leadership',
@@ -154,6 +158,7 @@ describe('useOrgSettingsAccess', () => {
         } as Partial<OrganizationType>),
       ).visibleSectionIds,
     ).toEqual([
+      'appearance',
       'staff-placement',
       'signup-records',
       'surveys',
@@ -167,6 +172,7 @@ describe('useOrgSettingsAccess', () => {
       access(org({ owner_id: VIEWER, features: ['mmr_sync'] }))
         .visibleSectionIds,
     ).toEqual([
+      'appearance',
       'staff-placement',
       'signup-records',
       'surveys',
@@ -176,6 +182,7 @@ describe('useOrgSettingsAccess', () => {
     expect(
       access(org({ owner_id: VIEWER, features: [] })).visibleSectionIds,
     ).toEqual([
+      'appearance',
       'staff-placement',
       'signup-records',
       'surveys',

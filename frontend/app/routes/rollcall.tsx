@@ -2,6 +2,8 @@ import { useNavigate, useParams } from 'react-router';
 import { getEvent } from '~/components/api/api';
 import { generateMeta } from '~/lib/seo';
 import type { EventSSR } from '~/lib/ssr-types';
+import { queryClient } from '~/root';
+import { warmOrgTheme } from '~/theme/warm';
 import type { Route } from './+types/rollcall';
 
 export async function loader({ params }: Route.LoaderArgs) {
@@ -15,6 +17,8 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   if (!id) return { event: null };
   try {
     const event = await getEvent(id);
+    queryClient.setQueryData(['event', id], event);
+    await warmOrgTheme(queryClient, event.organization);
     return { event };
   } catch {
     return { event: null };
