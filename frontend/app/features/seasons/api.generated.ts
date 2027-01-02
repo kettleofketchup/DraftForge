@@ -212,6 +212,15 @@ export const ResultRequestSchema = z
   .strict();
 export type ResultRequest = z.infer<typeof ResultRequestSchema>;
 
+export const SaveAsTemplateSchema = z
+  .object({
+    name: z.string().min(1).max(64),
+    description: z.string().max(500),
+    is_default: z.boolean(),
+  })
+  .strict();
+export type SaveAsTemplate = z.infer<typeof SaveAsTemplateSchema>;
+
 export const ScheduleGenerateSchema = z
   .object({ round: z.union([z.number().int().gte(1).lte(64), z.null()]) })
   .strict();
@@ -261,6 +270,7 @@ export const SeasonCreateSchema = z
       z.literal(8),
     ]),
     playoff_best_of: z.union([z.literal(1), z.literal(3), z.literal(5)]),
+    template_id: z.union([z.number().int().gte(1), z.null()]),
     name: z.string().max(100),
     description: z.string().max(10000),
     registration_opens_at: z.union([
@@ -298,6 +308,98 @@ export const SeasonSettingsOutSchema = z
   .object({ enabled: z.boolean() })
   .strict();
 export type SeasonSettingsOut = z.infer<typeof SeasonSettingsOutSchema>;
+
+export const SeasonTemplateOutSchema = z
+  .object({
+    roster_min: z.number().int(),
+    roster_max: z.number().int(),
+    team_mmr_total_cap: z.union([z.number().int(), z.null()]),
+    player_mmr_cap: z.union([z.number().int(), z.null()]),
+    format: z.enum(['single_round_robin', 'double_round_robin', 'swiss']),
+    swiss_rounds: z.union([z.number().int(), z.null()]),
+    match_best_of: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    points_model: z.enum(['game_points', 'three_one_zero']),
+    tiebreakers: z.array(
+      z.enum([
+        'head_to_head',
+        'game_diff',
+        'game_wins',
+        'buchholz_or_sb',
+        'coin_flip_seed',
+      ]),
+    ),
+    match_weekday: z.number().int(),
+    match_time: z.string().time(),
+    timezone: z.string(),
+    reschedule_window_days: z.number().int(),
+    playoff_size: z.union([
+      z.literal(0),
+      z.literal(2),
+      z.literal(4),
+      z.literal(8),
+    ]),
+    playoff_best_of: z.union([z.literal(1), z.literal(3), z.literal(5)]),
+    pk: z.number().int(),
+    league_id: z.number().int(),
+    name: z.string(),
+    description: z.string(),
+    is_default: z.boolean(),
+    created_at: z.string().datetime({ offset: true }),
+    updated_at: z.string().datetime({ offset: true }),
+  })
+  .strict();
+export type SeasonTemplateOut = z.infer<typeof SeasonTemplateOutSchema>;
+
+export const SeasonTemplateListOutSchema = z
+  .object({ results: z.array(SeasonTemplateOutSchema) })
+  .strict();
+export type SeasonTemplateListOut = z.infer<typeof SeasonTemplateListOutSchema>;
+
+export const SeasonTemplateWriteSchema = z
+  .object({
+    roster_min: z.number().int().gte(1).lte(50),
+    roster_max: z.number().int().gte(1).lte(50),
+    team_mmr_total_cap: z.union([
+      z.number().int().gte(1).lte(500000),
+      z.null(),
+    ]),
+    player_mmr_cap: z.union([z.number().int().gte(1).lte(20000), z.null()]),
+    format: z.enum(['single_round_robin', 'double_round_robin', 'swiss']),
+    swiss_rounds: z.union([z.number().int().gte(1).lte(31), z.null()]),
+    match_best_of: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    points_model: z.enum(['game_points', 'three_one_zero']),
+    tiebreakers: z.union([
+      z
+        .array(
+          z.enum([
+            'head_to_head',
+            'game_diff',
+            'game_wins',
+            'buchholz_or_sb',
+            'coin_flip_seed',
+          ]),
+        )
+        .min(1)
+        .max(5),
+      z.null(),
+    ]),
+    match_weekday: z.number().int().gte(0).lte(6),
+    match_time: z.string().time(),
+    timezone: z.union([z.string().max(50), z.null()]),
+    reschedule_window_days: z.number().int().gte(0).lte(14),
+    playoff_size: z.union([
+      z.literal(0),
+      z.literal(2),
+      z.literal(4),
+      z.literal(8),
+    ]),
+    playoff_best_of: z.union([z.literal(1), z.literal(3), z.literal(5)]),
+    name: z.string().min(1).max(64),
+    description: z.string().max(500),
+    is_default: z.boolean(),
+  })
+  .strict();
+export type SeasonTemplateWrite = z.infer<typeof SeasonTemplateWriteSchema>;
 
 export const SeasonUpdateSchema = z
   .object({
@@ -664,6 +766,9 @@ export const SeasonApiSchema = z
     division: DivisionOutSchema,
     season_detail: SeasonDetailSchema,
     season_list: SeasonListOutSchema,
+    template_write: SeasonTemplateWriteSchema,
+    save_as_template: SaveAsTemplateSchema,
+    template_list: SeasonTemplateListOutSchema,
     member_ref: MemberRefSchema,
     team_registration: TeamRegistrationSchema,
     member_add: MemberAddSchema,

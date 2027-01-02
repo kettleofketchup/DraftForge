@@ -1,0 +1,1 @@
+- League admins can keep season templates through the API: reusable rosters, format, schedule and playoff settings.

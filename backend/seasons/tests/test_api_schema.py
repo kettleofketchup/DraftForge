@@ -33,6 +33,10 @@ class SeasonApiSchemaTest(SimpleTestCase):
             "TeamDecision",
             "SeasonTeamOut",
             "EligibleUsersOut",
+            "SeasonTemplateWrite",
+            "SeasonTemplateOut",
+            "SeasonTemplateListOut",
+            "SaveAsTemplate",
         ):
             self.assertIn(name, definitions)
         self.assertEqual(definitions["SeasonDetail"]["additionalProperties"], False)
@@ -42,6 +46,10 @@ class SeasonApiSchemaTest(SimpleTestCase):
         self.assertEqual(
             definitions["TeamRegistration"]["properties"]["name"]["maxLength"], 64
         )
+        for name in ("SeasonTemplateWrite", "SaveAsTemplate"):
+            properties = definitions[name]["properties"]
+            self.assertEqual(properties["name"]["maxLength"], 64)
+            self.assertEqual(properties["description"]["maxLength"], 500)
 
     def test_export_runs_without_django(self) -> None:
         env = {k: v for k, v in os.environ.items() if k != "DJANGO_SETTINGS_MODULE"}

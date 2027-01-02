@@ -13,6 +13,8 @@ from seasons.api_schemas import (
     SeasonMatchOut,
     SeasonSettingsOut,
     SeasonTeamOut,
+    SeasonTemplateListOut,
+    SeasonTemplateOut,
     StandingsOut,
 )
 from seasons.models import Division, RescheduleProposal, SeasonGame, SeasonMatch
@@ -37,11 +39,14 @@ from seasons.tests.test_permissions_matrix import (
     propose_url,
     report_url,
     respond_url,
+    save_as_url,
     season_url,
     seasons_url,
     settings_url,
     team_url,
     teams_url,
+    template_url,
+    templates_url,
 )
 
 CONTRACT_ROLES: tuple[str, ...] = ("anon", "member", "captain", "staff", "league_admin")
@@ -86,6 +91,23 @@ class SeasonApiContractTest(MatrixCase):
         TypeAdapter(list[DivisionOut]).validate_python(response.json())
         response = self.client_for("league_admin").get(settings_url(self.league))
         SeasonSettingsOut.model_validate(response.json())
+
+    def test_template_responses_match_models(self) -> None:
+        client = self.client_for("league_admin")
+        created = client.post(
+            templates_url(self.league), {"name": "Contract"}, format="json"
+        )
+        template = SeasonTemplateOut.model_validate(created.json())
+        replaced = client.put(
+            template_url(self.league, template.pk), {"name": "New"}, format="json"
+        )
+        SeasonTemplateOut.model_validate(replaced.json())
+        saved = client.post(save_as_url(self.season), {"name": "Saved"}, format="json")
+        SeasonTemplateOut.model_validate(saved.json())
+        listed = SeasonTemplateListOut.model_validate(
+            client.get(templates_url(self.league)).json()
+        )
+        self.assertEqual([t.name for t in listed.results], ["New", "Saved"])
 
     def test_extra_or_missing_field_fails(self) -> None:
         data = self.client_for("anon").get(season_url(self.season)).json()
