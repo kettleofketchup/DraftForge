@@ -1,0 +1,1 @@
+- An event's Discord tab now shows a DM that Discord refused as "Failed" with the reason, such as the member sharing no server with the bot, instead of "Pending" (#1407).

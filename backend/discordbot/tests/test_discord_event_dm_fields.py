@@ -5,7 +5,14 @@ from django.utils import timezone
 
 from app.models import CustomUser
 from discordbot.admin import DiscordEventDMAdmin
-from discordbot.models import DiscordEvent, DiscordEventDM, DMType
+from discordbot.models import (
+    DiscordDM,
+    DiscordEvent,
+    DiscordEventDM,
+    DMKind,
+    DMStatus,
+    DMType,
+)
 from discordbot.serializers_discord_event import DiscordEventDMSerializer
 from events.models import Event
 from org.models import Organization, OrgUser
@@ -44,6 +51,22 @@ class DiscordEventDMFieldsTest(TestCase):
         self.assertEqual(data["dm_type_display"], "Signup Reminder")
         for name in REMOVED_FIELDS:
             self.assertNotIn(name, data)
+
+    def test_serializer_reports_the_ledger_outcome(self) -> None:
+        self.dm.ledger_entry = DiscordDM.objects.create(
+            kind=DMKind.SIGNUP_REMINDER,
+            idempotency_key="refused",
+            status=DMStatus.FAILED,
+            error_code=50278,
+        )
+        data = DiscordEventDMSerializer(self.dm).data
+        self.assertEqual(data["status"], "failed")
+        self.assertEqual(data["error_code"], 50278)
+
+    def test_serializer_without_a_ledger_row_has_no_outcome(self) -> None:
+        data = DiscordEventDMSerializer(self.dm).data
+        self.assertIsNone(data["status"])
+        self.assertIsNone(data["error_code"])
 
     def test_admin_does_not_reference_response_fields(self) -> None:
         for name in REMOVED_FIELDS:
