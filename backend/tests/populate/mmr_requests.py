@@ -11,8 +11,8 @@ from typing import Any
 
 from django.db import transaction
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from common.game import GameType
 from league.models import League, LeagueUser
 from org.mmr import LEAGUE_GAME

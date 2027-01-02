@@ -31,7 +31,7 @@ from typing import Any
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from lobby import broadcast, states
 from lobby.models import GameLobby, GameLobbyEvent
 from lobby.schemas import LobbyEvent, LobbyView

@@ -2,8 +2,8 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_model, invalidate_obj
 from events.eligibility.store import refresh_members_eligibility
 from league.models import League
 from org.discord_names import PER_OBJECT_INVALIDATION_MAX

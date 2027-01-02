@@ -8,8 +8,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit, invalidate_obj
 from league.mmr_sync import league_mmr_seeds
 from league.models import League, LeagueLog, LeagueUser
 from league.permissions import has_league_admin_access

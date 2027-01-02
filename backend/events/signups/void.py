@@ -5,7 +5,7 @@ from typing import Any
 
 from django.db import transaction
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from events import discord as events_discord
 from events.constants import EventState, SignupAction, SignupStatus
 from events.eligibility import clear_eligibility, evaluate_signup, stamp_eligibility

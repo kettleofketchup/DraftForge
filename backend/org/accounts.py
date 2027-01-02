@@ -3,8 +3,8 @@ from collections.abc import Callable
 from django.db.models import Model, Q
 from django.utils import timezone
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from discordbot.models import DiscordEventDM
 from league.mmr import merge_league_users
 from league.models import LeagueUser

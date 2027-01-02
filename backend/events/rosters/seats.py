@@ -10,7 +10,7 @@ from typing import Literal
 from django.db import transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from events import discord as events_discord
 from events.constants import (
     SEAT_HOLDING_STATUSES,

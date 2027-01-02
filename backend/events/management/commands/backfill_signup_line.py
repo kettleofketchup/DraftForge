@@ -4,7 +4,7 @@ from django.apps import apps
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from app.cache_utils import invalidate_model
+from common.cache_utils import invalidate_model
 from events.models import EventSignup
 from events.signups.line_backfill import backfill_signup_line
 

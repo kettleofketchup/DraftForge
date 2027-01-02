@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import models, router, transaction
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from draft.catalogs.schemas import DraftConfiguration
 from draft.catalogs.validation import validate_snapshot
 from draft.services.configuration.errors import ConfigurationError

@@ -44,10 +44,10 @@ invalidate_all()
 When writes happen inside `transaction.atomic()`, signal handlers, or `@transaction.atomic` decorators,
 cacheops `invalidate_obj()` may fire before data is committed — causing stale cache reads.
 
-Use the `invalidate_after_commit` utility from `app/cache_utils.py`:
+Use the `invalidate_after_commit` utility from `common/cache_utils.py`:
 
 ```python
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 
 # Inside a transaction — invalidation deferred until commit
 with transaction.atomic():
@@ -117,7 +117,7 @@ class DraftRound(models.Model):
 ```python
 from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 
 @receiver(post_save, sender=DraftRound)
 def invalidate_draft_cache(sender, instance, **kwargs):

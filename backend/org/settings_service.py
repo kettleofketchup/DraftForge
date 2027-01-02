@@ -3,8 +3,8 @@ from collections.abc import Mapping
 from django.conf import settings
 from django.db import transaction
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from org import settings_constants
 from org.models import Organization, OrgLog, OrgSettings
 from org.settings_constants import StaffOverridePolicy

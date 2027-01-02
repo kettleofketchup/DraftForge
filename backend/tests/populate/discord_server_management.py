@@ -7,8 +7,8 @@ from django.db.models import QuerySet
 from django.utils import timezone
 from social_django.models import UserSocialAuth
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_obj
 from discordbot.models import (
     DiscordManagedCategory,
     DiscordManagedChannel,

@@ -15,8 +15,8 @@ permission matrix on the Danger Zone UI.
 
 from django.utils import timezone
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_obj
 from org.contributions.kinds import ContributionKind
 from org.contributions.services import award_entry
 from org.models import ContributionEntry, Organization

@@ -48,7 +48,7 @@ django.setup()
 from django.db import transaction  # noqa: E402
 from django.db.models import Max  # noqa: E402
 
-from app.cache_utils import invalidate_after_commit  # noqa: E402
+from common.cache_utils import invalidate_after_commit  # noqa: E402
 from discordbot.models import DiscordEvent  # noqa: E402
 from events.constants import EventState, SignupAction, SignupStatus  # noqa: E402
 from events.event_lifecycle import cancel_event  # noqa: E402

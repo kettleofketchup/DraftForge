@@ -21,8 +21,8 @@ from typing import Any, Final
 
 from django.db import transaction
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_obj
 from common.game import GameType
 from draft.models import Draft, DraftHistoryRun, DraftRound, TeamDraftState
 from draft.services.team_history import commit_draft_pick, import_uncaptured_rounds

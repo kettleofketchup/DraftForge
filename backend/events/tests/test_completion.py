@@ -258,7 +258,7 @@ class CloseEventTest(CompletionTestBase):
                 seen.append(obj.state)
 
         with (
-            patch("app.cache_utils._cacheops_invalidate_obj", side_effect=record),
+            patch("common.cache_utils._cacheops_invalidate_obj", side_effect=record),
             self.captureOnCommitCallbacks(execute=True),
         ):
             close_event(self.ev, new_state=EventState.COMPLETED, source="admin")

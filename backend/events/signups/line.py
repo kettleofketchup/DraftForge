@@ -20,7 +20,7 @@ from django.db.models import (
 from django.db.models.functions import RowNumber
 from django.utils import timezone
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from events.constants import LINE_EXCLUDED_STATUSES, RosterPlacement, SignupStatus
 from events.exceptions import ImmutableFieldError
 from telemetry.logging import get_logger

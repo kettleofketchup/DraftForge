@@ -4,8 +4,8 @@ from typing import Any
 from django.db import transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_obj
 from common.game import GameType
 from events.constants import EventState
 from events.models import Event

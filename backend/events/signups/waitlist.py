@@ -2,7 +2,7 @@
 
 from django.db import transaction
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from events import discord as events_discord
 from events.constants import SignupAction, SignupStatus
 from events.models import EventSignup

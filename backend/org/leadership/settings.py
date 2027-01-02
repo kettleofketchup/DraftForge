@@ -7,8 +7,8 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from org.leadership.constants import (
     BOOL_SETTINGS,
     EDITABLE_SETTINGS_FIELDS,

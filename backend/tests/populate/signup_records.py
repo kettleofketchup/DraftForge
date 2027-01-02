@@ -6,8 +6,8 @@ from typing import Any
 from django.db import transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_model, invalidate_obj
 from events.constants import ActorRole, EventState, SignupMeans
 from events.models import Event, EventRepeater, EventSignup, SignupLedgerEntry
 from events.signups.ledger import SignupActor

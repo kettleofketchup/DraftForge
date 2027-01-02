@@ -112,7 +112,7 @@ class OrgFeatureServiceTest(TestCase):
             ).exists()
         )
 
-    @patch("app.cache_utils._cacheops_invalidate_obj")
+    @patch("common.cache_utils._cacheops_invalidate_obj")
     def test_change_invalidates_org_cache_on_commit(
         self, invalidate: MagicMock
     ) -> None:

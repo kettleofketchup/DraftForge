@@ -6,7 +6,7 @@ from django.db import models, transaction
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
-from app.cache_utils import invalidate_obj
+from common.cache_utils import invalidate_obj
 from common.game import GameType
 from events.constants import PROOF_MAX_AGE_DAYS_DEFAULT
 from org.log_actions import ORG_LOG_ACTION_CHOICES

@@ -7,8 +7,8 @@ from django.core.exceptions import ValidationError
 from django.db import models, router
 from django.db.models import QuerySet
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from tournament.fields import RecordedRosterManyToManyField
 from tournament.models.game import Game
 from tournament.models.tournament import Tournament

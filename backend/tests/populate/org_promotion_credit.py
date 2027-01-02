@@ -8,8 +8,8 @@ from zoneinfo import ZoneInfo
 from django.db import models, transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_model, invalidate_obj
 from events.constants import EventState
 from events.models import Event
 from org.features import FeatureKey, set_org_feature

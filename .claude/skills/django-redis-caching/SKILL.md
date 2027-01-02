@@ -47,7 +47,7 @@ def list(self, request, *args, **kwargs):
 **Preferred: `invalidate_after_commit`** — use inside transactions, signal handlers, or anywhere writes may be deferred:
 
 ```python
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 
 with transaction.atomic():
     user.nickname = "New"
@@ -89,7 +89,7 @@ When modifying data, invalidate these related caches:
 ## Key Principles
 
 1. **Invalidate on Write**: Always invalidate related caches after mutations
-2. **Use `invalidate_after_commit`**: Default to deferred invalidation in transactions — see `app/cache_utils.py`
+2. **Use `invalidate_after_commit`**: Default to deferred invalidation in transactions — see `common/cache_utils.py`
 3. **Monitor Dependencies**: Use `@cached_as(Model1, Model2, ...)` to auto-invalidate
 4. **Use Specific Keys**: Include request path or pk in cache keys
 5. **Keep Fresh for Detail**: Use `keep_fresh=True` for single-object retrieval

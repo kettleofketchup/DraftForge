@@ -3,8 +3,8 @@ from enum import StrEnum
 
 from django.db.models import Q
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_obj
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
 from tournament.models import Tournament

@@ -13,7 +13,7 @@ from rest_framework.decorators import (
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from common.internal_api.auth import InternalServiceAuth, IsInternalService
 from draft.catalogs.validation import ConfigurationError
 from draft.models import HeroDraft

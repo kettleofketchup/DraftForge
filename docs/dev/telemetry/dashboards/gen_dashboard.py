@@ -407,7 +407,7 @@ def system_panels(system: str) -> dict[str, v2.Panel]:
 def cache_invalidation_panels() -> dict[str, v2.Panel]:
     """Extra panels surfaced inside the `cache` system row.
 
-    Cache invalidations are emitted by `app.cache_utils.invalidate_obj`
+    Cache invalidations are emitted by `common.cache_utils.invalidate_obj`
     (event=cache_invalidate, per-row) and `.invalidate_model`
     (event=cache_invalidate_model, model-wide). Spotting eviction
     spikes by class is the fastest way to catch regressions where a

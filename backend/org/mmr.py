@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import Model, Prefetch
 from django.utils import timezone
 
-from app.cache_utils import invalidate_after_commit, invalidate_model, invalidate_obj
+from common.cache_utils import invalidate_after_commit, invalidate_model, invalidate_obj
 from common.game import GameType
 from league.mmr_sync import sync_league_mmrs_from_org
 from org.api_connections.mutations import (

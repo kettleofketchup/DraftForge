@@ -28,8 +28,8 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Exists, OuterRef, QuerySet
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser, GameType
+from common.cache_utils import invalidate_after_commit
 from lobby import broadcast, refs, states
 from lobby.models import GameLobby
 from lobby.passwords import generate_password

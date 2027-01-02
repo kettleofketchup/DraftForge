@@ -2,8 +2,8 @@ from collections.abc import Iterable
 
 from django.db import models, router, transaction
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_obj
 from draft.services.configuration.persistence import (
     PROTECTED_FIELDS,
     HeroDraftQuerySet,

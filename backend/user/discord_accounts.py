@@ -23,8 +23,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Model
 from social_django.models import UserSocialAuth
 
-from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit, invalidate_obj
 from discordbot.server_management.hooks import (
     enqueue_on_commit,
     managed_org_ids_for_user,

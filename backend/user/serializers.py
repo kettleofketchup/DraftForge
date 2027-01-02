@@ -5,8 +5,8 @@ from django.db.models import Q
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from events.eligibility.steam import (
     STEAM_ACCOUNT_ID_RANGE,
     apply_admin_steam_account_id,

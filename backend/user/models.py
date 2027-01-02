@@ -9,7 +9,7 @@ from django.conf import settings
 from django.db import models
 from django.utils.module_loading import import_string
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 
 if TYPE_CHECKING:
     from app.models import CustomUser

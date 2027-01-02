@@ -12,8 +12,8 @@ from typing import Any
 from django.db import transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser, GameType
+from common.cache_utils import invalidate_model, invalidate_obj
 from events.constants import EventState
 from events.models import Event, EventSignup
 from org.models import Organization, OrgUser, PlayerDotaProfile

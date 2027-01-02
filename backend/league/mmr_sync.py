@@ -7,7 +7,7 @@ from typing import Literal
 from django.db import transaction
 from django.db.models import F, Max
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from league.models import LeagueUser
 from steam.models import LeaguePlayerStats
 from telemetry.logging import get_logger

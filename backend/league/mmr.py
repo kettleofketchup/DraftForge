@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from django.db import transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from league.models import LeagueLog, LeagueUser
 from org.mmr import LEAGUE_GAME, invalidate_org_user_tournaments, validate_org_mmr
 from org.mmr_requests.permissions import may_verify_league_mmr

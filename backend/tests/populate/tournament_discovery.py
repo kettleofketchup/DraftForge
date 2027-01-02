@@ -5,8 +5,8 @@ Tournament 906's source event (org 32, keyed by name) is SIGNUPS_OPEN.
 Used by frontend/tests/playwright/e2e/tournaments/discovery.spec.ts.
 """
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_obj
 from events.constants import EventState
 from events.models import Event
 from league.models import League

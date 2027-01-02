@@ -10,8 +10,8 @@ from zoneinfo import ZoneInfo
 from django.db import models, transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from draft.services.configuration.registry import RegistrySubject, registry_for_subject
 from draft.services.configuration.resolution import (
     owner_configuration_values,

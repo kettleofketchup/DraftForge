@@ -4,8 +4,8 @@ from django.conf import settings
 from django.db import models
 from django.db.models import QuerySet
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_obj
 from common.game import GameType
 from lobby.passwords import generate_password
 from tournament.choices import (

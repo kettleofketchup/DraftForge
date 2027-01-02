@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import models, router, transaction
 
-from app.cache_utils import invalidate_obj
+from common.cache_utils import invalidate_obj
 from tournament.models.game_lineup import LineupStatus
 from tournament.services.game_lifecycle import (
     LIFECYCLE_FIELDS,

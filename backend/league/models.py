@@ -1,6 +1,6 @@
 from django.db import models
 
-from app.cache_utils import invalidate_obj
+from common.cache_utils import invalidate_obj
 from league.log_actions import LEAGUE_LOG_ACTION_CHOICES
 from league.models_rating import (
     LeagueMatch,  # noqa: F401

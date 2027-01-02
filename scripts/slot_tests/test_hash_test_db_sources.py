@@ -64,7 +64,7 @@ POPULATE_GLOBS = (
 )
 # Imported by populate but never change the rows it writes.
 NOT_DATA = {
-    "app/cache_utils.py": "cache invalidation only",
+    "common/cache_utils.py": "cache invalidation only",
     "discordbot/permissions/reader.py": "snapshot cache keys only",
 }
 

@@ -1,7 +1,7 @@
 import json
 
-from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_model, invalidate_obj
 from draft.models import DraftCheckpoint, DraftRound
 from tests.immutable_history import validate_test_connection
 from tournament.models import Team

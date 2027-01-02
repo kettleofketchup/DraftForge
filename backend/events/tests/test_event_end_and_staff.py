@@ -11,8 +11,8 @@ from django.test import RequestFactory, SimpleTestCase, TransactionTestCase
 from django.utils import timezone as tz
 from rest_framework.test import APIClient
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_obj
 from events.constants import EventState, RepeatFrequency
 from events.models import Event, EventRepeater
 from events.repeater import REPEATER_CREATE_COPY_FIELDS
