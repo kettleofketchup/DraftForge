@@ -48,12 +48,10 @@ import { useDebouncedValue } from '~/hooks/useDebouncedValue';
 import { useEventRepeaters, useEvents } from '~/hooks/useEvent';
 import { useIsOrganizationStaff } from '~/hooks/usePermissions';
 
-/** Skeleton loader for event cards */
 const EventCardSkeleton = () => (
   <div className="animate-pulse bg-base-300 rounded-lg p-6 h-40" />
 );
 
-/** Grid of skeleton cards */
 const EventGridSkeleton = ({ count = 6 }: { count?: number }) => (
   <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
     {Array.from({ length: count }).map((_, index) => (
@@ -62,7 +60,6 @@ const EventGridSkeleton = ({ count = 6 }: { count?: number }) => (
   </div>
 );
 
-/** Empty state when no events found */
 const EmptyEvents = ({ hasFilter }: { hasFilter: boolean }) => (
   <div className="flex flex-col items-center justify-center py-16 text-base-content/60">
     <CalendarDays className="w-16 h-16 mb-4 opacity-50" />
@@ -75,7 +72,6 @@ const EmptyEvents = ({ hasFilter }: { hasFilter: boolean }) => (
   </div>
 );
 
-/** Individual event card */
 function EventCard({ event }: { event: EventListItem }) {
   const scheduledDate = new Date(event.scheduled_at);
   const formattedDate = scheduledDate.toLocaleDateString(undefined, {
@@ -309,7 +305,6 @@ export default function EventsPage() {
   );
   const [sortBy, setSortBy] = useState<string>('closest');
 
-  // Map sort UI values to backend ordering params
   const SORT_TO_ORDERING: Record<string, string> = {
     closest: 'closest',
     'date-desc': '-scheduled_at',
@@ -318,7 +313,6 @@ export default function EventsPage() {
     name: 'name',
   };
 
-  // Fetch events with all filters as backend query params
   const { data: events, isLoading } = useEvents({
     ...(selectedOrgIdNum ? { organization: selectedOrgIdNum } : {}),
     ...(debouncedSearch ? { search: debouncedSearch } : {}),
