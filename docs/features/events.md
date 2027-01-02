@@ -58,6 +58,34 @@ Recurring events automatically generate individual events based on the schedule,
 
 For Dota 2 the configuration includes the hosted-lobby settings (off, manual or automatic lobbies; match start; region; the lobby info DM) and the **lobby password**: fixed (typed by staff on the series or event) or random (generated once per event). Every lobby of an event uses its one password; registered players (approved or confirmed signups, or rostered on a team) see it on the event page ahead of time. Each event copies these settings onto its tournament. See [Dota 2 lobbies: Event lobby passwords](planned/dota-lobbies.md#event-lobby-passwords).
 
+### My events on the home page
+
+Signed-in organization staff see a **My events** panel at the top of the home page, above the marketing content. It lists the active events (`upcoming`, `signups_open`, `roll_call`, `in_progress`) of every organization where they are owner, admin or staff, plus events in leagues they admin or staff. Everyone else, including a host or helper with no such role, sees the home page without the panel. Site admins see it only for organizations and leagues where they hold a role. See [who gets which buttons](../dev/auth/roles.md#my-events-panel-home-page).
+
+Each row shows the event's organization, start time, state and signup counts. It also marks an event past its start or end time, signups waiting for approval, and a planned signup opening. One button takes the event's next step:
+
+| State | Button | What it does |
+|---|---|---|
+| `upcoming` | **Open Signups** | Opens signups at once, with no confirmation |
+| `signups_open` | **Start Roll Call** | Asks for confirmation, then goes to the roll call page |
+| `roll_call` | **Open Roll Call** | Goes to the roll call page |
+| `in_progress`, viewer may complete it | **Complete** | Asks for confirmation, then [completes the event](#completing-an-event) |
+| `in_progress`, viewer may not complete it | **Open Tournament** | Goes to the tournament; no button if the event has none |
+
+!!! note "Open Signups overrides a planned opening"
+    If the event is set to open signups automatically later, pressing **Open Signups** opens them now.
+
+The panel shows at most 5 events, in this order:
+
+1. Events that have not started yet and are scheduled within 24 hours of now, before or after.
+2. Events past their end time, in roll call, or started within the last 24 hours.
+3. Events with signups waiting for approval.
+4. All other active events.
+
+Within each group, the event scheduled closest to now comes first. When there are more than 5, **See all events** links to the full list.
+
+Organization staff can also **Edit** an event from its row. With no active events, the panel offers **Create Event** to organization staff. Cancel, Delete and Reopen stay on the event page, which the event's name links to.
+
 ### Organization Event Defaults
 
 Org admins configure default settings per organization in the **New Event Defaults** sections of the [organization settings modal](organization-settings.md#the-settings-modal), opened from the cog in the organization header. Org staff who are not admins cannot edit them. When creating new events, the form pre-fills from these defaults — no need to re-enter Discord channels, tournament config, or approval settings each time.
@@ -419,6 +447,7 @@ See [Roll Call](events/roll-call.md) for the dedicated roll call feature documen
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/api/events/` | List events (filterable by org, state). `stale_before=<ISO 8601>` keeps events whose `coalesce(ends_at, scheduled_at)` is earlier; `400` if it doesn't parse. |
+| GET | `/api/events/managed/` | Active events the signed-in viewer may manage through an organization or league role, at most 5; `has_more` says whether there are others. Never cached. See [My events on the home page](#my-events-on-the-home-page). |
 | POST | `/api/events/` | Create event (org staff only) |
 | GET | `/api/events/{id}/` | Event detail |
 | POST | `/api/events/{id}/signup/` | Canonical signup. Body: `{"intent": "rsvp" \| "tentative", "profile": {...SignupInputPatch}}`. Replaces the deleted `/rsvp/` and `/tentative/` actions. |

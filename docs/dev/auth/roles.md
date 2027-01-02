@@ -116,6 +116,33 @@ The five entry points locked by `e2e/auth/create-gates.spec.ts`.
   plus the organizations of leagues the user admins or staffs
   (`org/membership.py`). Tournaments from those organizations list first.
 
+## My Events Panel (home page)
+
+Who sees the [My events panel](../../features/events.md#my-events-on-the-home-page)
+and which buttons it offers. The data comes from `GET /api/events/managed/`
+(`backend/events/managed.py`).
+
+| Role | Panel | Edit | Complete | Create |
+| ---- | :---: | :--: | :------: | :----: |
+| Org owner, org admin | ✓ | ✓ | ✓ | ✓ |
+| Org staff | ✓ | ✓ | ✗ | ✓ |
+| League admin, league staff | ✓ | ✗ | ✗ | ✗ |
+| Site admin with an org or league role | ✓ | ✓ | ✓ | org role only |
+| Site admin with no such role | ✗ | ✗ | ✗ | ✗ |
+| Event host or helper, promoter, org member, anonymous | ✗ | ✗ | ✗ | ✗ |
+
+- The [site-admin cascade](#site-admin-cascade) does not open the panel or add
+  events to it. It only adds Edit and Complete on the events a real role
+  already lists.
+- Everyone who sees the panel gets the other next-step buttons (Open Signups,
+  Start Roll Call, Open Roll Call, Open Tournament) on its events.
+- Create is offered only when the panel has no active events, for
+  organizations where the viewer is owner, admin or staff.
+- **Departed members:** someone who has left an organization (an inactive
+  `OrgUser`) loses what its staff role and its leagues' roles gave them here,
+  even if they are still listed in those roles. The organization's owner and
+  admins keep access.
+
 ## Edit + Bracket Matrix
 
 The ten entry points locked by `e2e/auth/edit-and-bracket-gates.spec.ts`.
