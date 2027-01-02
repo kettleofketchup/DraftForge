@@ -94,7 +94,7 @@ writing `frontend/app/features/<feature>/api.generated.ts`. Then:
 just py::gen-lobby-api           # commit the .generated.ts with the model change
 ```
 
-Add `just py::gen-lobby-api --check` beside the message-types step in the `unit` job of
+Add `just py::gen-lobby-api --check` beside the message-types step in the `checks` job of
 `.github/workflows/unit-tests.yml` (that job has the poetry venv and node). Not
 `just/ci.just`; those recipes run without `.venv`.
 
