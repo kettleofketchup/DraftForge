@@ -201,7 +201,11 @@ function formToWire(values: SeasonFormValues) {
 }
 
 export function toSeasonCreate(values: SeasonFormValues): SeasonCreate {
-  return SeasonCreateSchema.parse({ ...formToWire(values), tiebreakers: null });
+  return SeasonCreateSchema.parse({
+    ...formToWire(values),
+    tiebreakers: null,
+    template_id: null,
+  });
 }
 
 export const SeasonUpdatePatchSchema = SeasonUpdateSchema.partial();

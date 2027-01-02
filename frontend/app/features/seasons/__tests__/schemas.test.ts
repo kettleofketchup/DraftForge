@@ -5,8 +5,10 @@ import {
   SeasonMatchListSchema,
   SeasonTeamListSchema,
   StandingsOutSchema,
+  seasonFormDefaults,
   seasonFormFromDetail,
   toDate,
+  toSeasonCreate,
   toSeasonUpdate,
 } from '../schemas';
 import {
@@ -38,6 +40,12 @@ describe('season schemas', () => {
         season,
       ),
     ).toEqual({ team_mmr_total_cap: null, player_mmr_cap: 6500 });
+  });
+
+  it('builds a create body without a template', () => {
+    const body = toSeasonCreate(seasonFormDefaults('UTC'));
+    expect(body.template_id).toBeNull();
+    expect(body.tiebreakers).toBeNull();
   });
 
   it('parses a season detail', () => {

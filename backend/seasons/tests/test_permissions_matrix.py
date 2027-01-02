@@ -19,6 +19,7 @@ from seasons.models import (
     SeasonMatch,
     SeasonTeam,
     SeasonTeamMember,
+    SeasonTemplate,
 )
 from seasons.tests.fixtures import (
     complete_round,
@@ -132,6 +133,13 @@ DIVISION_PATCH_ROWS: list[Row] = rows(ADMINS)
 DIVISION_DELETE_ROWS: list[Row] = rows(ADMINS, ok=204)
 
 
+TEMPLATE_LIST_ROWS: list[Row] = rows(ADMINS)
+TEMPLATE_CREATE_ROWS: list[Row] = rows(ADMINS, ok=201)
+TEMPLATE_PUT_ROWS: list[Row] = rows(ADMINS)
+TEMPLATE_DELETE_ROWS: list[Row] = rows(ADMINS, ok=204)
+SAVE_AS_TEMPLATE_ROWS: list[Row] = rows(ADMINS, ok=201)
+
+
 CAPTAIN_ROLES: set[str] = ADMINS | {"captain"}
 PICKER_ROLES: set[str] = ADMINS | {"member", "captain", "staff"}
 
@@ -149,6 +157,18 @@ def settings_url(league: League) -> str:
 
 def seasons_url(league: League) -> str:
     return f"/api/leagues/{league.pk}/seasons/"
+
+
+def templates_url(league: League) -> str:
+    return f"/api/leagues/{league.pk}/seasons/templates/"
+
+
+def template_url(league: League, template_id: int) -> str:
+    return f"{templates_url(league)}{template_id}/"
+
+
+def save_as_url(season: Season) -> str:
+    return f"/api/seasons/{season.pk}/save-as-template/"
 
 
 def season_url(season: Season) -> str:
@@ -390,6 +410,58 @@ class SeasonsMatrixTest(MatrixCase):
             format="json",
         )
         self.assertEqual(response.status_code, 404)
+
+
+class TemplatesMatrixTest(MatrixCase):
+    def fresh(self) -> SeasonTemplate:
+        return SeasonTemplate.objects.create(league=self.league, name=self.name())
+
+    def name(self) -> str:
+        return f"Template {SeasonTemplate.objects.count()}"
+
+    def test_list(self) -> None:
+        self.fresh()
+        self.assert_rows(
+            TEMPLATE_LIST_ROWS, lambda c: c.get(templates_url(self.league))
+        )
+
+    def test_create(self) -> None:
+        self.assert_rows(
+            TEMPLATE_CREATE_ROWS,
+            lambda c: c.post(
+                templates_url(self.league), {"name": self.name()}, format="json"
+            ),
+        )
+
+    def test_replace(self) -> None:
+        template = self.fresh()
+        self.assert_rows(
+            TEMPLATE_PUT_ROWS,
+            lambda c: c.put(
+                template_url(self.league, template.pk),
+                {"name": self.name()},
+                format="json",
+            ),
+        )
+
+    def test_delete(self) -> None:
+        self.assert_rows(
+            TEMPLATE_DELETE_ROWS,
+            lambda c: c.delete(template_url(self.league, self.fresh().pk)),
+        )
+
+    def test_save_as(self) -> None:
+        season = make_season(self.league, status="registration_open")
+        self.assert_rows(
+            SAVE_AS_TEMPLATE_ROWS,
+            lambda c: c.post(save_as_url(season), {"name": self.name()}, format="json"),
+        )
+
+    def test_unknown_league_404(self) -> None:
+        client = self.client_for("site_admin")
+        self.assertEqual(
+            client.get("/api/leagues/999999/seasons/templates/").status_code, 404
+        )
 
 
 class TeamsMatrixTest(MatrixCase):

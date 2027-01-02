@@ -24,6 +24,8 @@ from seasons.types import (
     SEASON_NAME_MAX,
     TEAM_NAME_MAX,
     TEAM_STATUS_REASON_MAX,
+    TEMPLATE_DESCRIPTION_MAX,
+    TEMPLATE_NAME_MAX,
     TIMEZONE_MAX,
     MatchBestOfLiteral,
     MatchStageLiteral,
@@ -68,6 +70,15 @@ SeasonName = Annotated[
 SeasonDescription = Annotated[
     str, StringConstraints(strict=True, max_length=SEASON_DESCRIPTION_MAX)
 ]
+TemplateName = Annotated[
+    str,
+    StringConstraints(
+        strict=True, strip_whitespace=True, min_length=1, max_length=TEMPLATE_NAME_MAX
+    ),
+]
+TemplateDescription = Annotated[
+    str, StringConstraints(strict=True, max_length=TEMPLATE_DESCRIPTION_MAX)
+]
 DivisionName = Annotated[
     str,
     StringConstraints(
@@ -79,6 +90,7 @@ Timezone = Annotated[
     StringConstraints(strict=True, strip_whitespace=True, max_length=TIMEZONE_MAX),
     AfterValidator(_valid_timezone),
 ]
+ObjectId = Annotated[StrictInt, Field(ge=1)]
 RosterSize = Annotated[StrictInt, Field(ge=1, le=50)]
 TeamMmrTotalCap = Annotated[StrictInt, Field(ge=1, le=500000)]
 PlayerMmrCap = Annotated[StrictInt, Field(ge=1, le=20000)]
@@ -98,13 +110,7 @@ class SeasonSchema(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class SeasonCreate(SeasonSchema):
-    name: SeasonName = ""
-    description: SeasonDescription = ""
-    registration_opens_at: AwareDatetime | None = None
-    registration_closes_at: AwareDatetime | None = None
-    roster_lock_at: AwareDatetime | None = None
-    season_starts_at: AwareDatetime | None = None
+class SeasonConfigIn(SeasonSchema):
     roster_min: RosterSize = 5
     roster_max: RosterSize = 7
     team_mmr_total_cap: TeamMmrTotalCap | None = None
@@ -120,6 +126,28 @@ class SeasonCreate(SeasonSchema):
     reschedule_window_days: WindowDays = 3
     playoff_size: PlayoffSizeLiteral = 0
     playoff_best_of: PlayoffBestOfLiteral = 3
+
+
+class SeasonCreate(SeasonConfigIn):
+    template_id: ObjectId | None = None
+    name: SeasonName = ""
+    description: SeasonDescription = ""
+    registration_opens_at: AwareDatetime | None = None
+    registration_closes_at: AwareDatetime | None = None
+    roster_lock_at: AwareDatetime | None = None
+    season_starts_at: AwareDatetime | None = None
+
+
+class SeasonTemplateWrite(SeasonConfigIn):
+    name: TemplateName
+    description: TemplateDescription = ""
+    is_default: StrictBool = False
+
+
+class SaveAsTemplate(SeasonSchema):
+    name: TemplateName
+    description: TemplateDescription = ""
+    is_default: StrictBool = False
 
 
 SEASON_NULLABLE_FIELDS: frozenset[str] = frozenset(
@@ -222,17 +250,7 @@ class ViewerBlock(SeasonSchema):
     roster_locked: bool
 
 
-class SeasonDetail(SeasonSchema):
-    pk: int
-    league_id: int
-    number: int
-    name: str
-    description: str
-    status: SeasonStatusLiteral
-    registration_opens_at: datetime | None
-    registration_closes_at: datetime | None
-    roster_lock_at: datetime | None
-    season_starts_at: datetime | None
+class SeasonConfigOut(SeasonSchema):
     roster_min: int
     roster_max: int
     team_mmr_total_cap: int | None
@@ -248,6 +266,33 @@ class SeasonDetail(SeasonSchema):
     reschedule_window_days: int
     playoff_size: PlayoffSizeLiteral
     playoff_best_of: PlayoffBestOfLiteral
+
+
+class SeasonTemplateOut(SeasonConfigOut):
+    pk: int
+    league_id: int
+    name: str
+    description: str
+    is_default: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class SeasonTemplateListOut(SeasonSchema):
+    results: list[SeasonTemplateOut]
+
+
+class SeasonDetail(SeasonConfigOut):
+    pk: int
+    league_id: int
+    number: int
+    name: str
+    description: str
+    status: SeasonStatusLiteral
+    registration_opens_at: datetime | None
+    registration_closes_at: datetime | None
+    roster_lock_at: datetime | None
+    season_starts_at: datetime | None
     divisions: list[DivisionOut]
     team_count: int
     current_round: int | None
@@ -305,7 +350,6 @@ DecisionReason = Annotated[
         strict=True, strip_whitespace=True, max_length=TEAM_STATUS_REASON_MAX
     ),
 ]
-ObjectId = Annotated[StrictInt, Field(ge=1)]
 
 
 class MemberRef(SeasonSchema):
@@ -588,6 +632,9 @@ class SeasonApi(SeasonSchema):
     division: DivisionOut
     season_detail: SeasonDetail
     season_list: SeasonListOut
+    template_write: SeasonTemplateWrite
+    save_as_template: SaveAsTemplate
+    template_list: SeasonTemplateListOut
     member_ref: MemberRef
     team_registration: TeamRegistration
     member_add: MemberAdd

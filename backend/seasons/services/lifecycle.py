@@ -13,6 +13,7 @@ from seasons import errors, types
 from seasons.api_schemas import (
     DivisionCreate,
     DivisionUpdate,
+    SeasonConfigIn,
     SeasonCreate,
     SeasonUpdate,
 )
@@ -24,6 +25,7 @@ from seasons.models import (
     Season,
     SeasonMatch,
     SeasonTeam,
+    SeasonTemplate,
 )
 from seasons.models.choices import (
     MatchStage,
@@ -32,6 +34,7 @@ from seasons.models.choices import (
     SeasonStatus,
     TeamStatus,
 )
+from seasons.models.config import SeasonConfigFields
 from seasons.services import playoffs, schedule
 from seasons.services.audit import Actor, actor_id, log_season
 from seasons.services.reschedule import supersede_pending_for
@@ -107,7 +110,7 @@ def default_tiebreakers(format: str) -> list[str]:
     return list(types.DEFAULT_TIEBREAKERS_ROUND_ROBIN)
 
 
-def _league_timezone(league: League) -> str:
+def league_timezone(league: League) -> str:
     if league.timezone in available_timezones():
         return league.timezone
     log.warning(
@@ -119,18 +122,30 @@ def _league_timezone(league: League) -> str:
     return "UTC"
 
 
-def _validate_config(season: Season) -> None:
-    if season.roster_min > season.roster_max:
+def config_values(source: SeasonConfigFields | SeasonConfigIn) -> dict[str, Any]:
+    return {field: getattr(source, field) for field in SeasonConfigIn.model_fields}
+
+
+def fill_config_defaults(obj: SeasonConfigFields, league: League) -> None:
+    obj.tiebreakers = list(obj.tiebreakers or default_tiebreakers(obj.format))
+    obj.timezone = obj.timezone or league_timezone(league)
+
+
+def validate_config(obj: SeasonConfigFields) -> None:
+    if obj.roster_min > obj.roster_max:
         raise errors.season_error(
             errors.INVALID_ROSTER_SIZE,
             "Minimum roster size cannot exceed the maximum.",
         )
-    if season.format == SeasonFormat.SWISS and not season.swiss_rounds:
+    if obj.format == SeasonFormat.SWISS and not obj.swiss_rounds:
         raise errors.season_error(
             errors.SWISS_ROUNDS_REQUIRED, "Swiss seasons need a number of rounds."
         )
-    if season.timezone not in available_timezones():
+    if obj.timezone not in available_timezones():
         raise errors.season_error(errors.INVALID_TIMEZONE, "Unknown timezone.")
+
+
+def validate_dates(season: Season) -> None:
     dates: list[datetime] = [
         value
         for value in (getattr(season, field) for field in DATE_ORDER)
@@ -144,32 +159,64 @@ def _validate_config(season: Season) -> None:
         )
 
 
+def _load_template(league: League, template_id: int | None) -> SeasonTemplate | None:
+    if template_id is None:
+        return None
+    template = SeasonTemplate.objects.filter(league=league, pk=template_id).first()
+    if template is None:
+        raise errors.season_error(
+            errors.UNKNOWN_TEMPLATE, "That template does not exist in this league."
+        )
+    return template
+
+
+def _create_config(
+    data: SeasonCreate, template: SeasonTemplate | None
+) -> dict[str, Any]:
+    requested = config_values(data)
+    if template is None:
+        return requested
+    sent = data.model_fields_set
+    values = config_values(template) | {
+        field: value for field, value in requested.items() if field in sent
+    }
+    if values["format"] != template.format and "tiebreakers" not in sent:
+        values["tiebreakers"] = None
+    return values
+
+
 def create_season(league: League, actor: Actor, data: SeasonCreate) -> Season:
-    values = data.model_dump()
     with transaction.atomic():
         LeagueSeasonSettings.objects.select_for_update().get_or_create(league=league)
+        template = _load_template(league, data.template_id)
         top = Season.objects.filter(league=league).aggregate(top=Max("number"))["top"]
         number = (top or 0) + 1
         season = Season(
             league=league,
             number=number,
             created_by=actor,
-            **{
-                k: v
-                for k, v in values.items()
-                if k not in {"name", "description", "tiebreakers", "timezone"}
-            },
+            name=data.name or f"Season {number}",
+            description=nh3.clean(data.description),
+            **{field: getattr(data, field) for field in DATE_ORDER},
+            **_create_config(data, template),
         )
-        season.name = values["name"] or f"Season {number}"
-        season.description = nh3.clean(values["description"])
-        season.tiebreakers = values["tiebreakers"] or default_tiebreakers(season.format)
-        season.timezone = values["timezone"] or _league_timezone(league)
-        _validate_config(season)
+        fill_config_defaults(season, league)
+        validate_config(season)
+        validate_dates(season)
         season.save()
         Division.objects.create(
             season=season, name=DEFAULT_DIVISION_NAME, order=0, is_default=True
         )
-        log_season(season, actor, SeasonLogAction.SEASON_CREATED)
+        log_season(
+            season,
+            actor,
+            SeasonLogAction.SEASON_CREATED,
+            details=(
+                {"template_id": template.pk, "template_name": template.name}
+                if template
+                else None
+            ),
+        )
     log.info(
         "season_created",
         system="seasons",
@@ -231,7 +278,8 @@ def update_season(season: Season, actor: Actor, data: SeasonUpdate) -> Season:
             and list(locked.tiebreakers) == default_tiebreakers(old_format)
         ):
             locked.tiebreakers = default_tiebreakers(locked.format)
-        _validate_config(locked)
+        validate_config(locked)
+        validate_dates(locked)
         if changes:
             locked.save()
             log_season(
@@ -285,7 +333,8 @@ def _check_transition(season: Season, to: str, now: datetime) -> None:
         )
     if to == SeasonStatus.REGISTRATION_OPEN:
         if season.status == SeasonStatus.DRAFT:
-            _validate_config(season)
+            validate_config(season)
+            validate_dates(season)
         elif SeasonMatch.objects.filter(season=season).exists():
             raise errors.season_error(
                 errors.BAD_TRANSITION,

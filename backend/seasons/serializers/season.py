@@ -4,6 +4,7 @@ from typing import Any
 from django.utils import timezone
 from rest_framework import serializers
 
+from seasons.api_schemas import SeasonConfigIn
 from seasons.models import Division, Season, SeasonTeam, SeasonTeamMember
 from seasons.permissions import can_manage, can_register, can_staff, is_captain
 from seasons.selectors import ACTIVE_TEAM_STATUSES, roster_locked
@@ -11,27 +12,13 @@ from seasons.serializers.match import team_slim
 from seasons.services.playoffs import season_champion
 from seasons.services.rounds import season_current_round, total_regular_rounds
 
-SEASON_CONFIG_FIELDS: tuple[str, ...] = (
+DATE_FIELDS: tuple[str, ...] = (
     "registration_opens_at",
     "registration_closes_at",
     "roster_lock_at",
     "season_starts_at",
-    "roster_min",
-    "roster_max",
-    "team_mmr_total_cap",
-    "player_mmr_cap",
-    "format",
-    "swiss_rounds",
-    "match_best_of",
-    "points_model",
-    "tiebreakers",
-    "match_weekday",
-    "match_time",
-    "timezone",
-    "reschedule_window_days",
-    "playoff_size",
-    "playoff_best_of",
 )
+SEASON_CONFIG_FIELDS: tuple[str, ...] = (*DATE_FIELDS, *SeasonConfigIn.model_fields)
 
 
 class DivisionSerializer(serializers.ModelSerializer):

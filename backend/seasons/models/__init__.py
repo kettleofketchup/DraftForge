@@ -3,6 +3,7 @@ from seasons.models.match import RescheduleProposal, SeasonGame, SeasonMatch
 from seasons.models.season import Division, Season
 from seasons.models.settings import LeagueSeasonSettings
 from seasons.models.team import SeasonTeam, SeasonTeamMember
+from seasons.models.template import SeasonTemplate
 
 __all__ = [
     "Division",
@@ -14,4 +15,5 @@ __all__ = [
     "SeasonMatch",
     "SeasonTeam",
     "SeasonTeamMember",
+    "SeasonTemplate",
 ]

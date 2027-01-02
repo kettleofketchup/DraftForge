@@ -28,10 +28,12 @@ from seasons.views.teams import (
     team_members,
     team_withdraw,
 )
+from seasons.views.templates import season_save_as_template
 
 urlpatterns = [
     path("<int:season_id>/", season_detail),
     path("<int:season_id>/transition/", season_transition),
+    path("<int:season_id>/save-as-template/", season_save_as_template),
     path("<int:season_id>/divisions/", season_divisions),
     path("<int:season_id>/divisions/<int:division_id>/", season_division),
     path("<int:season_id>/eligible-users/", eligible_users),
