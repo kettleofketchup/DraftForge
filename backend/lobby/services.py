@@ -40,6 +40,7 @@ from tournament.choices import DotaLobbyMode, GameMode
 from tournament.models import Game, GameLineupRevision, Team, TeamState, Tournament
 from tournament.models.game_lineup import LineupKind, LineupStatus
 from tournament.services.game_lineup import LineupError, lock_game_lineup
+from tournament.services.ownership import direct_organization
 
 log = get_logger(__name__)
 
@@ -335,8 +336,9 @@ def _not_departed(
 
 
 def _staff_organization(tournament: Tournament) -> Organization | None:
-    if tournament.league_id:
-        return tournament.league.organization
+    direct = direct_organization(tournament)
+    if direct is not None or tournament.league_id:
+        return direct
     event = tournament.source_event.nocache().select_related("organization").first()
     return event.organization if event is not None else None
 

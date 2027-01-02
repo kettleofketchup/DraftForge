@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.models import CustomUser
 from tournament.models import Team, TeamLog, Tournament
+from tournament.services.ownership import direct_organization_id, own_organization
 from tournament.services.team_state_recording import recording_owner
 
 if TYPE_CHECKING:
@@ -44,7 +45,9 @@ def log_snapshot_fields(team: Team) -> dict[str, Any]:
         organization_id = event.organization_id
         occasion_at = event.ends_at or event.scheduled_at
     if tournament is not None:
-        if organization_id is None and tournament.league is not None:
+        if own_organization(tournament) is not None:
+            organization_id = direct_organization_id(tournament)
+        elif organization_id is None and tournament.league is not None:
             organization_id = tournament.league.organization_id
         if occasion_at is None:
             occasion_at = tournament.date_played

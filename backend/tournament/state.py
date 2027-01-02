@@ -38,6 +38,7 @@ def tournament_prefetches(prefix: str, fresh: bool) -> list[Prefetch]:
         Prefetch(f"{prefix}users", queryset=qs(CustomUser, fresh)),
         Prefetch(f"{prefix}league", queryset=qs(League, fresh)),
         Prefetch(f"{prefix}league__organization", queryset=qs(Organization, fresh)),
+        Prefetch(f"{prefix}organization", queryset=qs(Organization, fresh)),
     ]
 
 

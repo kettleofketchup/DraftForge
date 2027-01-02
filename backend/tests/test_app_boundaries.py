@@ -889,6 +889,7 @@ _TOURNAMENT_RETIRED_DEFS = {
         "_b64",
     ),
     "app.tests.test_tournament_state_queries": (
+        "OwnOrganizationPrefetchTests",
         "TournamentResponseFreshTests",
         "TournamentResponseOutputTests",
         "TournamentResponseQueryCountTests",
@@ -1046,6 +1047,7 @@ _TOURNAMENT_RETIRED_DEFS = {
     "app.tests.test_tournament_viewer": (
         "TournamentViewerTests",
         "LeaguelessEventTournamentViewerTests",
+        "OrganizationOwnedTournamentViewerTests",
     ),
     "app.tests.test_team_name_from_captain": ("TeamNameFromCaptainTest",),
     "app.views.admin_team": ("add_tournament_member",),

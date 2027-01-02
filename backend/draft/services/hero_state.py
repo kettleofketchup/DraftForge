@@ -17,6 +17,7 @@ def herodraft_state_queryset() -> QuerySet[HeroDraft]:
         HeroDraft.objects.nocache()
         .select_related(
             "game__tournament__league__organization",
+            "game__tournament__organization",
             "game__active_lineup__radiant_state",
             "game__active_lineup__dire_state",
         )

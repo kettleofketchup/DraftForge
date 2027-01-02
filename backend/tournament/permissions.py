@@ -12,6 +12,7 @@ from league.models import League
 from league.permissions import has_league_admin_access, has_league_staff_access
 from org.permissions import has_org_staff_access
 from tournament.models import Game, Tournament
+from tournament.services.ownership import own_organization
 
 
 def can_edit_tournament(
@@ -21,7 +22,8 @@ def can_edit_tournament(
     Check if user can edit a tournament.
 
     Checks hierarchy: site admin/staff → org admin/staff → league admin/staff.
-    Without a league, admins/staff of the source event's org.
+    Without an org on the league, admins/staff of the tournament's own org.
+    Without a league or an own org, admins/staff of the source event's org.
 
     Args:
         user: The user to check
@@ -37,10 +39,19 @@ def can_edit_tournament(
         return True
 
     # League staff access includes org admin/staff of the league's org.
-    if tournament.league:
-        return has_league_staff_access(user, tournament.league)
+    league = tournament.league
+    if league and has_league_staff_access(user, league):
+        return True
+    if league and league.organization_id:
+        return False
 
-    # A league-less tournament belongs to the org of the event that spawned it.
+    own = own_organization(tournament)
+    if own is not None:
+        return has_org_staff_access(user, own)
+    if league:
+        return False
+
+    # Otherwise it belongs to the org of the event that spawned it.
     event = tournament.source_event.nocache().select_related("organization").first()
     return event is not None and has_org_staff_access(user, event.organization)
 
@@ -78,11 +89,18 @@ def check_tournament_league_change(
             )
         return
     if tournament is not None:
-        event = tournament.source_event.nocache().first()
-        if event is not None and target.organization_id != event.organization_id:
-            raise _league_change_error(
-                "League must belong to the event's organization."
-            )
+        own = own_organization(tournament)
+        if own is not None:
+            if target.organization_id != own.pk:
+                raise _league_change_error(
+                    "League must belong to the tournament's organization."
+                )
+        else:
+            event = tournament.source_event.nocache().first()
+            if event is not None and target.organization_id != event.organization_id:
+                raise _league_change_error(
+                    "League must belong to the event's organization."
+                )
         if tournament.league is not None and not has_league_admin_access(
             user, tournament.league
         ):
@@ -101,7 +119,8 @@ def can_manage_game(user: CustomUser | AnonymousUser, game: Game) -> bool:
     """
     Check if user can manage a game (declare winner, link steam match).
 
-    Requires league staff access.
+    Requires staff access to the league, or to the tournament's own org when its
+    league has no org.
 
     Args:
         user: The user to check
@@ -116,14 +135,13 @@ def can_manage_game(user: CustomUser | AnonymousUser, game: Game) -> bool:
     if user.is_superuser or user.is_staff:
         return True
 
-    # Check game's league first (direct league reference)
-    if game.league:
-        return has_league_staff_access(user, game.league)
-
-    # Fall back to tournament's league
-    if game.tournament and game.tournament.league:
-        return has_league_staff_access(user, game.tournament.league)
-
+    tournament = game.tournament
+    league = game.league or (tournament.league if tournament else None)
+    if league and has_league_staff_access(user, league):
+        return True
+    if tournament and not (tournament.league and tournament.league.organization_id):
+        own = own_organization(tournament)
+        return own is not None and has_org_staff_access(user, own)
     return False
 
 

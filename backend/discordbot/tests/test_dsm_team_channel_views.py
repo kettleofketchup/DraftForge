@@ -510,6 +510,21 @@ class PayloadFlagTests(TeamChannelViewTestCase):
         response = self.client.get(f"/api/tournaments/{tournament.pk}/viewer/")
         self.assertEqual(self.flags(response.json()), (True, True))
 
+    def test_own_organization_replaces_the_orgless_league_check(self) -> None:
+        self.enable()
+        orgless = League.objects.create(name="Own Orgless", steam_league_id=93095)
+        for own, expected in ((self.org, (True, True)), (None, (True, False))):
+            with self.subTest(own=own):
+                tournament = Tournament.objects.create(
+                    name="Orgless Cup",
+                    date_played=timezone.now(),
+                    league=orgless,
+                    organization=own,
+                )
+                self.linked_event(tournament)
+                response = self.client.get(f"/api/tournaments/{tournament.pk}/viewer/")
+                self.assertEqual(self.flags(response.json()), expected)
+
     def linked_event(self, tournament: Tournament, name: str = "Linked") -> Event:
         return Event.objects.create(
             organization=self.org,

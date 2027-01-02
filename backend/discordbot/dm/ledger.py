@@ -131,7 +131,7 @@ def _tournament_org(tournament_id: int | None) -> int | None:
     tournament = apps.get_model("tournament", "Tournament")
     org_id = (
         tournament.objects.filter(pk=tournament_id)
-        .values_list("league__organization_id", flat=True)
+        .values_list(Coalesce("league__organization_id", "organization_id"), flat=True)
         .first()
     )
     if org_id is not None:

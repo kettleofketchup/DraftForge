@@ -187,6 +187,47 @@ class TournamentLeagueMoveTests(TestCase):
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertEqual(self.league_id(t0), self.league_a.pk)
 
+    def own_by(self, org: Organization) -> None:
+        self.t.league = None
+        self.t.organization = org
+        self.t.save()
+
+    def assert_outside_own_org(self, resp: Response) -> None:
+        self.assert_rejected(
+            resp,
+            "League must belong to the tournament's organization.",
+            expected_league=None,
+        )
+        self.assertIsNone(self.league_id())
+
+    def test_org_owned_tournament_moves_into_its_own_orgs_league(self) -> None:
+        self.own_by(self.org_a)
+        resp = self.patch_as(self.org_admin_a, {"league_id_write": self.league_a.pk})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self.league_id(), self.league_a.pk)
+
+    def test_org_owned_tournament_rejects_another_orgs_league(self) -> None:
+        self.own_by(self.org_a)
+        resp = self.patch_as(self.site_staff, {"league_id_write": self.league_b.pk})
+        self.assert_outside_own_org(resp)
+
+    def test_org_owned_tournament_rejects_a_league_without_an_organization(
+        self,
+    ) -> None:
+        self.own_by(self.org_a)
+        orgless = League.objects.create(name="Orgless", steam_league_id=9004)
+        resp = self.patch_as(self.site_staff, {"league_id_write": orgless.pk})
+        self.assert_outside_own_org(resp)
+
+    def test_own_organization_rule_replaces_the_event_rule(self) -> None:
+        self.own_by(self.org_b)
+        self.make_event(self.t)
+        resp = self.patch_as(self.site_staff, {"league_id_write": self.league_a2.pk})
+        self.assert_outside_own_org(resp)
+        resp = self.patch_as(self.site_staff, {"league_id_write": self.league_b.pk})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self.league_id(), self.league_b.pk)
+
     def test_write_key_wins_over_read_key(self) -> None:
         resp = self.patch_as(
             self.admin_a,
