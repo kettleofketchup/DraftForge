@@ -21,18 +21,27 @@ type TriggerA11yProps = Pick<
   'id' | 'aria-describedby' | 'aria-invalid' | 'aria-labelledby'
 >;
 
-interface DiscordChannelPickerProps extends TriggerA11yProps {
-  organizationId: number;
-  value: string;
-  onChange: (channelId: string) => void;
-  disabled?: boolean;
-  kind?: 'text' | 'voice';
-  clearable?: { label: string; fallbackChannelId?: string };
-  'data-testid'?: string;
-}
+type ChannelSource =
+  | { organizationId: number; loader?: undefined }
+  | {
+      organizationId?: undefined;
+      /** Must be stable: a new function makes the picker load again. */
+      loader: (refresh: boolean) => Promise<DiscordChannel[]>;
+    };
+
+type DiscordChannelPickerProps = TriggerA11yProps &
+  ChannelSource & {
+    value: string;
+    onChange: (channelId: string) => void;
+    disabled?: boolean;
+    kind?: 'text' | 'voice';
+    clearable?: { label: string; fallbackChannelId?: string };
+    'data-testid'?: string;
+  };
 
 export function DiscordChannelPicker({
   organizationId,
+  loader,
   value,
   onChange,
   disabled,
@@ -54,11 +63,16 @@ export function DiscordChannelPicker({
 
   const fetchChannels = useCallback(
     async (refresh = false) => {
+      const load =
+        loader ??
+        (organizationId &&
+          (() => getDiscordChannels(organizationId, refresh, kind)));
+      if (!load) return;
       const request = ++latestRequest.current;
       setLoading(true);
       setError(null);
       try {
-        const result = await getDiscordChannels(organizationId, refresh, kind);
+        const result = await load(refresh);
         if (request === latestRequest.current) setChannels(result);
       } catch {
         if (request === latestRequest.current)
@@ -67,12 +81,12 @@ export function DiscordChannelPicker({
         if (request === latestRequest.current) setLoading(false);
       }
     },
-    [organizationId, kind],
+    [organizationId, loader, kind],
   );
 
   useEffect(() => {
-    if (organizationId) fetchChannels();
-  }, [organizationId, fetchChannels]);
+    fetchChannels();
+  }, [fetchChannels]);
 
   const fallbackName = clearable?.fallbackChannelId
     ? channels.find((ch) => ch.id === clearable.fallbackChannelId)?.name

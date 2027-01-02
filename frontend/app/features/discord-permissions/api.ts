@@ -19,6 +19,20 @@ export async function postOrgPermissionChecks(
   return PermissionChecksResponseSchema.parse(data);
 }
 
+/** The server is the one of the league's own organization. */
+export async function postLeagueSeasonPermissionChecks(
+  leagueId: number,
+  body: PermissionChecksRequest,
+  signal?: AbortSignal,
+): Promise<PermissionChecksResponse> {
+  const { data } = await api.post(
+    `/leagues/${leagueId}/seasons/discord/permission-checks/`,
+    body,
+    { signal },
+  );
+  return PermissionChecksResponseSchema.parse(data);
+}
+
 export async function getEventPermissionChecks(
   eventId: number,
   refresh = false,

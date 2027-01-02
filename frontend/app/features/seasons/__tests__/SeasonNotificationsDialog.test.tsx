@@ -10,6 +10,7 @@ import {
 import { ManageTab } from '../components/ManageTab';
 import type { SeasonStatus } from '../schemas';
 import {
+  noticeProblem,
   notificationConfig,
   notificationOptions,
   seasonDetail,
@@ -47,7 +48,10 @@ beforeEach(() => {
   vi.mocked(getSeasonNotificationOptions).mockResolvedValue(
     notificationOptions(),
   );
-  vi.mocked(getSeasonNotifications).mockResolvedValue(notificationConfig());
+  vi.mocked(getSeasonNotifications).mockResolvedValue({
+    config: notificationConfig(),
+    problems: [],
+  });
   vi.mocked(updateSeasonNotifications).mockResolvedValue(notificationConfig());
 });
 afterEach(cleanup);
@@ -94,6 +98,40 @@ describe('SeasonNotificationsDialog', () => {
       expect(toastError).toHaveBeenCalledWith('Finished. (season_frozen)'),
     );
     expect(screen.getByTestId(`${APPROVED}-enabled`)).not.toBeChecked();
+  });
+
+  it.each([
+    [
+      400,
+      'unknown_role',
+      'Choose a role that Discord allows anyone to mention.',
+    ],
+    [503, 'discord_unavailable', 'Discord did not respond. Try again shortly.'],
+  ])('explains a %s %s', async (status, code, detail) => {
+    vi.mocked(updateSeasonNotifications).mockRejectedValue({
+      response: { status, data: { detail, code } },
+    });
+    openDialog();
+    fireEvent.click(await screen.findByTestId(`${APPROVED}-enabled`));
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(`${detail} (${code})`),
+    );
+  });
+
+  it('shows recent failed posts and the missing server', async () => {
+    vi.mocked(getSeasonNotificationOptions).mockResolvedValue(
+      notificationOptions({ discord_linked: false }),
+    );
+    vi.mocked(getSeasonNotifications).mockResolvedValue({
+      config: notificationConfig(),
+      problems: [noticeProblem()],
+    });
+    openDialog();
+    expect(
+      await screen.findByTestId('notifications-problems'),
+    ).toHaveTextContent('Match reminder');
+    expect(screen.getByTestId('notifications-unlinked')).toBeInTheDocument();
   });
 
   it.each(['completed', 'cancelled'] as const)(

@@ -1,0 +1,1 @@
+- Match reminders can also be posted to a Discord channel, with an optional role ping.

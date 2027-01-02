@@ -29,6 +29,10 @@ export const seasonKeys = {
     [ROOT, viewerPk, 'templates', leagueId] as const,
   notificationOptions: (viewerPk: ViewerPk, leagueId: number) =>
     [ROOT, viewerPk, 'notification-options', leagueId] as const,
+  discordChannels: (viewerPk: ViewerPk, leagueId: number) =>
+    [ROOT, viewerPk, 'discord-channels', leagueId] as const,
+  discordRoles: (viewerPk: ViewerPk, leagueId: number) =>
+    [ROOT, viewerPk, 'discord-roles', leagueId] as const,
   notifications: (viewerPk: ViewerPk, seasonId: number) =>
     [...seasonKeys.season(viewerPk, seasonId), 'notifications'] as const,
   myNotifications: (viewerPk: ViewerPk, seasonId: number) =>

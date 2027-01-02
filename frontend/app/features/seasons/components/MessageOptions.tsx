@@ -1,9 +1,13 @@
 import { useId } from 'react';
+import type { DiscordChannel, DiscordRole } from '~/components/api/api';
+import { DiscordChannelPicker } from '~/components/events/DiscordChannelPicker';
+import { DiscordRolePicker } from '~/components/events/DiscordRolePicker';
 import { Label } from '~/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '~/components/ui/radio-group';
 import { Textarea } from '~/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '~/components/ui/toggle-group';
 import {
+  deliveryOf,
   leadChoices,
   leadLabel,
   LEADS_MAX,
@@ -12,6 +16,7 @@ import {
   textProblem,
   toggleLead,
   visibleOptions,
+  type Delivery,
   type Recipients,
 } from '../notificationRules';
 import type { MessageConfig, NotificationCatalogItem } from '../schemas';
@@ -23,11 +28,26 @@ const RECIPIENT_CHOICES: { value: Recipients; label: string }[] = [
   { value: 'captains', label: 'Captains only' },
 ];
 
+const DELIVERY_CHOICES: { value: Delivery; label: string }[] = [
+  { value: 'dm', label: 'DM' },
+  { value: 'channel', label: 'Channel post' },
+  { value: 'both', label: 'Both' },
+];
+
+/** What the channel and role pickers need. */
+export interface DiscordTargets {
+  linked: boolean;
+  defaultChannelId: string | null;
+  loadChannels: (refresh: boolean) => Promise<DiscordChannel[]>;
+  loadRoles: (refresh: boolean) => Promise<DiscordRole[]>;
+}
+
 interface Props {
   message: MessageConfig;
   spec: NotificationCatalogItem;
   onChange: (message: MessageConfig) => void;
   readOnly?: boolean;
+  discord: DiscordTargets;
 }
 
 /** One message's own settings, limited to the options it supports. */
@@ -36,39 +56,86 @@ export function MessageOptions({
   spec,
   onChange,
   readOnly = false,
+  discord,
 }: Props) {
   const id = useId();
   const options = visibleOptions(message, spec);
+  const posts = options.includes('channel');
+  const testId = `notification-${spec.key}`;
   const problem = textProblem(message.custom_text, spec.placeholders);
   return (
     <div className="flex flex-col gap-3">
       {options.includes('recipients') && (
-        <div className="flex flex-col gap-2">
-          <Label id={`${id}-recipients`}>Send to</Label>
-          <RadioGroup
-            aria-labelledby={`${id}-recipients`}
-            className="flex flex-wrap gap-x-6 gap-y-2"
-            value={recipientsOf(message)}
-            onValueChange={(value) =>
-              onChange({ ...message, recipients: value as Recipients })
-            }
-            disabled={readOnly}
-          >
-            {RECIPIENT_CHOICES.map(({ value, label }) => (
-              <div key={value} className="flex items-center gap-2">
-                <RadioGroupItem
-                  value={value}
-                  id={`${id}-recipients-${value}`}
-                  data-testid={`notification-${spec.key}-recipients-${value}`}
-                />
-                <Label htmlFor={`${id}-recipients-${value}`}>{label}</Label>
-              </div>
-            ))}
-          </RadioGroup>
-        </div>
+        <Choice
+          label="Send to"
+          choices={RECIPIENT_CHOICES}
+          value={recipientsOf(message)}
+          onChange={(recipients) => onChange({ ...message, recipients })}
+          disabled={readOnly}
+          testId={`${testId}-recipients`}
+        />
+      )}
+      {options.includes('delivery') && (
+        <Choice
+          label="Send as"
+          choices={DELIVERY_CHOICES.map((choice) => ({
+            ...choice,
+            disabled: choice.value !== 'dm' && !discord.linked,
+          }))}
+          value={deliveryOf(message, spec)}
+          onChange={(delivery) => onChange({ ...message, delivery })}
+          disabled={readOnly}
+          testId={`${testId}-delivery`}
+        />
       )}
       {options.includes('lead_minutes') && (
         <LeadTimes message={message} onChange={onChange} readOnly={readOnly} />
+      )}
+      {posts && !discord.linked && (
+        <p className="text-sm text-muted-foreground">
+          A channel can be chosen once the organization has a Discord server.
+        </p>
+      )}
+      {posts && discord.linked && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor={`${id}-channel`}>Channel</Label>
+            <DiscordChannelPicker
+              id={`${id}-channel`}
+              loader={discord.loadChannels}
+              value={message.channel_id ?? ''}
+              onChange={(channel) =>
+                onChange({ ...message, channel_id: channel || null })
+              }
+              clearable={{
+                label: 'Season default',
+                fallbackChannelId: discord.defaultChannelId ?? undefined,
+              }}
+              disabled={readOnly}
+              data-testid={`${testId}-channel`}
+            />
+          </div>
+          {options.includes('role') && (
+            <div className="flex min-w-0 flex-col gap-2">
+              <Label id={`${id}-role-label`} htmlFor={`${id}-role`}>
+                Ping role
+              </Label>
+              <DiscordRolePicker
+                id={`${id}-role`}
+                aria-labelledby={`${id}-role-label ${id}-role`}
+                loader={discord.loadRoles}
+                value={message.mention_role_id ? [message.mention_role_id] : []}
+                onChange={([role]) =>
+                  onChange({ ...message, mention_role_id: role ?? null })
+                }
+                placeholder="None"
+                disabled={readOnly}
+                single
+                data-testid={`${testId}-role`}
+              />
+            </div>
+          )}
+        </div>
       )}
       {options.includes('text') && (
         <div className="flex flex-col gap-2">
@@ -108,6 +175,48 @@ export function MessageOptions({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function Choice<T extends string>({
+  label,
+  choices,
+  value,
+  onChange,
+  disabled,
+  testId,
+}: {
+  label: string;
+  choices: { value: T; label: string; disabled?: boolean }[];
+  value: T;
+  onChange: (value: T) => void;
+  disabled: boolean;
+  testId: string;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-2">
+      <Label id={`${id}-label`}>{label}</Label>
+      <RadioGroup
+        aria-labelledby={`${id}-label`}
+        className="flex flex-wrap gap-x-6 gap-y-2"
+        value={value}
+        onValueChange={(next) => onChange(next as T)}
+        disabled={disabled}
+      >
+        {choices.map((choice) => (
+          <div key={choice.value} className="flex items-center gap-2">
+            <RadioGroupItem
+              value={choice.value}
+              id={`${id}-${choice.value}`}
+              disabled={choice.disabled}
+              data-testid={`${testId}-${choice.value}`}
+            />
+            <Label htmlFor={`${id}-${choice.value}`}>{choice.label}</Label>
+          </div>
+        ))}
+      </RadioGroup>
     </div>
   );
 }

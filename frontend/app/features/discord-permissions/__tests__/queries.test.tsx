@@ -15,6 +15,7 @@ import fixture from '../../../../../backend/discordbot/tests/permission_checks_f
 import {
   getEventPermissionChecks,
   getOrgManagementChecks,
+  postLeagueSeasonPermissionChecks,
   postOrgManagementChecks,
   postOrgPermissionChecks,
 } from '../api';
@@ -29,6 +30,7 @@ import type {
 
 vi.mock('../api', () => ({
   getOrgManagementChecks: vi.fn(),
+  postLeagueSeasonPermissionChecks: vi.fn(),
   postOrgManagementChecks: vi.fn(),
   postOrgPermissionChecks: vi.fn(),
   postEventPermissionChecks: vi.fn(),
@@ -184,6 +186,32 @@ it('a manual failure clears green and a later identical ordinary response recove
   });
   expect(result.current.state).toBe('ready');
   expect(result.current.results.size).toBe(1);
+});
+it('sends the league-season scope to the league endpoint', async () => {
+  vi.mocked(postLeagueSeasonPermissionChecks).mockResolvedValue(response());
+  const { wrapper, client } = setup();
+  const leagueScope: PermissionScope = {
+    kind: 'league-season',
+    leagueId: 3,
+    guildId: null,
+  };
+  const { result } = renderHook(
+    () =>
+      usePermissionPreview({ scope: leagueScope, descriptors, enabled: true }),
+    { wrapper },
+  );
+  await waitFor(() => expect(result.current.state).toBe('ready'));
+  expect(postLeagueSeasonPermissionChecks).toHaveBeenCalledWith(
+    3,
+    { checks: normalizeDescriptors(descriptors), refresh: false },
+    expect.any(AbortSignal),
+  );
+  expect(postOrgPermissionChecks).not.toHaveBeenCalled();
+  expect(
+    client.getQueryData(
+      discordPermissionKeys.draft(1, leagueScope, descriptors),
+    ),
+  ).toBeDefined();
 });
 it('dispatches the org-management scope to the server-built checks', async () => {
   vi.mocked(getOrgManagementChecks).mockResolvedValue(response());

@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDebouncedValue } from '~/hooks/useDebouncedValue';
 import type { UserSearchStatus } from '~/hooks/useUserSearch';
 import { getLogger } from '~/lib/logger';
@@ -13,6 +13,8 @@ import {
   getLeagueSeasons,
   getMySeasonNotifications,
   getSeason,
+  getSeasonDiscordChannels,
+  getSeasonDiscordRoles,
   getSeasonMatches,
   getSeasonNotificationOptions,
   getSeasonNotifications,
@@ -93,6 +95,56 @@ export function useSeasonNotifications(seasonId: number) {
       ),
     staleTime: SEASON_STALE_TIME,
   });
+}
+
+/** A cached loader that changes, so its pickers load again, only after a refresh. */
+function useListLoader<T>(
+  what: string,
+  queryKey: readonly unknown[],
+  fetchList: (refresh: boolean) => Promise<T[]>,
+): (refresh: boolean) => Promise<T[]> {
+  const client = useQueryClient();
+  const [refreshes, setRefreshes] = useState(0);
+  return useCallback(
+    async (refresh: boolean) => {
+      const list = await client.fetchQuery({
+        queryKey,
+        queryFn: () => logged(what, () => fetchList(refresh)),
+        staleTime: refresh ? 0 : SEASON_STALE_TIME,
+      });
+      if (refresh) setRefreshes((n) => n + 1);
+      return list;
+    },
+    [client, what, queryKey, fetchList, refreshes],
+  );
+}
+
+/** Loaders for the Discord pickers: many pickers share one request. League admins only. */
+export function useDiscordLoaders(leagueId: number) {
+  const viewerPk = useSeasonViewerPk();
+  const loadChannels = useListLoader(
+    'season discord channels',
+    useMemo(
+      () => seasonKeys.discordChannels(viewerPk, leagueId),
+      [viewerPk, leagueId],
+    ),
+    useCallback(
+      (refresh: boolean) => getSeasonDiscordChannels(leagueId, refresh),
+      [leagueId],
+    ),
+  );
+  const loadRoles = useListLoader(
+    'season discord roles',
+    useMemo(
+      () => seasonKeys.discordRoles(viewerPk, leagueId),
+      [viewerPk, leagueId],
+    ),
+    useCallback(
+      (refresh: boolean) => getSeasonDiscordRoles(leagueId, refresh),
+      [leagueId],
+    ),
+  );
+  return { loadChannels, loadRoles };
 }
 
 /** The signed-in viewer's own mute; null when the league has no organization. */

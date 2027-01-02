@@ -11,6 +11,7 @@ import {
   getEventPermissionChecks,
   getOrgManagementChecks,
   postEventPermissionChecks,
+  postLeagueSeasonPermissionChecks,
   postOrgManagementChecks,
   postOrgPermissionChecks,
 } from './api';
@@ -41,6 +42,18 @@ type Manual = {
   error: unknown;
   dataUpdateCount: number;
 };
+
+function scopeId(scope: PermissionScope): number {
+  switch (scope.kind) {
+    case 'event':
+      return scope.eventId;
+    case 'league-season':
+      return scope.leagueId;
+    case 'org':
+    case 'org-management':
+      return scope.orgId;
+  }
+}
 
 function usePermissionQuery({
   key,
@@ -249,34 +262,34 @@ export function usePermissionPreview({
   const pending = management
     ? stableDraft !== debouncedDraft
     : stableDescriptors !== debounced;
-  const id = scope.kind === 'event' ? scope.eventId : scope.orgId;
   return usePermissionQuery({
     key,
     identity,
     pending,
     enabled:
-      enabled && !!viewerPk && !!id && (management || descriptors.length > 0),
+      enabled &&
+      !!viewerPk &&
+      !!scopeId(scope) &&
+      (management || descriptors.length > 0),
     request: (refresh, signal) => {
-      if (scope.kind === 'org-management')
-        return debouncedDraft
-          ? postOrgManagementChecks(
-              scope.orgId,
-              debouncedDraft,
-              refresh,
-              signal,
-            )
-          : getOrgManagementChecks(scope.orgId, refresh, signal);
-      return scope.kind === 'org'
-        ? postOrgPermissionChecks(
-            scope.orgId,
-            { checks: debounced, refresh },
-            signal,
-          )
-        : postEventPermissionChecks(
-            scope.eventId,
-            { checks: debounced, refresh },
-            signal,
-          );
+      const body = { checks: debounced, refresh };
+      switch (scope.kind) {
+        case 'org-management':
+          return debouncedDraft
+            ? postOrgManagementChecks(
+                scope.orgId,
+                debouncedDraft,
+                refresh,
+                signal,
+              )
+            : getOrgManagementChecks(scope.orgId, refresh, signal);
+        case 'league-season':
+          return postLeagueSeasonPermissionChecks(scope.leagueId, body, signal);
+        case 'org':
+          return postOrgPermissionChecks(scope.orgId, body, signal);
+        case 'event':
+          return postEventPermissionChecks(scope.eventId, body, signal);
+      }
     },
   });
 }

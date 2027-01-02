@@ -341,3 +341,26 @@ describe('DiscordChannelPicker form labelling', () => {
     expect(attendance).toHaveAttribute('aria-invalid', 'false');
   });
 });
+
+describe('DiscordChannelPicker with a loader', () => {
+  it('loads its list without an organization', async () => {
+    const loader = vi.fn().mockResolvedValue(TEXT);
+    render(
+      <DiscordChannelPicker
+        loader={loader}
+        value="1"
+        onChange={vi.fn()}
+        data-testid="picker"
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('picker')).toHaveTextContent('general'),
+    );
+    expect(loader.mock.calls).toEqual([[false]]);
+    await act(async () =>
+      fireEvent.click(screen.getByTitle('Refresh channels')),
+    );
+    expect(loader).toHaveBeenLastCalledWith(true);
+    expect(mockedGetChannels).not.toHaveBeenCalled();
+  });
+});

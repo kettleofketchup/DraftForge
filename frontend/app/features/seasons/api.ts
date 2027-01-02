@@ -1,6 +1,12 @@
 import { isAxiosError } from 'axios';
 import api from '~/components/api/axios';
 import {
+  discordChannelsResponseSchema,
+  discordRolesResponseSchema,
+  type DiscordChannel,
+  type DiscordRole,
+} from '~/components/api/eventsAPI';
+import {
   DivisionOutSchema,
   EligibleUsersOutSchema,
   MyNotificationsOutSchema,
@@ -43,6 +49,7 @@ import {
   type SeasonListOut,
   type SeasonMatchFilters,
   type SeasonMatchOut,
+  type SeasonNotificationsOut,
   type SeasonSettingsBody,
   type SeasonSettingsOut,
   type SeasonTeamOut,
@@ -469,11 +476,11 @@ export async function getSeasonNotificationOptions(
 export async function getSeasonNotifications(
   seasonId: number,
   signal?: AbortSignal,
-): Promise<NotificationConfig> {
+): Promise<SeasonNotificationsOut> {
   const response = await api.get(`/seasons/${seasonId}/notifications/`, {
     signal,
   });
-  return SeasonNotificationsOutSchema.parse(response.data).config;
+  return SeasonNotificationsOutSchema.parse(response.data);
 }
 
 export async function updateSeasonNotifications(
@@ -482,6 +489,33 @@ export async function updateSeasonNotifications(
 ): Promise<NotificationConfig> {
   const response = await api.put(`/seasons/${seasonId}/notifications/`, body);
   return SeasonNotificationsOutSchema.parse(response.data).config;
+}
+
+const refreshParams = (refresh: boolean) =>
+  refresh ? { refresh: true } : undefined;
+
+/** Text and announcement channels of the league's organization. */
+export async function getSeasonDiscordChannels(
+  leagueId: number,
+  refresh = false,
+): Promise<DiscordChannel[]> {
+  const response = await api.get(
+    `/leagues/${leagueId}/seasons/discord/channels/`,
+    { params: refreshParams(refresh) },
+  );
+  return discordChannelsResponseSchema.parse(response.data).channels;
+}
+
+/** Only roles that anyone may mention. */
+export async function getSeasonDiscordRoles(
+  leagueId: number,
+  refresh = false,
+): Promise<DiscordRole[]> {
+  const response = await api.get(
+    `/leagues/${leagueId}/seasons/discord/roles/`,
+    { params: refreshParams(refresh) },
+  );
+  return discordRolesResponseSchema.parse(response.data).roles;
 }
 
 /** Null when the league has no organization to mute. */

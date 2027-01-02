@@ -688,7 +688,7 @@ export const discordChannelSchema = z.object({
   parent_id: z.string().nullish(),
 });
 export type DiscordChannel = z.infer<typeof discordChannelSchema>;
-const discordChannelsResponseSchema = z.object({
+export const discordChannelsResponseSchema = z.object({
   channels: z.array(discordChannelSchema),
 });
 
@@ -703,7 +703,7 @@ export const discordRoleSchema = z.object({
   above_bot: z.boolean().optional(),
 });
 export type DiscordRole = z.infer<typeof discordRoleSchema>;
-const discordRolesResponseSchema = z.object({
+export const discordRolesResponseSchema = z.object({
   roles: z.array(discordRoleSchema),
 });
 

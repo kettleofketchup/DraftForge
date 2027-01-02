@@ -28,7 +28,7 @@ export function SeasonNotificationsDialog({
   const stored = useSeasonNotifications(season.pk);
   const save = useUpdateSeasonNotifications(season.pk);
   const [draft, setDraft] = useState<NotificationConfig | null>(null);
-  const config = draft ?? stored.data;
+  const config = draft ?? stored.data?.config;
   const catalog = options.data?.catalog;
   const finished = allowedTransitions(season.status).length === 0;
   const ready = config !== undefined && catalog !== undefined;
@@ -69,6 +69,8 @@ export function SeasonNotificationsDialog({
           catalog={catalog}
           readOnly={finished}
           scope={{ leagueId: season.league_id, kind: 'season' }}
+          discordLinked={options.data?.discord_linked ?? false}
+          problems={stored.data?.problems}
         />
       ) : options.isError || stored.isError ? (
         <p className="text-sm text-error" role="alert">

@@ -12,6 +12,7 @@ export type PermissionScope = (
   | { kind: 'org'; orgId: number }
   | { kind: 'event'; eventId: number }
   | { kind: 'org-management'; orgId: number }
+  | { kind: 'league-season'; leagueId: number }
 ) & { guildId: string | null };
 export type ManagementDraft = Partial<Omit<ManagementChecksRequest, 'refresh'>>;
 export type CheckDescriptor = PermissionChecksRequest['checks'][number];

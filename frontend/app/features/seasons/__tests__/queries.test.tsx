@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUserStore } from '~/store/userStore';
 import {
   getLeagueSeasons,
   getSeason,
+  getSeasonDiscordChannels,
+  getSeasonDiscordRoles,
   getSeasonMatches,
   getSeasonNotificationOptions,
   getSeasonNotifications,
@@ -16,6 +18,7 @@ import {
 } from '../api';
 import {
   SEASON_STALE_TIME,
+  useDiscordLoaders,
   useLeagueSeasons,
   useSeason,
   useSeasonMatches,
@@ -27,8 +30,11 @@ import {
 } from '../queries';
 import { invalidateSeason, seasonKeys } from '../queryKeys';
 import {
+  CHANNEL,
   notificationConfig,
   notificationOptions,
+  OTHER_CHANNEL,
+  ROLE,
   seasonDetail,
   seasonList,
   seasonMatch,
@@ -46,6 +52,8 @@ vi.mock('../api', () => ({
   getSeasonTemplates: vi.fn(),
   getSeasonNotificationOptions: vi.fn(),
   getSeasonNotifications: vi.fn(),
+  getSeasonDiscordChannels: vi.fn(),
+  getSeasonDiscordRoles: vi.fn(),
 }));
 
 function setup() {
@@ -67,7 +75,12 @@ beforeEach(() => {
   vi.mocked(getSeasonNotificationOptions).mockResolvedValue(
     notificationOptions(),
   );
-  vi.mocked(getSeasonNotifications).mockResolvedValue(notificationConfig());
+  vi.mocked(getSeasonNotifications).mockResolvedValue({
+    config: notificationConfig(),
+    problems: [],
+  });
+  vi.mocked(getSeasonDiscordChannels).mockResolvedValue([CHANNEL]);
+  vi.mocked(getSeasonDiscordRoles).mockResolvedValue([ROLE]);
   useUserStore.setState({ currentUser: { pk: 5 } as never });
 });
 
@@ -150,5 +163,45 @@ describe('season query hooks', () => {
         seasonKeys.standings(5, 7),
       ]),
     );
+  });
+});
+
+describe('useDiscordLoaders', () => {
+  it('shares one request, keyed by viewer and league', async () => {
+    const { qc, wrapper } = setup();
+    const { result } = renderHook(() => useDiscordLoaders(3), { wrapper });
+    const { loadChannels, loadRoles } = result.current;
+    const lists = await Promise.all([
+      loadChannels(false),
+      loadChannels(false),
+      loadRoles(false),
+    ]);
+    expect(lists).toEqual([[CHANNEL], [CHANNEL], [ROLE]]);
+    await loadChannels(false);
+    expect(getSeasonDiscordChannels).toHaveBeenCalledTimes(1);
+    expect(getSeasonDiscordChannels).toHaveBeenCalledWith(3, false);
+    expect(qc.getQueryData(seasonKeys.discordChannels(5, 3))).toEqual([
+      CHANNEL,
+    ]);
+    expect(qc.getQueryData(seasonKeys.discordRoles(5, 3))).toEqual([ROLE]);
+  });
+
+  it('keeps its loaders until a refresh brings a new list', async () => {
+    const { wrapper } = setup();
+    const { result, rerender } = renderHook(() => useDiscordLoaders(3), {
+      wrapper,
+    });
+    const first = result.current;
+    await act(() => first.loadChannels(false));
+    rerender();
+    expect(result.current.loadChannels).toBe(first.loadChannels);
+
+    vi.mocked(getSeasonDiscordChannels).mockResolvedValue([OTHER_CHANNEL]);
+    await act(() => first.loadChannels(true));
+    expect(getSeasonDiscordChannels).toHaveBeenLastCalledWith(3, true);
+    expect(result.current.loadChannels).not.toBe(first.loadChannels);
+    expect(result.current.loadRoles).toBe(first.loadRoles);
+    expect(await result.current.loadChannels(false)).toEqual([OTHER_CHANNEL]);
+    expect(getSeasonDiscordChannels).toHaveBeenCalledTimes(2);
   });
 });
