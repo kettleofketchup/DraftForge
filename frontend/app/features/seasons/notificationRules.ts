@@ -9,6 +9,8 @@ export type OptionKey = NotificationCatalogItem['options'][number];
 
 export type Recipients = NonNullable<MessageConfig['recipients']>;
 
+const POST = 'Channel post';
+
 /** Who gets the message, or one text per choice of the `recipients` option. */
 const RECIPIENTS: Record<
   MessageConfig['key'],
@@ -29,6 +31,11 @@ const RECIPIENTS: Record<
     roster: 'DM to both rosters',
     captains: 'DM to both captains',
   },
+  'season.registration_open': POST,
+  'season.round_posted': POST,
+  'season.results_posted': POST,
+  'season.bracket_posted': POST,
+  'season.champion_posted': POST,
 };
 
 /** The server fills in the default, so null only means "no choice yet". */
@@ -171,7 +178,7 @@ export function messageStatus(
       : 'Waiting for a channel';
   const text =
     delivery === 'channel'
-      ? 'Channel post'
+      ? POST
       : delivery === 'both'
         ? `${dmStatus(message)} and a channel post`
         : dmStatus(message);

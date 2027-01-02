@@ -106,6 +106,15 @@ class NoticeFacts(NoticeSchema):
     lead: int | Literal["late"] | None = None
     # The people a DM would reach were already told another way.
     channel_only: bool | None = None
+    winner_id: int | None = None
+    team_a_wins: int | None = None
+    team_b_wins: int | None = None
+    forfeit: bool | None = None
+    champion_id: int | None = None
+    # Set when the champion won only this division.
+    division_id: int | None = None
+    corrected: bool | None = None
+    reopened: bool | None = None
 
 
 class DmPart(NoticeSchema):

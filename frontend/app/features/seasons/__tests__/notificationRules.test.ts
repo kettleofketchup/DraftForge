@@ -20,6 +20,7 @@ import {
   messageConfig,
   notificationConfig,
   OTHER_CHANNEL,
+  POST_KEYS,
   ROLE,
 } from './fixtures';
 
@@ -39,6 +40,7 @@ describe('messageStatus', () => {
       'DM to the player',
       'DM to the player',
       'DM to both rosters, 24 hours before',
+      ...POST_KEYS.map(() => 'Waiting for a channel'),
     ]);
   });
 
@@ -67,9 +69,7 @@ describe('messageStatus', () => {
 
 describe('channel posts', () => {
   const REMINDER = catalogItem('season.match_reminder');
-  const POST = catalogItem('season.team_approved', {
-    options: ['channel', 'role', 'text'],
-  });
+  const POST = catalogItem('season.round_posted');
   const WAITING = 'DMs are sent. The channel post is waiting for a channel.';
 
   it.each([

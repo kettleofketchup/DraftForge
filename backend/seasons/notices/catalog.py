@@ -19,6 +19,10 @@ RESCHEDULE_PLACEHOLDERS: tuple[str, ...] = (
 )
 
 
+POST_OPTIONS: tuple[OptionLiteral, ...] = ("channel", "role", "text")
+POST_EXPIRES_AFTER = timedelta(hours=6)
+
+
 @dataclass(frozen=True, slots=True)
 class MessageSpec:
     key: SeasonMessageKeyLiteral
@@ -26,6 +30,17 @@ class MessageSpec:
     placeholders: tuple[str, ...]
     default: MessageConfig
     expires_after: timedelta = timedelta(hours=24)
+
+
+def _post(key: SeasonMessageKeyLiteral, *placeholders: str) -> MessageSpec:
+    """A message that is only ever posted to a channel."""
+    return MessageSpec(
+        key=key,
+        options=POST_OPTIONS,
+        placeholders=(*COMMON_PLACEHOLDERS, *placeholders),
+        default=MessageConfig(key=key),
+        expires_after=POST_EXPIRES_AFTER,
+    )
 
 
 CATALOG: tuple[MessageSpec, ...] = (
@@ -88,6 +103,11 @@ CATALOG: tuple[MessageSpec, ...] = (
             delivery="dm",
         ),
     ),
+    _post("season.registration_open", "registration_closes"),
+    _post("season.round_posted", "round"),
+    _post("season.results_posted", "match", "match_time", "round", "result"),
+    _post("season.bracket_posted"),
+    _post("season.champion_posted", "champion"),
 )
 
 _SPECS: dict[str, MessageSpec] = {spec.key: spec for spec in CATALOG}

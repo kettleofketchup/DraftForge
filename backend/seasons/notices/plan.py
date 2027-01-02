@@ -209,7 +209,9 @@ def _build_dm(
             "notice_id": notice.pk,
             "message_key": key,
             "match_id": situation.match.pk if situation.match else None,
-            "team_id": None if situation.other_team else situation.team.pk,
+            "team_id": situation.team.pk
+            if situation.team and not situation.other_team
+            else None,
         },
     )
 

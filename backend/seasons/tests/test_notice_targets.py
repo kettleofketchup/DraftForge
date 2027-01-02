@@ -89,7 +89,9 @@ class SeasonTargetTest(TargetCase):
                 )
                 self.assertEqual(response.status_code, 200, response.content)
                 config = resolve_config(self.saved())
-                entry = config.messages[-1]
+                entry = next(
+                    m for m in config.messages if m.key == "season.match_reminder"
+                )
                 self.assertEqual(config.channel_id, channel)
                 self.assertEqual(
                     (entry.delivery, entry.channel_id, entry.mention_role_id),

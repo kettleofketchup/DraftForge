@@ -8,13 +8,14 @@ from datetime import datetime
 from django.conf import settings
 
 from common.discord_format import discord_timestamp, plain_text
-from seasons.models import SeasonMatch
-from seasons.models.choices import MatchStage
+from seasons.models import Season, SeasonMatch
+from seasons.models.choices import MatchStage, MatchStatus, SeasonFormat
 from seasons.notices.config import PLACEHOLDER_RE
 from seasons.notices.facts import Situation
 
 CONTENT_MAX = 2000
 REASON_MAX = 300
+FIELD_MAX = 1024
 # What a role mention in front of a post takes up.
 MENTION_ROOM = 32
 POST_COLOR = 0x5865F2
@@ -76,18 +77,39 @@ def _score(match: SeasonMatch) -> str:
     return f"{wins[match.team_a_id]} – {wins[match.team_b_id]}"
 
 
+def _result(match: SeasonMatch) -> str:
+    """The outcome of a decided match."""
+    if match.winner is None:
+        if match.status == MatchStatus.FORFEIT:
+            return "double forfeit"
+        return f"{match.team_a_wins} – {match.team_b_wins} draw"
+    if match.status == MatchStatus.FORFEIT:
+        return f"{plain_text(match.winner.name)} win by forfeit"
+    return _versus(match, f"{match.team_a_wins} – {match.team_b_wins}")
+
+
+def _weeks(matches: tuple[SeasonMatch, ...]) -> str:
+    first, last = matches[0].round, matches[-1].round
+    return f"Week {first}" if first == last else f"Weeks {first} to {last}"
+
+
 def _values(situation: Situation) -> dict[str, str]:
     values = {
         "season": plain_text(str(situation.season)),
         "league": plain_text(situation.season.league.name),
-        "team": plain_text(situation.team.name),
+        "registration_closes": _time(situation.season.registration_closes_at),
     }
+    if situation.team is not None:
+        values["team"] = values["champion"] = plain_text(situation.team.name)
+    if situation.matches:
+        values["round"] = _weeks(situation.matches)
     match = situation.match
     if match is not None:
         values |= {
             "match": _versus(match),
             "match_time": _time(match.scheduled_at),
             "round": _round(situation, match),
+            "result": _result(match),
         }
     if match is not None and situation.proposal is not None:
         values |= {
@@ -134,6 +156,7 @@ def _default_sentence(key: str, situation: Situation, values: dict[str, str]) ->
     if key == "season.match_reminder":
         return f"Your match {values['match']} is coming up."
     assert match is not None and match.team_a is not None and match.team_b is not None
+    assert situation.team is not None
     other = match.team_b if match.team_a_id == situation.team.pk else match.team_a
     name = plain_text(other.name)
     if key == "season.result_review":
@@ -156,6 +179,7 @@ _TEAM_OUTCOMES: dict[str, str] = {
 def _facts(key: str, situation: Situation, values: dict[str, str]) -> list[str]:
     match = situation.match
     if match is None:
+        assert situation.team is not None
         lines = [f"{values['season']} · {values['league']}"]
         lines.append(f"{values['team']}: {_TEAM_OUTCOMES[key]}")
         if key != "season.team_rejected":
@@ -204,12 +228,24 @@ _BUTTONS: dict[str, str] = {
     "season.roster_added": "View team",
     "season.roster_removed": "View teams",
     "season.match_reminder": "View match",
+    "season.registration_open": "Open season",
+    "season.round_posted": "View schedule",
+    "season.results_posted": "View match",
+    "season.bracket_posted": "View playoffs",
+    "season.champion_posted": "Open season",
+}
+# Where a message that is not about one match links to; else the teams tab.
+_TABS: dict[str, str] = {
+    "season.registration_open": "overview",
+    "season.round_posted": "schedule",
+    "season.bracket_posted": "playoffs",
+    "season.champion_posted": "overview",
 }
 
 
 def _link(key: str, situation: Situation) -> list[dict[str, object]]:
     season = situation.season
-    tab = "teams"
+    tab = _TABS.get(key, "teams")
     if situation.match is not None:
         playoff = situation.match.stage == MatchStage.PLAYOFF
         tab = "playoffs" if playoff else "schedule"
@@ -237,27 +273,140 @@ def render(
     return Rendered(f"{opening}\n\n{tail}".strip(), _link(key, situation))
 
 
-def _post_sentence(key: str, values: dict[str, str]) -> str:
+def _post_sentence(key: str, situation: Situation, values: dict[str, str]) -> str:
+    season = values["season"]
     if key == "season.match_reminder":
         return f"{values['match']} is coming up."
+    if key == "season.registration_open":
+        state = "open again" if situation.again else "open"
+        return f"Registration is {state} for {season}!"
+    if key == "season.round_posted":
+        return f"New matches are up in {season}: {values['round']}."
+    if key == "season.results_posted":
+        if situation.again:
+            return f"A result in {season} was corrected."
+        return f"A new result is in for {season}."
+    if key == "season.bracket_posted":
+        return f"The playoffs of {season} are set."
+    if key == "season.champion_posted":
+        if situation.division is not None:
+            season = f"{plain_text(situation.division.name)} of {season}"
+        return f"{values['champion']} won {season}!"
     raise KeyError(key)
 
 
-_POST_TITLES: dict[str, str] = {"season.match_reminder": "Match reminder"}
+_POST_TITLES: dict[str, str] = {
+    "season.match_reminder": "Match reminder",
+    "season.registration_open": "Registration open",
+    "season.round_posted": "New matches",
+    "season.results_posted": "Result",
+    "season.bracket_posted": "Playoffs",
+    "season.champion_posted": "Champion",
+}
+_TITLES_AGAIN: dict[str, str] = {
+    "season.registration_open": "Registration open again",
+    "season.results_posted": "Result corrected",
+}
+_FORMATS: dict[str, str] = {
+    SeasonFormat.SINGLE_ROUND_ROBIN: "Round robin",
+    SeasonFormat.DOUBLE_ROUND_ROBIN: "Double round robin",
+}
+
+
+def _post_lines(key: str, situation: Situation, values: dict[str, str]) -> list[str]:
+    match = situation.match
+    if key == "season.match_reminder":
+        return _facts(key, situation, values)
+    if match is not None:
+        scored = match.winner is not None and match.status != MatchStatus.FORFEIT
+        teams = [] if scored else [values["match"]]
+        return [f"{values['season']} · {values['round']}", *teams, values["result"]]
+    lines = [f"{values['season']} · {values['league']}"]
+    if key == "season.champion_posted":
+        division = situation.division
+        won = f" of {plain_text(division.name)}" if division is not None else ""
+        lines.append(f"Champion{won}: {values['champion']}")
+    return lines
+
+
+def _format(season: Season) -> str:
+    if season.format == SeasonFormat.SWISS:
+        rounds = season.swiss_rounds
+        name = f"Swiss, {rounds} round{'' if rounds == 1 else 's'}"
+    else:
+        name = _FORMATS[season.format]
+    return f"{name}, Bo{season.match_best_of}"
+
+
+def _roster_size(season: Season) -> str:
+    low, high = season.roster_min, season.roster_max
+    if low == high:
+        return f"{low} player{'' if low == 1 else 's'}"
+    return f"{low} to {high} players"
+
+
+def _pairing(match: SeasonMatch) -> str:
+    if match.team_b is None:
+        assert match.team_a is not None
+        return f"{plain_text(match.team_a.name)} has a bye"
+    return _versus(match)
+
+
+def _pairings(matches: list[SeasonMatch]) -> str:
+    """One line each; those that do not fit are counted."""
+    lines = [_pairing(match) for match in matches]
+    shown = len(lines)
+    while True:
+        rest = len(lines) - shown
+        text = "\n".join([*lines[:shown], *([f"and {rest} more"] if rest else [])])
+        if len(text) <= FIELD_MAX:
+            return text
+        shown -= 1
+
+
+def _post_fields(
+    key: str, situation: Situation, values: dict[str, str]
+) -> list[tuple[str, str]]:
+    season = situation.season
+    if key == "season.registration_open":
+        closes = (
+            [("Registration closes", values["registration_closes"])]
+            if season.registration_closes_at is not None
+            else []
+        )
+        return [*closes, ("Rosters", _roster_size(season)), ("Format", _format(season))]
+    if not situation.matches:
+        return []
+    first = situation.matches[0]
+    opening = [match for match in situation.matches if match.round == first.round]
+    fields = [(_round(situation, first), _pairings(opening))]
+    if first.default_slot_at is not None:
+        fields.append(("Default match time", _time(first.default_slot_at)))
+    return fields
 
 
 def render_post(key: str, situation: Situation, custom_text: str) -> Post:
     """Text for a channel: team names only, never a player's."""
     values = _values(situation)
-    opening = _fill(custom_text, values) if custom_text else _post_sentence(key, values)
-    title = _POST_TITLES[key]
+    opening = (
+        _fill(custom_text, values)
+        if custom_text
+        else _post_sentence(key, situation, values)
+    )
+    title = _TITLES_AGAIN[key] if situation.again else _POST_TITLES[key]
+    embed: dict[str, object] = {
+        "title": title,
+        "description": "\n".join(_post_lines(key, situation, values)),
+        "color": POST_COLOR,
+    }
+    fields = _post_fields(key, situation, values)
+    if fields:
+        embed["fields"] = [
+            {"name": name, "value": value, "inline": False} for name, value in fields
+        ]
     return Post(
         title=title,
         content=clip(opening, CONTENT_MAX - MENTION_ROOM),
-        embed={
-            "title": title,
-            "description": "\n".join(_facts(key, situation, values)),
-            "color": POST_COLOR,
-        },
+        embed=embed,
         components=_link(key, situation),
     )

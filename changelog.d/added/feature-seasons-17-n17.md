@@ -1,0 +1,1 @@
+- Seasons can post registration, rounds, results and playoffs to a Discord channel, with an optional role ping.

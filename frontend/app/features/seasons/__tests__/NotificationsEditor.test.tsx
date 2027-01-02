@@ -23,6 +23,7 @@ import {
   noticeProblem,
   notificationConfig,
   OTHER_CHANNEL,
+  POST_KEYS,
   ROLE,
 } from './fixtures';
 import { renderWithClient } from './renderWithClient';
@@ -351,19 +352,18 @@ describe('channel options', () => {
     expect(lastReminder(onChange)?.mention_role_id).toBeNull();
   });
 
-  it('offers a channel but no delivery for a type that only posts', () => {
-    renderEditor({
-      catalog: [
-        catalogItem('season.team_approved', {
-          options: ['channel', 'role', 'text'],
-        }),
-      ],
-    });
-    expect(screen.getByTestId(`${APPROVED}-status`)).toHaveTextContent(
-      'Waiting for a channel',
-    );
-    fireEvent.click(screen.getByTestId(`${APPROVED}-customize`));
-    expect(screen.getByTestId(`${APPROVED}-channel`)).toBeInTheDocument();
+  it('lists the season posts with a channel, a role and text only', () => {
+    renderEditor({ catalog: POST_KEYS.map((key) => catalogItem(key)) });
+    expect(screen.getByText('Channel posts')).toBeInTheDocument();
+    for (const key of POST_KEYS) {
+      const id = `notification-${key}`;
+      expect(screen.getByTestId(`${id}-status`)).toHaveTextContent(
+        'Waiting for a channel',
+      );
+      fireEvent.click(screen.getByTestId(`${id}-customize`));
+      for (const part of ['channel', 'role', 'text'])
+        expect(screen.getByTestId(`${id}-${part}`)).toBeInTheDocument();
+    }
     expect(screen.queryByText('Send as')).toBeNull();
     expect(screen.queryByText('Send to')).toBeNull();
   });

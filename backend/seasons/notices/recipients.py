@@ -45,6 +45,8 @@ def recipient_ids(
     ``recipients`` applies only to messages about both teams of a match.
     """
     team = situation.team
+    if team is None:
+        return []
     org_id = situation.season.league.organization_id
     if situation.other_team is not None:
         user_ids = _both_teams_ids([team, situation.other_team], recipients, org_id)

@@ -41,6 +41,14 @@ OPEN_STATUSES: frozenset[str] = frozenset({MatchStatus.SCHEDULED, MatchStatus.RE
 DECIDED_STATUSES: frozenset[str] = frozenset(
     {MatchStatus.COMPLETED, MatchStatus.FORFEIT}
 )
+OUTCOME_FIELDS: tuple[str, ...] = (
+    "status",
+    "winner_id",
+    "team_a_wins",
+    "team_b_wins",
+    "forfeit_by_id",
+    "double_forfeit",
+)
 RESULT_FIELDS: list[str] = [
     "status",
     "team_a_wins",
@@ -137,6 +145,27 @@ def _snapshot(match: SeasonMatch) -> dict[str, Any]:
     }
 
 
+def _post_result(match: SeasonMatch, before: dict[str, Any], now: datetime) -> None:
+    corrected = before["status"] in DECIDED_STATUSES
+    if corrected and all(before[f] == getattr(match, f) for f in OUTCOME_FIELDS):
+        return
+    emit(
+        match.season,
+        NoticeItem(
+            key="season.results_posted",
+            unique=f"{match.pk}:{stamp(now)}",
+            facts=NoticeFacts(
+                match_id=match.pk,
+                winner_id=match.winner_id,
+                team_a_wins=match.team_a_wins,
+                team_b_wins=match.team_b_wins,
+                forfeit=match.status == MatchStatus.FORFEIT,
+                corrected=corrected,
+            ),
+        ),
+    )
+
+
 def _write_games(match: SeasonMatch, games: list[dict[str, Any]]) -> None:
     winners = [int(g["winner_team_id"]) for g in games]
     a_wins, b_wins, winner = _validate(match, winners)
@@ -196,6 +225,7 @@ def _finish(
     )
     if match.status in DECIDED_STATUSES:
         on_match_decided(match, now)
+        _post_result(match, before, now)
     log.info(
         "season_match_result",
         system="seasons",
