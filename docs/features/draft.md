@@ -57,8 +57,9 @@ Dynamic draft where the team with the lowest total MMR always picks next.
 3. If teams are tied, a dice roll determines who picks
 
 Team MMR is the organization MMR for the tournament's game. The organization is the
-league's organization, or, for a tournament without one (such as one created from an
-event), the organization of the event that created it. The snake and normal pick
+league's organization, or, for a tournament without one, the tournament's own
+organization, or, when that is not set either (such as one created from an event), the
+organization of the event that created it. The snake and normal pick
 previews use the same ratings.
 
 **Tie-Breaking:**
@@ -234,10 +235,11 @@ and superseded attempts rather than merging them.
 The recorded draft MMR is the organization MMR: what the tournament's organization holds
 for its game, the same `mmr` the live draft shows, sums and sorts teams by. It is not the
 league rating (`league_mmr`). The tournament's organization is its league's organization,
-or, for a tournament without one (such as one created from an event), the organization of
-the event that created it. The recorded team states use the same value. The pool shows
-**N/A** only when no organization MMR was recorded: the tournament had neither, or the
-checkpoint was recorded before event organizations were used for leagueless drafts.
+or, for a tournament without one, the tournament's own organization, or, when that is not
+set either (such as one created from an event), the organization of the event that created
+it. The recorded team states use the same value. The pool shows **N/A** only when no
+organization MMR was recorded: the tournament had none of these, or the checkpoint
+was recorded before event organizations were used for leagueless drafts.
 Recorded checkpoints are never rewritten.
 
 ### Viewing history

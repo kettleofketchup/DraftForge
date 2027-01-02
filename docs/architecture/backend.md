@@ -83,6 +83,11 @@ Tournament management:
 
 - `name` - Tournament name
 - `tournament_type` - Tournament format
+- `organization` - Organization that owns the tournament directly (optional)
+
+A tournament belongs to its league's organization, else its own `organization`, else the
+organization of its latest source event. Staff of the owning organization manage the
+tournament.
 
 ### Team
 Team organization for tournaments.

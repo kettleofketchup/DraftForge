@@ -147,7 +147,7 @@ newest `date_played` first, then by `pk` descending, so pages never overlap. For
 |-----------|------|---------|-------------|
 | `page` | int | 1 | Page number. A value that is not a positive integer, or a page past the end, returns `404` `{"detail": "Invalid page."}` |
 | `page_size` | int | 24 | Results per page, capped at 100. An invalid value falls back to 24 |
-| `organization` | int | | `/api/tournaments/` only: filter by the league's organization ID. A non-integer returns 400 |
+| `organization` | int | | `/api/tournaments/` only: filter by the league's organization ID or, when the league has none, the tournament's own. A non-integer returns 400 |
 | `league` | int | | `/api/tournaments/` only: filter by league ID. A non-integer returns 400 |
 
 The response is DRF's page-number envelope. Before this change both endpoints returned a bare
@@ -165,6 +165,9 @@ array of every tournament; callers that need all rows follow `next` until it is 
 The cache key holds only the parameters above, so other query parameters share one entry;
 `next` and `previous` are built from each request's own URL.
 
+Tournament writes do not accept `organization`, and `tournament_type` can't be set to or
+changed from `inhouse`.
+
 ### Tournament List
 
 | Method | Endpoint | Description | Auth |
@@ -175,12 +178,13 @@ The cache key holds only the parameters above, so other query parameters share o
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `organization` | int | | Filter by the league's organization ID. Cannot be combined with `organizations` (400) |
-| `organizations` | string | | `mine`, or comma-separated organization IDs (at most 100, each a positive integer, otherwise 400). Matches tournaments of any of them; an empty value matches none. `mine` expands to the requesting user's `member_organization_ids` (none when anonymous) and has no cap |
+| `organization` | int | | Filter by the league's organization ID or, when the league has none, the tournament's own. Cannot be combined with `organizations` (400) |
+| `organizations` | string | | `mine`, or comma-separated organization IDs (at most 100, each a positive integer, otherwise 400). Matches tournaments of any of them, by the same rule as `organization`; an empty value matches none. `mine` expands to the requesting user's `member_organization_ids` (none when anonymous) and has no cap |
 | `open_signups` | `1` or `0` | `0` | `1` adds tournaments whose source event currently takes user signups (see below) to the organization filter, or returns only those without one. Any other value returns 400 |
 | `league` | int | | Filter by league ID |
+| `tournament_type` | string | | One of `single_elimination`, `double_elimination`, `swiss` or `inhouse`. Without it, inhouse tournaments are left out. Any other value returns 400 |
 | `bucket` | string | | `upcoming` or `archived` (see below). Any other value returns 400 |
-| `search` | string | | Trimmed. Ignored under 2 characters, cut to 64. Case-insensitive match on tournament, organization or league name |
+| `search` | string | | Trimmed. Ignored under 2 characters, cut to 64. Case-insensitive match on tournament, organization or league name. The organization follows the same rule as `organization` |
 | `page` | int | | Page number, at least 1. Turns on pagination. Requires `bucket`, otherwise 400. For `archived`, use `page=1` for the first page and follow `next` |
 | `cursor` | string | | Opaque archived position, taken from a previous page's `next`. Turns on pagination. Requires `bucket=archived` and no `page`; a malformed value returns 400 |
 | `page_size` | int | 24 | Results per page, at most 100. Only applies with `page` or `cursor` |
@@ -538,9 +542,9 @@ tournament is site-staff only. Responses are never cached.
   are current; a deleted account is `{"pk": N, "available": false}`.
 - `league_user_ids` are LeagueUser ids and are not in `people`.
 - `rating_context.organization_id` is the organization whose MMR was recorded: the
-  league's organization, else the organization of the event that created the tournament.
-  It is `null` when there is neither, and in leagueless states recorded before event
-  organizations were used.
+  league's organization, else the tournament's own organization, else the organization of
+  the event that created the tournament. It is `null` when there is none of these,
+  and in leagueless states recorded before event organizations were used.
 - There is no endpoint that creates or changes a state.
 
 #### Team fields
@@ -1088,7 +1092,8 @@ An unknown field, or a body that is not an object, is reported under `non_field_
 The public server-rendering payloads (`/ssr/`) of organizations, leagues, events,
 tournaments and hero drafts always carry `org_pk` and `org_theme`, both `null` when there
 is no organization. `org_theme` is the same object as `theme` above. A tournament without
-a league organization uses the organization of its latest source event.
+a league organization uses its own organization, or, when it has none, that of its latest
+source event.
 
 ## Discord Install Tiers and Permission Diagnostics
 
@@ -1164,7 +1169,7 @@ looking them up in the org's own verified server.
 ### Team voice channels
 
 Paths are under `/api/discord/`. Each scope resolves to its owning org: a tournament's
-league org (or its source event's org for league-less tournaments), or the event's org.
+league org, else the tournament's own org, else its source event's org; or the event's org.
 Events linked to a tournament act on the tournament. Callers need roster staff access to
 that org (owner, admin or staff; site-admin status alone does not pass) plus edit access
 to the tournament or event. Writes return `409 management_disabled` unless the org's
