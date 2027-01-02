@@ -4,12 +4,15 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
 
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from league.models import League, LeagueUser
 from league.permissions import has_league_admin_access, has_league_staff_access
+from notifications.models import NotificationPreference
 from org.models import Organization
 from seasons.api_schemas import TeamDecision
 from seasons.models import (
@@ -17,13 +20,23 @@ from seasons.models import (
     RescheduleProposal,
     Season,
     SeasonMatch,
+    SeasonNotice,
     SeasonTeam,
     SeasonTeamMember,
+    SeasonTemplate,
 )
-from seasons.notices.schemas import disabled_notifications
+from seasons.notices.reminders import create_due_reminders
+from seasons.notices.schemas import (
+    MessageConfig,
+    NotificationConfig,
+    default_notifications,
+    disabled_notifications,
+)
+from seasons.notices.targets import validate_targets
 from seasons.permissions import build_match_viewer, can_register, has_conflict
 from seasons.services import reschedule
 from seasons.services.lifecycle import transition
+from seasons.services.notifications import my_notification_state, set_updates_muted
 from seasons.services.registration import decide
 from tests.data.seasons import (
     DEMO_SCENARIOS,
@@ -32,17 +45,23 @@ from tests.data.seasons import (
     SEASON_LEAGUES,
     SEASON_ORGS,
     SEASON_USERS,
+    TEMPLATES_CHANNEL_ID,
+    TEMPLATES_GUILD_ID,
+    TEMPLATES_PING_ROLE_ID,
 )
 from tests.populate.seasons import populate_seasons_data, reset_season_scenario
 
 _REAL_CONNECT = socket.socket.connect
+_ORG_PKS = {1300, 1301, 1302, 1305}
+_LEAGUE_PKS = {*range(1300, 1306), 1310, 1311}
+_USER_PKS = {*range(13000, 13150), *range(13250, 13300)}
 
 
 def _counts() -> dict[str, int]:
     org_pks = [o.pk for o in SEASON_ORGS.values()]
     return {
         "orgs": Organization.objects.filter(pk__in=org_pks).count(),
-        "users": CustomUser.objects.filter(pk__gte=13000, pk__lt=13150).count(),
+        "users": CustomUser.objects.filter(pk__in=_USER_PKS).count(),
         "seasons": Season.objects.filter(league__organization_id__in=org_pks).count(),
         "teams": SeasonTeam.objects.filter(
             season__league__organization_id__in=org_pks
@@ -56,9 +75,8 @@ def _counts() -> dict[str, int]:
         "proposals": RescheduleProposal.objects.filter(
             match__season__league__organization_id__in=org_pks
         ).count(),
-        "league_users": LeagueUser.objects.filter(
-            league__pk__gte=1300, league__pk__lte=1305
-        ).count(),
+        "league_users": LeagueUser.objects.filter(league__in=_LEAGUE_PKS).count(),
+        "templates": SeasonTemplate.objects.filter(league__in=_LEAGUE_PKS).count(),
     }
 
 
@@ -80,7 +98,7 @@ class SeasonPopulateTests(TestCase):
                     name__startswith="Season Fixture"
                 ).values_list("pk", flat=True)
             ),
-            {1300, 1301, 1302},
+            _ORG_PKS,
         )
         self.assertEqual(
             set(
@@ -88,12 +106,12 @@ class SeasonPopulateTests(TestCase):
                     "pk", flat=True
                 )
             ),
-            set(range(1300, 1306)),
+            _LEAGUE_PKS,
         )
         expected = {
             u.pk: u.username for users in SEASON_USERS.values() for u in users.values()
         }
-        self.assertTrue(all(13000 <= pk < 13150 for pk in expected))
+        self.assertLessEqual(set(expected), _USER_PKS)
         self.assertEqual(
             dict(
                 CustomUser.objects.filter(pk__in=expected).values_list("pk", "username")
@@ -101,9 +119,7 @@ class SeasonPopulateTests(TestCase):
             expected,
         )
         self.assertTrue(all(name.startswith("season_") for name in expected.values()))
-        for season in Season.objects.filter(
-            league__organization_id__in=[1300, 1301, 1302]
-        ):
+        for season in Season.objects.filter(league__organization_id__in=_ORG_PKS):
             self.assertTrue(season.name.startswith("Season "))
             for team in season.teams.all():
                 self.assertTrue(team.name.startswith("Season "))
@@ -115,7 +131,8 @@ class SeasonPopulateTests(TestCase):
         self.assertEqual(_counts(), first)
         populate_seasons_data(force=True)
         self.assertEqual(_counts(), first)
-        self.assertEqual(first["seasons"], 3)
+        self.assertEqual(first["seasons"], 4)
+        self.assertEqual(first["templates"], 1)
 
     def test_offline(self) -> None:
         public: list[object] = []
@@ -134,17 +151,21 @@ class SeasonPopulateTests(TestCase):
             patch.object(socket.socket, "connect", connect),
             patch("celery.app.task.Task.apply_async") as publish,
             patch("discordbot.dm.send.send_dm") as dm,
+            patch("requests.sessions.Session.request") as http,
             self.captureOnCommitCallbacks(execute=True),
         ):
             populate_seasons_data(force=True)
         self.assertEqual(public, [])
         publish.assert_not_called()
         dm.assert_not_called()
+        http.assert_not_called()
 
     def test_scenario_seasons_send_no_messages(self) -> None:
         for scenario in (*SCENARIOS, *DEMO_SCENARIOS):
-            reset_season_scenario(scenario)
-        seasons = list(Season.objects.all())
+            with self.subTest(scenario=scenario):
+                reset_season_scenario(scenario)
+                self.assertFalse(SeasonNotice.objects.exists())
+        seasons = list(Season.objects.exclude(league_id=SEASON_LEAGUES["templates"].pk))
         self.assertEqual(len(seasons), 5)
         for season in seasons:
             with self.subTest(season=season.name):
@@ -162,6 +183,7 @@ class SeasonPopulateTests(TestCase):
         self._check_registration(reset_season_scenario("registration"))
         self._check_regular(reset_season_scenario("regular"))
         self._check_playoffs(reset_season_scenario("playoffs"))
+        self._check_templates(reset_season_scenario("templates"))
 
     def _check_common(self, data: dict[str, Any]) -> Season:
         season = Season.objects.get(pk=data["season_pk"])
@@ -310,13 +332,112 @@ class SeasonPopulateTests(TestCase):
             ),
         )
 
+    def _check_templates(self, data: dict[str, Any]) -> None:
+        season = self._check_common(data)
+        now = timezone.now()
+        self.assertEqual(season.status, "regular_season")
+        self.assertEqual(season.notifications, default_notifications())
+        self.assertEqual(season.teams.filter(status="approved").count(), 4)
+        matches = SeasonMatch.objects.filter(season=season)
+        self.assertEqual(matches.count(), 2)
+        for match in matches:
+            self.assertGreater(match.scheduled_at, now + timedelta(days=4))
+        create_due_reminders(now)
+        self.assertFalse(SeasonNotice.objects.exists())
+        template = SeasonTemplate.objects.get(league_id=data["league_pk"])
+        self.assertEqual(template.pk, data["template_pk"])
+        self.assertTrue(template.is_default)
+        self.assertEqual((template.format, template.swiss_rounds), ("swiss", 3))
+        self.assertEqual(
+            season.league.organization.discord_server_id, TEMPLATES_GUILD_ID
+        )
+        player = _user(data, "player")
+        self.assertTrue(
+            SeasonTeamMember.objects.filter(
+                team__season=season, user=player, active=True
+            ).exists()
+        )
+        self.assertFalse(season.teams.filter(captain=player).exists())
+
+    def test_templates_reset_serves_discord_from_the_cache(self) -> None:
+        keys = [
+            f"discord_channels_{TEMPLATES_GUILD_ID}",
+            f"discord_roles_{TEMPLATES_GUILD_ID}",
+            f"discord_perm_fixture:{TEMPLATES_GUILD_ID}",
+        ]
+        cache.delete_many(keys)
+        self.addCleanup(cache.delete_many, keys)
+        with patch("requests.sessions.Session.request") as http:
+            data = reset_season_scenario("templates")
+            self.assertEqual(set(cache.get_many(keys)), set(keys))
+            league = League.objects.get(pk=data["league_pk"])
+            validate_targets(
+                league,
+                NotificationConfig(
+                    channel_id=TEMPLATES_CHANNEL_ID,
+                    messages=[
+                        MessageConfig(
+                            key="season.match_reminder",
+                            delivery="both",
+                            mention_role_id=TEMPLATES_PING_ROLE_ID,
+                        )
+                    ],
+                ),
+                None,
+            )
+            client = APIClient()
+            client.force_authenticate(_user(data, "admin"))
+            response = client.post(
+                f"/api/leagues/{league.pk}/seasons/discord/permission-checks/",
+                {
+                    "checks": [
+                        {
+                            "key": "default",
+                            "action": "announcement",
+                            "channel_id": TEMPLATES_CHANNEL_ID,
+                        }
+                    ]
+                },
+                format="json",
+            )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["checks"][0]["status"], "verified")
+        http.assert_not_called()
+
+    def test_templates_reset_restores_templates_and_mutes(self) -> None:
+        data = reset_season_scenario("templates")
+        league = League.objects.get(pk=data["league_pk"])
+        player = _user(data, "player")
+        SeasonTemplate.objects.filter(league=league).update(is_default=False)
+        SeasonTemplate.objects.create(
+            league=league, name="Extra", is_default=True, timezone="UTC"
+        )
+        set_updates_muted(player, league.organization, True)
+        # Fill cacheops, so a stale row would be seen below.
+        list(NotificationPreference.objects.filter(user=player))
+
+        again = reset_season_scenario("templates")
+
+        self.assertEqual(
+            list(
+                SeasonTemplate.objects.filter(league=league).values_list(
+                    "pk", "is_default"
+                )
+            ),
+            [(again["template_pk"], True)],
+        )
+        self.assertEqual(list(NotificationPreference.objects.filter(user=player)), [])
+        self.assertFalse(
+            my_notification_state(player, league.organization).updates_muted
+        )
+
     def test_stable_identities_across_resets(self) -> None:
         for scenario in SCENARIOS:
             first = reset_season_scenario(scenario)
             second = reset_season_scenario(scenario)
             for key in ("admin", "staff", "outsider"):
                 self.assertEqual(first["users"][key], second["users"][key])
-            if scenario != "regular":
+            if scenario not in ("regular", "templates"):
                 self.assertEqual(first["users"], second["users"])
 
     def test_reset_is_scoped_to_its_scenario(self) -> None:
@@ -356,6 +477,7 @@ class SeasonPopulateTests(TestCase):
                 SEASON_DISABLED_LEAGUES["registration"].pk: True,
                 SEASON_DISABLED_LEAGUES["regular"].pk: False,
                 SEASON_DISABLED_LEAGUES["playoffs"].pk: True,
+                SEASON_DISABLED_LEAGUES["templates"].pk: True,
             },
         )
 
@@ -393,6 +515,19 @@ class SeasonPopulateTests(TestCase):
         )
         self.assertEqual(bad.status_code, 400)
         self.assertEqual(bad.json(), {"code": "unknown_season_scenario"})
+
+    @override_settings(ROOT_URLCONF="tests.urls")
+    def test_templates_reset_endpoint(self) -> None:
+        response = self.client.post(
+            "/seasons/reset/",
+            {"scenario": "templates"},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["channel_id"], TEMPLATES_CHANNEL_ID)
+        self.assertTrue(SeasonTemplate.objects.filter(pk=body["template_pk"]).exists())
+        self.assertIn("player", body["users"])
 
     @override_settings(TEST=False, ROOT_URLCONF="tests.urls")
     def test_reset_endpoint_is_denied_in_production(self) -> None:

@@ -94,6 +94,7 @@ on:
       - 'backend/seasons/services/rounds.py'
       - 'backend/seasons/services/schedule.py'
       - 'backend/seasons/services/standings.py'
+      - 'backend/seasons/services/templates.py'
       - 'backend/seasons/services/withdrawal.py'
       - 'backend/steam/functions/stats_update.py'
       - 'backend/steam/mocks/mock_match_generator.py'

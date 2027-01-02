@@ -2,6 +2,7 @@ from collections.abc import Callable
 from datetime import datetime, time, timedelta
 from typing import Any, Final, NoReturn
 
+from django.core.cache import cache
 from django.db import connection, transaction
 from django.utils import timezone
 
@@ -9,24 +10,33 @@ from app.cache_utils import invalidate_obj
 from app.models import CustomUser
 from common.utils import isTestEnvironment
 from league.models import League, LeagueUser
+from notifications.models import NotificationPreference
 from org.models import Organization, OrgUser
 from seasons.api_schemas import (
     MemberRefWithRole,
     ReportedGame,
     ResultRequest,
     SeasonCreate,
+    SeasonTemplateWrite,
     TeamDecision,
     TeamRegistration,
 )
 from seasons.errors import season_error
-from seasons.models import LeagueSeasonSettings, Season, SeasonMatch, SeasonTeam
+from seasons.models import (
+    LeagueSeasonSettings,
+    Season,
+    SeasonMatch,
+    SeasonTeam,
+    SeasonTemplate,
+)
 from seasons.models.choices import MatchStatus, SeasonStatus
-from seasons.notices.schemas import disabled_notifications
+from seasons.notices.schemas import default_notifications, disabled_notifications
 from seasons.services.lifecycle import create_season, transition
 from seasons.services.registration import decide, register_team
 from seasons.services.reschedule import propose, staff_set_time
 from seasons.services.results import confirm, enter_result, report, respond_report
 from seasons.services.schedule import generate_next_swiss_round
+from seasons.services.templates import create_template
 from tests.data.models import TestLeague, TestOrganization, TestUser
 from tests.data.seasons import (
     DEMO_SCENARIOS,
@@ -35,13 +45,20 @@ from tests.data.seasons import (
     DEMO_SEASON_ORGS,
     DEMO_SEASON_USERS,
     DEMO_TEAM_NAMES,
-    DEMO_USER_PK_LAST,
     SCENARIOS,
     SEASON_DISABLED_LEAGUES,
     SEASON_LEAGUES,
     SEASON_ORGS,
+    SEASON_USER_PK_LAST,
     SEASON_USERS,
     TEAM_COUNTS,
+    TEMPLATE_NAME,
+    TEMPLATES_CHANNEL_ID,
+    TEMPLATES_CHANNEL_NAME,
+    TEMPLATES_GUILD_ID,
+    TEMPLATES_PERMISSION_SCENARIO,
+    TEMPLATES_PING_ROLE_ID,
+    TEMPLATES_PING_ROLE_NAME,
 )
 from tests.populate.utils import ensure_league_user, ensure_org_user
 
@@ -53,6 +70,7 @@ PUBLIC_KEYS: tuple[str, ...] = (
     "captainB",
     "captainC",
     "captainD",
+    "player",
     "freeCaptain",
     "member",
     "pendingMember",
@@ -90,6 +108,11 @@ DEMO_ROSTER_FIELDS: Final[dict[str, int]] = {
 DEMO_EXTRA_MEMBERS: Final[dict[int, list[str]]] = {
     n: [f"team{n}_p3", f"team{n}_p4", f"team{n}_p5"] for n in range(1, 5)
 }
+SWISS_RULES: Final[dict[str, Any]] = {
+    "format": "swiss",
+    "swiss_rounds": 3,
+    "match_best_of": 2,
+}
 SYNCED_MMR: Final[dict[str, int]] = {"team4_p5": 3800}
 
 
@@ -121,6 +144,11 @@ def _user_fixtures(scenario: str) -> dict[str, TestUser]:
 def _clear(org: Organization) -> None:
     Season.objects.filter(league__organization=org).delete()
     LeagueUser.objects.filter(league__organization=org).delete()
+    SeasonTemplate.objects.filter(league__organization=org).delete()
+    preferences = list(NotificationPreference.objects.filter(organization=org))
+    NotificationPreference.objects.filter(organization=org).delete()
+    for preference in preferences:
+        invalidate_obj(preference)
 
 
 def _users(scenario: str) -> Users:
@@ -179,7 +207,7 @@ def _org(scenario: str, users: Users) -> tuple[Organization, League, League]:
             "name": fixture.name,
             "owner": users["admin"],
             "timezone": fixture.timezone,
-            "discord_server_id": "",
+            "discord_server_id": fixture.discord_server_id or "",
             "members_private": False,
         },
     )
@@ -258,12 +286,13 @@ def _team_season(
     *,
     team_names: list[str] | None = None,
     extra_members: dict[int, list[str]] | None = None,
+    started_at: datetime | None = None,
     **config: Any,
 ) -> Season:
     admin = users["admin"]
     extras = extra_members or {}
     count = len(team_names) if team_names is not None else TEAM_COUNTS[scenario]
-    registered_at = slot - timedelta(hours=3)
+    registered_at = started_at or slot - timedelta(hours=3)
     season = _create_silent(
         league,
         admin,
@@ -283,7 +312,9 @@ def _team_season(
         )
         _approve(team, admin, registered_at)
     season = transition(season, "registration_closed", admin, now=registered_at)
-    return transition(season, "regular_season", admin, now=slot - timedelta(hours=2))
+    return transition(
+        season, "regular_season", admin, now=started_at or slot - timedelta(hours=2)
+    )
 
 
 def _games(winner_id: int, count: int) -> list[ReportedGame]:
@@ -395,10 +426,38 @@ def _build_playoffs(league: League, users: Users, now: datetime) -> Season:
     return transition(season, "playoffs", users["admin"], now=now - timedelta(days=14))
 
 
+def _build_templates(league: League, users: Users, now: datetime) -> Season:
+    create_template(
+        league,
+        users["admin"],
+        SeasonTemplateWrite(
+            name=TEMPLATE_NAME,
+            is_default=True,
+            roster_min=2,
+            roster_max=3,
+            timezone="UTC",
+            **SWISS_RULES,
+        ),
+    )
+    season = _team_season(
+        league,
+        users,
+        "templates",
+        "Season Fixture Templates",
+        now + timedelta(days=5),
+        started_at=now,
+        **SWISS_RULES,
+    )
+    Season.objects.filter(pk=season.pk).update(notifications=default_notifications())
+    season.refresh_from_db()
+    return season
+
+
 BUILDERS: dict[str, Callable[[League, Users, datetime], Season]] = {
     "registration": _build_registration,
     "regular": _build_regular,
     "playoffs": _build_playoffs,
+    "templates": _build_templates,
 }
 
 
@@ -531,6 +590,8 @@ def _roles(scenario: str, season: Season, users: Users) -> dict[str, CustomUser]
             "captainC": _captain(p3.team_a_id),
             "captainD": _captain(p3.team_b_id),
         }
+    elif scenario == "templates":
+        roles |= _bound(_round(season, 1)) | {"player": users["team1_p2"]}
     else:
         semis = list(
             SeasonMatch.objects.filter(
@@ -553,7 +614,7 @@ def season_scenario_data(scenario: str) -> dict[str, Any]:
         for role, fixture in SEASON_USERS[scenario].items()
     }
     roles = _roles(scenario, season, users)
-    return {
+    data: dict[str, Any] = {
         "league_pk": league.pk,
         "disabled_league_pk": disabled.pk,
         "season_pk": season.pk,
@@ -563,6 +624,10 @@ def season_scenario_data(scenario: str) -> dict[str, Any]:
             if key in roles
         },
     }
+    if scenario == "templates":
+        template = SeasonTemplate.objects.get(league=league, name=TEMPLATE_NAME)
+        data |= {"template_pk": template.pk, "channel_id": TEMPLATES_CHANNEL_ID}
+    return data
 
 
 def _demo_users(scenario: str) -> Users:
@@ -627,6 +692,35 @@ def demo_scenario_data(scenario: str) -> dict[str, Any]:
     }
 
 
+def seed_discord_caches() -> None:
+    """Answer every Discord read of the templates server from the cache."""
+    cache.set_many(
+        {
+            f"discord_channels_{TEMPLATES_GUILD_ID}": [
+                {
+                    "id": TEMPLATES_CHANNEL_ID,
+                    "name": TEMPLATES_CHANNEL_NAME,
+                    "type": 0,
+                    "type_label": "text",
+                    "parent_id": None,
+                }
+            ],
+            f"discord_roles_{TEMPLATES_GUILD_ID}": [
+                {
+                    "id": TEMPLATES_PING_ROLE_ID,
+                    "name": TEMPLATES_PING_ROLE_NAME,
+                    "color": 0,
+                    "mentionable": True,
+                    "position": 1,
+                    "permissions": "0",
+                }
+            ],
+            f"discord_perm_fixture:{TEMPLATES_GUILD_ID}": TEMPLATES_PERMISSION_SCENARIO,
+        },
+        timeout=None,
+    )
+
+
 @transaction.atomic
 def reset_season_scenario(scenario: str, *, force: bool = True) -> dict[str, Any]:
     _guard(scenario)
@@ -639,6 +733,8 @@ def reset_season_scenario(scenario: str, *, force: bool = True) -> dict[str, Any
             DEMO_BUILDERS[scenario](league, users, _now())
         else:
             BUILDERS[scenario](league, users, _now())
+    if scenario == "templates":
+        seed_discord_caches()
     return demo_scenario_data(scenario) if demo else season_scenario_data(scenario)
 
 
@@ -777,13 +873,13 @@ def apply_demo_step(scenario: str, step: str) -> dict[str, Any]:
     return DEMO_STEPS[(scenario, step)]()
 
 
-def _reserve_demo_user_range() -> None:
+def _reserve_user_range() -> None:
     if connection.vendor != "sqlite":
         return
     with connection.cursor() as cursor:
         cursor.execute(
             "UPDATE sqlite_sequence SET seq = MAX(seq, %s) WHERE name = %s",
-            [DEMO_USER_PK_LAST, CustomUser._meta.db_table],
+            [SEASON_USER_PK_LAST, CustomUser._meta.db_table],
         )
 
 
@@ -791,4 +887,4 @@ def populate_seasons_data(force: bool = False) -> None:
     _guard(SCENARIOS[0])
     for scenario in SCENARIOS + DEMO_SCENARIOS:
         reset_season_scenario(scenario, force=force)
-    _reserve_demo_user_range()
+    _reserve_user_range()

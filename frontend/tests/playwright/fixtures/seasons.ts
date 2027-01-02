@@ -6,6 +6,7 @@ export const SeasonScenarioSchema = z.enum([
   'registration',
   'regular',
   'playoffs',
+  'templates',
 ]);
 export type SeasonScenario = z.infer<typeof SeasonScenarioSchema>;
 
@@ -22,16 +23,33 @@ const SeasonScenarioDataSchema = z.object({
 });
 export type SeasonScenarioData = z.infer<typeof SeasonScenarioDataSchema>;
 
+const TemplatesScenarioDataSchema = SeasonScenarioDataSchema.extend({
+  template_pk: z.number().int(),
+  channel_id: z.string(),
+});
+export type TemplatesScenarioData = z.infer<typeof TemplatesScenarioDataSchema>;
+
 /** Rebuilds one fixed-pk season scenario; season and team pks change on every reset. */
 export async function resetSeasonScenario(
   request: APIRequestContext,
+  scenario: 'templates',
+): Promise<TemplatesScenarioData>;
+export async function resetSeasonScenario(
+  request: APIRequestContext,
   scenario: SeasonScenario,
-): Promise<SeasonScenarioData> {
+): Promise<SeasonScenarioData>;
+export async function resetSeasonScenario(
+  request: APIRequestContext,
+  scenario: SeasonScenario,
+): Promise<SeasonScenarioData | TemplatesScenarioData> {
   const response = await request.post(`${API_URL}/tests/seasons/reset/`, {
     data: { scenario: SeasonScenarioSchema.parse(scenario) },
   });
   expect(response.status()).toBe(200);
-  return SeasonScenarioDataSchema.parse(await response.json());
+  const body: unknown = await response.json();
+  return scenario === 'templates'
+    ? TemplatesScenarioDataSchema.parse(body)
+    : SeasonScenarioDataSchema.parse(body);
 }
 
 const MatchRefSchema = z.object({
