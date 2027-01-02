@@ -6,6 +6,7 @@ import {
   messagesOffCount,
   messagesSummary,
   messageStatus,
+  permissionChecks,
   textProblem,
   unknownPlaceholders,
   visibleOptions,
@@ -14,12 +15,16 @@ import type { NotificationConfig } from '../schemas';
 import {
   CATALOG,
   catalogItem,
+  CHANNEL,
   MESSAGE_KEYS,
+  messageConfig,
   notificationConfig,
+  OTHER_CHANNEL,
+  ROLE,
 } from './fixtures';
 
 const at = (config: NotificationConfig, index: number) =>
-  messageStatus(config, config.messages![index], CATALOG[index]);
+  messageStatus(config, config.messages![index], CATALOG[index], true);
 
 describe('messageStatus', () => {
   it('says who gets the message', () => {
@@ -60,6 +65,106 @@ describe('messageStatus', () => {
   });
 });
 
+describe('channel posts', () => {
+  const REMINDER = catalogItem('season.match_reminder');
+  const POST = catalogItem('season.team_approved', {
+    options: ['channel', 'role', 'text'],
+  });
+  const WAITING = 'DMs are sent. The channel post is waiting for a channel.';
+
+  it.each([
+    ['dm', null, 'DM to both rosters, 24 hours before'],
+    ['channel', null, 'Waiting for a channel'],
+    ['channel', CHANNEL.id, 'Channel post, 24 hours before'],
+    ['both', null, WAITING],
+    [
+      'both',
+      CHANNEL.id,
+      'DM to both rosters and a channel post, 24 hours before',
+    ],
+  ] as const)('describes %s with channel %s', (delivery, channel_id, text) => {
+    const own = messageConfig(REMINDER.key, { delivery, channel_id });
+    expect(messageStatus(notificationConfig(), own, REMINDER, true)).toBe(text);
+    const inherited = messageConfig(REMINDER.key, { delivery });
+    expect(
+      messageStatus(
+        notificationConfig({ channel_id }),
+        inherited,
+        REMINDER,
+        true,
+      ),
+    ).toBe(text);
+  });
+
+  it.each([
+    ['channel', 'Waiting for a channel'],
+    ['both', WAITING],
+    ['dm', 'DM to both rosters, 24 hours before'],
+  ] as const)(
+    'ignores a saved channel without a server: %s',
+    (delivery, text) => {
+      const config = notificationConfig({ channel_id: CHANNEL.id });
+      const own = messageConfig(REMINDER.key, {
+        delivery,
+        channel_id: OTHER_CHANNEL.id,
+      });
+      expect(messageStatus(config, own, REMINDER, false)).toBe(text);
+      const inherited = messageConfig(REMINDER.key, { delivery });
+      expect(messageStatus(config, inherited, REMINDER, false)).toBe(text);
+    },
+  );
+
+  it('always posts a type that has a channel but no delivery', () => {
+    const message = messageConfig(POST.key);
+    expect(messageStatus(notificationConfig(), message, POST, true)).toBe(
+      'Waiting for a channel',
+    );
+    expect(
+      messageStatus(
+        notificationConfig({ channel_id: CHANNEL.id }),
+        message,
+        POST,
+        true,
+      ),
+    ).toBe('Channel post');
+    expect(visibleOptions(message, POST)).toEqual(['channel', 'role', 'text']);
+  });
+
+  it('checks the default channel and every post that is on', () => {
+    const config = notificationConfig({ channel_id: CHANNEL.id });
+    const index = MESSAGE_KEYS.indexOf('season.match_reminder');
+    const check = {
+      action: 'announcement',
+      include_rsvp: false,
+      fallback: false,
+    };
+    const base = {
+      ...check,
+      key: 'default',
+      channel_id: CHANNEL.id,
+      role_ids: [],
+    };
+    expect(permissionChecks(config, CATALOG)).toEqual([base]);
+    Object.assign(config.messages![index], {
+      delivery: 'both',
+      channel_id: OTHER_CHANNEL.id,
+      mention_role_id: ROLE.id,
+    });
+    expect(permissionChecks(config, CATALOG)).toEqual([
+      base,
+      {
+        ...check,
+        key: 'season-match_reminder',
+        channel_id: OTHER_CHANNEL.id,
+        role_ids: [ROLE.id],
+      },
+    ]);
+    config.messages![index].enabled = false;
+    expect(permissionChecks(config, CATALOG)).toEqual([base]);
+    expect(permissionChecks(notificationConfig(), CATALOG)).toEqual([]);
+  });
+});
+
 describe('lead times', () => {
   it('reads in the largest units', () => {
     expect([15, 60, 90, 180, 1440, 1500, 2880, 10080].map(leadLabel)).toEqual([
@@ -87,6 +192,26 @@ describe('visibleOptions', () => {
     expect(
       visibleOptions(message, catalogItem(message.key, { options: [] })),
     ).toEqual([]);
+  });
+
+  it('hides what the chosen delivery does not use', () => {
+    const spec = catalogItem('season.match_reminder');
+    const shown = (delivery: 'dm' | 'channel' | 'both') =>
+      visibleOptions(messageConfig(spec.key, { delivery }), spec);
+    expect(shown('dm')).toEqual([
+      'recipients',
+      'delivery',
+      'lead_minutes',
+      'text',
+    ]);
+    expect(shown('channel')).toEqual([
+      'delivery',
+      'channel',
+      'role',
+      'lead_minutes',
+      'text',
+    ]);
+    expect(shown('both')).toEqual(spec.options);
   });
 });
 

@@ -42,7 +42,7 @@ export function SaveAsTemplateDialog({ open, onOpenChange, season }: Props) {
     },
   });
   const save = useSaveAsTemplate(season);
-  const { data: notifications } = useSeasonNotifications(season.pk);
+  const { data: stored } = useSeasonNotifications(season.pk);
 
   async function onSubmit(values: SaveAsTemplateFormValues) {
     if (save.isPending) return;
@@ -85,7 +85,7 @@ export function SaveAsTemplateDialog({ open, onOpenChange, season }: Props) {
                 <FormLabel>
                   Send Discord messages in seasons created from this template
                 </FormLabel>
-                {notifications?.enabled === false && (
+                {stored?.config.enabled === false && (
                   <FormDescription>
                     They are off in this season.
                   </FormDescription>

@@ -1,7 +1,9 @@
+import type { DiscordChannel, DiscordRole } from '~/components/api/api';
 import type {
   EligibleUserOut,
   MemberOut,
   MessageConfig,
+  NoticeProblem,
   NotificationCatalogItem,
   NotificationConfig,
   NotificationOptionsOut,
@@ -328,6 +330,36 @@ export function notificationOptions(
     catalog: CATALOG,
     defaults: notificationConfig(),
     discord_linked: true,
+    ...over,
+  };
+}
+
+export const CHANNEL: DiscordChannel = {
+  id: '11111111111111111',
+  name: 'league-news',
+  type: 0,
+  type_label: 'text',
+};
+export const OTHER_CHANNEL: DiscordChannel = {
+  ...CHANNEL,
+  id: '22222222222222222',
+  name: 'matches',
+};
+export const ROLE: DiscordRole = {
+  id: '33333333333333333',
+  name: 'Players',
+  color: 0,
+  mentionable: true,
+  position: 1,
+};
+
+export function noticeProblem(
+  over: Partial<NoticeProblem> = {},
+): NoticeProblem {
+  return {
+    message_key: 'season.match_reminder',
+    reason: 'failed',
+    at: '2026-10-01T18:00:00Z',
     ...over,
   };
 }

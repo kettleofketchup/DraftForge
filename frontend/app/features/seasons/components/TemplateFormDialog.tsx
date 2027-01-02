@@ -121,6 +121,7 @@ export function TemplateFormDialog({
               onChange={setDraft}
               catalog={options.data.catalog}
               scope={{ leagueId, kind: 'template' }}
+              discordLinked={options.data.discord_linked}
             />
           ) : options.isError ? (
             <p className="text-sm text-error" role="alert">

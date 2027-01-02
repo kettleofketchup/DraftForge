@@ -7,6 +7,13 @@ import { catalogItem, messageConfig } from './fixtures';
 
 afterEach(cleanup);
 
+const discord = {
+  linked: true,
+  defaultChannelId: null,
+  loadChannels: async () => [],
+  loadRoles: async () => [],
+};
+
 const KEY = 'season.result_review';
 const TEXT = `notification-${KEY}-text`;
 
@@ -18,6 +25,7 @@ function renderOptions(custom_text = '', options: OptionKey[] = ['text']) {
       message={message}
       spec={catalogItem(KEY, { options })}
       onChange={onChange}
+      discord={discord}
     />,
   );
   return { onChange, message };
@@ -92,6 +100,7 @@ describe('lead times', () => {
         spec={catalogItem(REMINDER)}
         onChange={onChange}
         readOnly={readOnly}
+        discord={discord}
       />,
     );
     return (leads: number[]) =>

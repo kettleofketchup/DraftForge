@@ -1,20 +1,35 @@
 import { useId, useState } from 'react';
+import { DiscordChannelPicker } from '~/components/events/DiscordChannelPicker';
 import { SecondaryButton } from '~/components/ui/buttons';
 import { Label } from '~/components/ui/label';
 import { Switch } from '~/components/ui/switch';
+import {
+  RecheckPermissionsButton,
+  usePermissionPreview,
+  type PermissionQuery,
+} from '~/features/discord-permissions';
 import { MESSAGE_REGISTRY } from '~/lib/notifications/messageTypes.generated';
 import {
+  checkKey,
+  clearSavedTargets,
+  DEFAULT_CHECK,
+  hasSavedTargets,
   messageFor,
   messageStatus,
+  permissionChecks,
   textProblem,
   visibleOptions,
 } from '../notificationRules';
+import { useDiscordLoaders } from '../queries';
 import type {
   MessageConfig,
+  NoticeProblem,
   NotificationCatalogItem,
   NotificationConfig,
 } from '../schemas';
-import { MessageOptions } from './MessageOptions';
+import { ChannelCheck } from './ChannelCheck';
+import { MessageOptions, type DiscordTargets } from './MessageOptions';
+import { NoticeProblems } from './NoticeProblems';
 
 export interface NotificationsScope {
   leagueId: number;
@@ -27,6 +42,9 @@ interface Props {
   catalog: NotificationCatalogItem[];
   readOnly?: boolean;
   scope: NotificationsScope;
+  /** The league's organization has a Discord server. */
+  discordLinked: boolean;
+  problems?: NoticeProblem[];
 }
 
 const ENABLED_LABELS: Record<NotificationsScope['kind'], string> = {
@@ -41,8 +59,26 @@ export function NotificationsEditor({
   catalog,
   readOnly = false,
   scope,
+  discordLinked,
+  problems = [],
 }: Props) {
   const id = useId();
+  const loaders = useDiscordLoaders(scope.leagueId);
+  const checks = permissionChecks(value, catalog);
+  const permissions = usePermissionPreview({
+    scope: { kind: 'league-season', leagueId: scope.leagueId, guildId: null },
+    descriptors: checks,
+    enabled: discordLinked && !readOnly,
+  });
+  const checked = new Set(
+    discordLinked && !readOnly ? checks.map((check) => check.key) : [],
+  );
+  const canPost = catalog.some((spec) => spec.options.includes('channel'));
+  const discord: DiscordTargets = {
+    linked: discordLinked,
+    defaultChannelId: value.channel_id,
+    ...loaders,
+  };
   const changeMessage = (next: MessageConfig) =>
     onChange({
       ...value,
@@ -58,6 +94,7 @@ export function NotificationsEditor({
 
   return (
     <div className="flex flex-col gap-4">
+      <NoticeProblems problems={problems} catalog={catalog} />
       <div className="flex items-center justify-between gap-4">
         <Label htmlFor={`${id}-enabled`}>{ENABLED_LABELS[scope.kind]}</Label>
         <Switch
@@ -69,6 +106,60 @@ export function NotificationsEditor({
           data-testid="notifications-enabled"
         />
       </div>
+      {canPost && !discordLinked && (
+        <div className="flex flex-col items-start gap-2">
+          <p
+            className="text-sm text-muted-foreground"
+            data-testid="notifications-unlinked"
+          >
+            This league&apos;s organization has no Discord server, so nothing
+            can be posted to a channel. DMs still work.
+          </p>
+          {!readOnly && hasSavedTargets(value) && (
+            <SecondaryButton
+              size="sm"
+              type="button"
+              onClick={() => onChange(clearSavedTargets(value))}
+              data-testid="notifications-clear-saved"
+            >
+              Clear saved channels and roles
+            </SecondaryButton>
+          )}
+        </div>
+      )}
+      {canPost && discordLinked && (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={`${id}-channel`}>Default channel</Label>
+          <DiscordChannelPicker
+            id={`${id}-channel`}
+            loader={loaders.loadChannels}
+            value={value.channel_id ?? ''}
+            onChange={(channel) =>
+              onChange({ ...value, channel_id: channel || null })
+            }
+            clearable={{ label: 'No channel' }}
+            disabled={readOnly}
+            data-testid="notifications-channel"
+          />
+          {checked.size > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {checked.has(DEFAULT_CHECK) && (
+                <ChannelCheck
+                  query={permissions}
+                  checkKey={DEFAULT_CHECK}
+                  label="Default channel"
+                  data-testid="notifications-channel-check"
+                />
+              )}
+              <RecheckPermissionsButton
+                onRecheck={permissions.recheck}
+                isRechecking={permissions.isRechecking}
+                data-testid="notifications-recheck"
+              />
+            </div>
+          )}
+        </div>
+      )}
       {groups.map((group) => {
         const allMutable = group.items.every((spec) => spec.mutable);
         return (
@@ -103,6 +194,10 @@ export function NotificationsEditor({
                     onChange={changeMessage}
                     readOnly={readOnly}
                     showMutable={spec.mutable && !allMutable}
+                    discord={discord}
+                    permissions={
+                      checked.has(checkKey(spec.key)) ? permissions : null
+                    }
                   />
                 )
               );
@@ -121,6 +216,9 @@ interface RowProps {
   onChange: (message: MessageConfig) => void;
   readOnly: boolean;
   showMutable: boolean;
+  discord: DiscordTargets;
+  /** Null when this message has no channel check of its own. */
+  permissions: PermissionQuery | null;
 }
 
 function MessageRow({
@@ -130,6 +228,8 @@ function MessageRow({
   onChange,
   readOnly,
   showMutable,
+  discord,
+  permissions,
 }: RowProps) {
   const id = useId();
   const blocked = textProblem(message.custom_text, spec.placeholders) !== null;
@@ -157,7 +257,7 @@ function MessageRow({
             className="text-sm text-muted-foreground"
             data-testid={`${testId}-status`}
           >
-            {messageStatus(config, message, spec)}
+            {messageStatus(config, message, spec, discord.linked)}
           </span>
           {showMutable && (
             <span className="text-sm text-muted-foreground">
@@ -179,6 +279,14 @@ function MessageRow({
           </SecondaryButton>
         )}
       </div>
+      {permissions && (
+        <ChannelCheck
+          query={permissions}
+          checkKey={checkKey(spec.key)}
+          label={spec.label}
+          data-testid={`${testId}-check`}
+        />
+      )}
       {open && customizable && (
         <div id={`${id}-options`}>
           <MessageOptions
@@ -186,6 +294,7 @@ function MessageRow({
             spec={spec}
             onChange={onChange}
             readOnly={readOnly}
+            discord={discord}
           />
         </div>
       )}

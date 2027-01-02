@@ -17,6 +17,8 @@ import {
   getLeagueSeasons,
   getMySeasonNotifications,
   getSeason,
+  getSeasonDiscordChannels,
+  getSeasonDiscordRoles,
   getSeasonMatches,
   getSeasonNotificationOptions,
   getSeasonNotifications,
@@ -30,8 +32,11 @@ import {
 } from '../api';
 import { seasonConfigFromTemplate, toTemplateWrite } from '../schemas';
 import {
+  CHANNEL,
+  noticeProblem,
   notificationConfig,
   notificationOptions,
+  ROLE,
   seasonDetail,
   seasonList,
   seasonListItem,
@@ -131,7 +136,7 @@ describe('seasons api', () => {
     );
   });
 
-  it('calls the notification routes and unwraps the config', async () => {
+  it('calls the notification routes', async () => {
     const config = notificationConfig();
     const options = notificationOptions();
     get.mockResolvedValue({ data: options });
@@ -141,8 +146,9 @@ describe('seasons api', () => {
       { signal: undefined },
     );
 
-    get.mockResolvedValue({ data: { config, problems: [] } });
-    expect(await getSeasonNotifications(7)).toEqual(config);
+    const stored = { config, problems: [noticeProblem()] };
+    get.mockResolvedValue({ data: stored });
+    expect(await getSeasonNotifications(7)).toEqual(stored);
     expect(get).toHaveBeenLastCalledWith('/seasons/7/notifications/', {
       signal: undefined,
     });
@@ -153,6 +159,20 @@ describe('seasons api', () => {
       '/seasons/7/notifications/',
       config,
     );
+  });
+
+  it('lists the league Discord channels and roles', async () => {
+    get.mockResolvedValue({ data: { channels: [CHANNEL] } });
+    expect(await getSeasonDiscordChannels(3)).toEqual([CHANNEL]);
+    expect(get).toHaveBeenLastCalledWith(
+      '/leagues/3/seasons/discord/channels/',
+      { params: undefined },
+    );
+    get.mockResolvedValue({ data: { roles: [ROLE] } });
+    expect(await getSeasonDiscordRoles(3, true)).toEqual([ROLE]);
+    expect(get).toHaveBeenLastCalledWith('/leagues/3/seasons/discord/roles/', {
+      params: { refresh: true },
+    });
   });
 
   it('reads and writes my notifications', async () => {
@@ -186,6 +206,8 @@ describe('seasons api', () => {
     ['my notifications', () => getMySeasonNotifications(7)],
     ['notification options', () => getSeasonNotificationOptions(3)],
     ['notifications', () => getSeasonNotifications(7)],
+    ['discord channels', () => getSeasonDiscordChannels(3)],
+    ['discord roles', () => getSeasonDiscordRoles(3)],
     ['templates', () => getSeasonTemplates(3)],
     ['list', () => getLeagueSeasons(3)],
     ['detail', () => getSeason(7)],

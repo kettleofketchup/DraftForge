@@ -42,7 +42,10 @@ const submit = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getSeasonTeams).mockResolvedValue([]);
-  vi.mocked(getSeasonNotifications).mockResolvedValue(notificationConfig());
+  vi.mocked(getSeasonNotifications).mockResolvedValue({
+    config: notificationConfig(),
+    problems: [],
+  });
   vi.mocked(saveSeasonAsTemplate).mockResolvedValue(seasonTemplate(4));
 });
 afterEach(cleanup);
@@ -84,9 +87,10 @@ describe('SaveAsTemplateDialog', () => {
   });
 
   it('says when messages are off in the season', async () => {
-    vi.mocked(getSeasonNotifications).mockResolvedValue(
-      notificationConfig({ enabled: false }),
-    );
+    vi.mocked(getSeasonNotifications).mockResolvedValue({
+      config: notificationConfig({ enabled: false }),
+      problems: [],
+    });
     openDialog();
     expect(
       await screen.findByText('They are off in this season.'),

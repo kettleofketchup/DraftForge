@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { getDiscordRoles, type DiscordRole } from '~/components/api/api';
 import { Badge } from '~/components/ui/badge';
@@ -10,20 +10,36 @@ import {
 } from '~/components/ui/popover';
 import { cn } from '~/lib/utils';
 
-interface DiscordRolePickerProps {
-  organizationId: number;
+type RoleSource =
+  | { organizationId: number; loader?: undefined }
+  | {
+      organizationId?: undefined;
+      /** Must be stable: a new function makes the picker load again. */
+      loader: (refresh: boolean) => Promise<DiscordRole[]>;
+    };
+
+type DiscordRolePickerProps = RoleSource & {
   value: string[];
   onChange: (roleIds: string[]) => void;
   disabled?: boolean;
   placeholder?: string;
-}
+  /** At most one role, with a button to clear it. */
+  single?: boolean;
+  id?: string;
+  'aria-labelledby'?: string;
+  'data-testid'?: string;
+};
 
 export function DiscordRolePicker({
   organizationId,
+  loader,
   value,
   onChange,
   disabled,
   placeholder = 'Select roles to mention',
+  single = false,
+  'data-testid': testId,
+  ...triggerProps
 }: DiscordRolePickerProps) {
   const [roles, setRoles] = useState<DiscordRole[]>([]);
   const [loading, setLoading] = useState(false);
@@ -32,10 +48,14 @@ export function DiscordRolePicker({
 
   const fetchRoles = useCallback(
     async (refresh = false) => {
+      const load =
+        loader ??
+        (organizationId && (() => getDiscordRoles(organizationId, refresh)));
+      if (!load) return;
       setLoading(true);
       setError(null);
       try {
-        const result = await getDiscordRoles(organizationId, refresh);
+        const result = await load(refresh);
         setRoles(result);
       } catch {
         setError('Failed to load roles');
@@ -43,19 +63,20 @@ export function DiscordRolePicker({
         setLoading(false);
       }
     },
-    [organizationId],
+    [organizationId, loader],
   );
 
   useEffect(() => {
-    if (organizationId) fetchRoles();
-  }, [organizationId, fetchRoles]);
+    fetchRoles();
+  }, [fetchRoles]);
 
   const toggleRole = (roleId: string) => {
     if (value.includes(roleId)) {
       onChange(value.filter((id) => id !== roleId));
     } else {
-      onChange([...value, roleId]);
+      onChange(single ? [roleId] : [...value, roleId]);
     }
+    if (single) setOpen(false);
   };
 
   const selectedNames = roles
@@ -67,6 +88,8 @@ export function DiscordRolePicker({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
+            {...triggerProps}
+            data-testid={testId}
             type="button"
             variant="outline"
             size="content"
@@ -83,6 +106,8 @@ export function DiscordRolePicker({
                   </Badge>
                 ))}
               </div>
+            ) : single && value.length > 0 ? (
+              'Unknown role'
             ) : (
               <span className="truncate text-muted-foreground">
                 {placeholder}
@@ -100,7 +125,7 @@ export function DiscordRolePicker({
             </div>
           )}
           <div className="max-h-48 overflow-y-auto space-y-1">
-            {roles
+            {[...roles]
               .sort((a, b) => b.position - a.position)
               .map((role) => (
                 <button
@@ -131,6 +156,22 @@ export function DiscordRolePicker({
           </div>
         </PopoverContent>
       </Popover>
+      {single && value.length > 0 && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          touch={false}
+          className="shrink-0"
+          onClick={() => onChange([])}
+          disabled={disabled}
+          aria-label="Clear role"
+          title="Clear role"
+          data-testid={testId ? `${testId}-clear` : undefined}
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      )}
       <Button
         type="button"
         variant="ghost"

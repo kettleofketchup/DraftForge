@@ -3,12 +3,14 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createSeasonTemplate,
+  getSeasonDiscordChannels,
   getSeasonNotificationOptions,
   updateSeasonTemplate,
 } from '../api';
 import { TemplateFormDialog } from '../components/TemplateFormDialog';
 import type { SeasonTemplateOut } from '../schemas';
 import {
+  CHANNEL,
   notificationConfig,
   notificationOptions,
   seasonTemplate,
@@ -19,6 +21,8 @@ const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }));
 vi.mock('../api', () => ({
   createSeasonTemplate: vi.fn(),
+  getSeasonDiscordChannels: vi.fn(),
+  getSeasonDiscordRoles: vi.fn(),
   getSeasonNotificationOptions: vi.fn(),
   updateSeasonTemplate: vi.fn(),
 }));
@@ -60,6 +64,9 @@ beforeEach(() => {
     notificationOptions(),
   );
   vi.mocked(updateSeasonTemplate).mockResolvedValue(seasonTemplate(4));
+  vi.mocked(getSeasonDiscordChannels).mockResolvedValue([CHANNEL]);
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.scrollIntoView ??= () => undefined;
 });
 afterEach(cleanup);
 
@@ -160,6 +167,28 @@ describe('Discord messages in the template form', () => {
     expect(
       vi.mocked(createSeasonTemplate).mock.calls[0][1].notifications,
     ).toEqual(notificationConfig({}, ['season.team_approved']));
+  });
+
+  it('sets the default channel before the template exists', async () => {
+    renderForm();
+    setName('Main');
+    const picker = await screen.findByTestId('notifications-channel');
+    await waitFor(() => expect(picker).toBeEnabled());
+    fireEvent.pointerDown(picker, {
+      button: 0,
+      ctrlKey: false,
+      pointerType: 'mouse',
+    });
+    fireEvent.keyDown(
+      screen.getByTestId(`notifications-channel-option-${CHANNEL.id}`),
+      { key: 'Enter' },
+    );
+    expect(getSeasonDiscordChannels).toHaveBeenCalledWith(3, false);
+    submit();
+    await waitFor(() => expect(createSeasonTemplate).toHaveBeenCalled());
+    expect(
+      vi.mocked(createSeasonTemplate).mock.calls[0][1].notifications,
+    ).toEqual(notificationConfig({ channel_id: CHANNEL.id }));
   });
 
   it('edits them from the stored values of a template', async () => {

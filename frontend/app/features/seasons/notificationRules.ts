@@ -1,3 +1,4 @@
+import type { CheckDescriptor } from '~/features/discord-permissions';
 import type {
   MessageConfig,
   NotificationCatalogItem,
@@ -33,6 +34,83 @@ const RECIPIENTS: Record<
 /** The server fills in the default, so null only means "no choice yet". */
 export function recipientsOf(message: MessageConfig): Recipients {
   return message.recipients ?? 'roster';
+}
+
+export type Delivery = NonNullable<MessageConfig['delivery']>;
+
+/** A type with a channel but no choice of delivery only posts. */
+export function deliveryOf(
+  message: MessageConfig,
+  spec: NotificationCatalogItem,
+): Delivery {
+  if (spec.options.includes('delivery')) return message.delivery ?? 'dm';
+  return spec.options.includes('channel') ? 'channel' : 'dm';
+}
+
+/** The message's own channel, or the season's. */
+export function channelOf(
+  config: NotificationConfig,
+  message: MessageConfig,
+): string | null {
+  return message.channel_id ?? config.channel_id;
+}
+
+export function hasSavedTargets(config: NotificationConfig): boolean {
+  return (
+    !!config.channel_id ||
+    !!config.messages?.some((m) => m.channel_id || m.mention_role_id)
+  );
+}
+
+export function clearSavedTargets(
+  config: NotificationConfig,
+): NotificationConfig {
+  return {
+    ...config,
+    channel_id: null,
+    messages: config.messages?.map((m) => ({
+      ...m,
+      channel_id: null,
+      mention_role_id: null,
+    })),
+  };
+}
+
+export const DEFAULT_CHECK = 'default';
+
+/** Check keys may not contain dots. */
+export function checkKey(key: MessageConfig['key']): string {
+  return key.replaceAll('.', '-');
+}
+
+/** The default channel, plus every post that is on and sets its own channel or role. */
+export function permissionChecks(
+  config: NotificationConfig,
+  catalog: readonly NotificationCatalogItem[],
+): CheckDescriptor[] {
+  const check = (
+    key: string,
+    channel_id: string,
+    role: string | null,
+  ): CheckDescriptor => ({
+    key,
+    action: 'announcement',
+    channel_id,
+    role_ids: role ? [role] : [],
+    include_rsvp: false,
+    fallback: false,
+  });
+  const checks = config.channel_id
+    ? [check(DEFAULT_CHECK, config.channel_id, null)]
+    : [];
+  for (const spec of catalog) {
+    const message = messageFor(config, spec.key);
+    if (!message?.enabled || deliveryOf(message, spec) === 'dm') continue;
+    const channel = channelOf(config, message);
+    if (channel && (message.channel_id || message.mention_role_id))
+      checks.push(check(checkKey(spec.key), channel, message.mention_role_id));
+  }
+  return checks;
 }
 
 export const LEAD_PRESETS = [1440, 180, 60, 15];
@@ -73,16 +151,30 @@ export function leadLabel(minutes: number): string {
 
 const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 
+function dmStatus(message: MessageConfig): string {
+  const choices = RECIPIENTS[message.key];
+  return typeof choices === 'string' ? choices : choices[recipientsOf(message)];
+}
+
 /** What the message does now, e.g. "DM to the captain" or "Off". */
 export function messageStatus(
   config: NotificationConfig,
   message: MessageConfig,
   spec: NotificationCatalogItem,
+  discordLinked: boolean,
 ): string {
   if (!config.enabled || !message.enabled) return 'Off';
-  const choices = RECIPIENTS[spec.key];
+  const delivery = deliveryOf(message, spec);
+  if (delivery !== 'dm' && !(discordLinked && channelOf(config, message)))
+    return delivery === 'both'
+      ? 'DMs are sent. The channel post is waiting for a channel.'
+      : 'Waiting for a channel';
   const text =
-    typeof choices === 'string' ? choices : choices[recipientsOf(message)];
+    delivery === 'channel'
+      ? 'Channel post'
+      : delivery === 'both'
+        ? `${dmStatus(message)} and a channel post`
+        : dmStatus(message);
   return spec.options.includes('lead_minutes')
     ? `${text}, ${LIST.format(leadsOf(message).map(leadLabel))} before`
     : text;
@@ -90,10 +182,15 @@ export function messageStatus(
 
 /** The options that take effect with the message's current settings. */
 export function visibleOptions(
-  _message: MessageConfig,
+  message: MessageConfig,
   spec: NotificationCatalogItem,
 ): OptionKey[] {
-  return spec.options;
+  const delivery = deliveryOf(message, spec);
+  return spec.options.filter((option) => {
+    if (option === 'recipients') return delivery !== 'channel';
+    if (option === 'channel' || option === 'role') return delivery !== 'dm';
+    return true;
+  });
 }
 
 /** Mirrors `PLACEHOLDER_RE` in backend seasons/notices/config.py. */
