@@ -173,6 +173,11 @@ class SeasonNotificationsTest(TemplateCase):
             ("placeholder", text("{new_time}"), "invalid_request"),
             ("brace", text("{team"), "invalid_request"),
             ("length", text("x" * 501), "too_long"),
+            (
+                "recipients",
+                config_with(season__team_approved={"recipients": "roster"}),
+                "invalid_request",
+            ),
         ):
             with self.subTest(name):
                 self.assert_code(self.write(config), code)

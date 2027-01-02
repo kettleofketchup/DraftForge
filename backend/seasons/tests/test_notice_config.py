@@ -32,6 +32,7 @@ APPROVED = "season.team_approved"
 REJECTED = "season.team_rejected"
 REVIEW = "season.result_review"
 PROPOSED = "season.reschedule_proposed"
+CHANGED = "season.match_time_changed"
 
 
 def stored(*messages: object, **fields: object) -> dict[str, object]:
@@ -144,6 +145,22 @@ class ResolveConfigTest(SimpleTestCase):
                     [("error", APPROVED)],
                 )
 
+    def test_missing_recipients_are_the_default_of_the_type(self) -> None:
+        for name, entry, expected in (
+            ("no entry", {"key": APPROVED}, "roster"),
+            ("null", {"key": CHANGED, "recipients": None}, "roster"),
+            ("left out", {"key": CHANGED, "enabled": False}, "roster"),
+            ("chosen", {"key": CHANGED, "recipients": "captains"}, "captains"),
+        ):
+            with self.subTest(name):
+                config = resolve_config(stored(entry))
+                by_key = {m.key: m for m in config.messages}
+                self.assertEqual(by_key[CHANGED].recipients, expected)
+                self.assertIsNone(by_key[APPROVED].recipients)
+                self.assertEqual(
+                    by_key[entry["key"]].enabled, entry.get("enabled", True)
+                )
+
     def test_repeated_entry_is_off(self) -> None:
         with capture_logs() as logs:
             config = resolve_config(stored({"key": APPROVED}, {"key": APPROVED}))
@@ -181,6 +198,8 @@ class NormalizeConfigTest(SimpleTestCase):
             stored(surprise=1),
             stored({"key": APPROVED, "surprise": 1}),
             stored({"key": "season.nope"}),
+            stored({"key": APPROVED, "recipients": "captains"}),
+            stored({"key": CHANGED, "recipients": "everyone"}),
             stored({"key": APPROVED}, {"key": APPROVED}),
             stored(enabled=1),
             stored(schema_version=2),
@@ -202,6 +221,17 @@ class NormalizeConfigTest(SimpleTestCase):
         ):
             with self.subTest(key=key, text=text):
                 self.assert_refused(stored({"key": key, "custom_text": text}))
+
+    def test_recipients_are_stored_as_sent(self) -> None:
+        for key, recipients in (
+            (CHANGED, "captains"),
+            (CHANGED, "roster"),
+            (CHANGED, None),
+            (APPROVED, None),
+        ):
+            with self.subTest(key=key, recipients=recipients):
+                config = write(stored({"key": key, "recipients": recipients}))
+                self.assertEqual(config.messages[0].recipients, recipients)
 
     def test_custom_text_length(self) -> None:
         longest = "x" * CUSTOM_TEXT_MAX
@@ -227,6 +257,7 @@ class NormalizeConfigTest(SimpleTestCase):
             REVIEW: {"season", "league", "match", "match_time", "round"},
             PROPOSED: reschedule,
             "season.reschedule_declined": reschedule,
+            CHANGED: reschedule,
             "season.roster_added": {"season", "league", "team"},
             "season.roster_removed": {"season", "league", "team"},
         }

@@ -103,6 +103,7 @@ SeasonMessageKeyLiteral = Literal[
     "season.result_review",
     "season.reschedule_proposed",
     "season.reschedule_declined",
+    "season.match_time_changed",
     "season.roster_added",
     "season.roster_removed",
 ]

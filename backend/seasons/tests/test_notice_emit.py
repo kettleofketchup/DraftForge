@@ -57,6 +57,7 @@ REJECTED = "season.team_rejected"
 REVIEW = "season.result_review"
 PROPOSED = "season.reschedule_proposed"
 DECLINED = "season.reschedule_declined"
+CHANGED = "season.match_time_changed"
 ADDED = "season.roster_added"
 REMOVED = "season.roster_removed"
 EMITTED: tuple[SeasonMessageKeyLiteral, ...] = (
@@ -65,6 +66,7 @@ EMITTED: tuple[SeasonMessageKeyLiteral, ...] = (
     REVIEW,
     PROPOSED,
     DECLINED,
+    CHANGED,
     ADDED,
     REMOVED,
 )
@@ -163,14 +165,28 @@ class EmitPointTests(EmitCase):
             return self.change_roster(message_key)
         season, match = self.live(timedelta(days=2))
         assert match.team_a is not None and match.team_b is not None
-        if message_key == DECLINED:
+        if message_key in (DECLINED, CHANGED):
             proposal = RescheduleProposal.objects.create(
                 match=match,
                 proposed_by_team=match.team_a,
                 proposed_by=match.team_a.captain,
                 proposed_at=timezone.now() + timedelta(days=3),
             )
-            respond(proposal, match.team_b.captain, False)
+            now = timezone.now()
+            respond(proposal, match.team_b.captain, message_key == CHANGED, now=now)
+            if message_key == CHANGED:
+                return (
+                    season,
+                    f"{match.pk}:{stamp(now)}",
+                    NoticeFacts(
+                        match_id=match.pk,
+                        actor_id=match.team_b.captain_id,
+                        old_time=match.scheduled_at,
+                        new_time=proposal.proposed_at,
+                        by_staff=False,
+                    ),
+                    match.team_a.captain,
+                )
             return (
                 season,
                 str(proposal.pk),

@@ -60,6 +60,12 @@ CATALOG: tuple[MessageSpec, ...] = (
         default=MessageConfig(key="season.reschedule_declined"),
     ),
     MessageSpec(
+        key="season.match_time_changed",
+        options=("recipients", "text"),
+        placeholders=RESCHEDULE_PLACEHOLDERS,
+        default=MessageConfig(key="season.match_time_changed", recipients="roster"),
+    ),
+    MessageSpec(
         key="season.roster_added",
         options=("text",),
         placeholders=TEAM_PLACEHOLDERS,

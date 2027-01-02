@@ -125,6 +125,22 @@ class RosterMessagesReverseTest(ReverseCase, MigratorTestCase):
     keys = ROSTER_KEYS
 
 
+MOVED_NEW = ("seasons", "0006_quiet_match_time_changed")
+MOVED_KEYS = ("season.match_time_changed",)
+
+
+class MatchTimeChangedForwardTest(ForwardCase, MigratorTestCase):
+    migrate_from = ROSTER_NEW
+    migrate_to = MOVED_NEW
+    keys = MOVED_KEYS
+
+
+class MatchTimeChangedReverseTest(ReverseCase, MigratorTestCase):
+    migrate_from = MOVED_NEW
+    migrate_to = ROSTER_NEW
+    keys = MOVED_KEYS
+
+
 class QuietGuardTest(SimpleTestCase):
     def test_every_later_dm_type_is_off_in_running_seasons(self) -> None:
         quiet: set[str] = set()

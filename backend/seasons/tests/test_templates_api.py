@@ -11,7 +11,11 @@ from seasons import types
 from seasons.api_schemas import SeasonConfigIn
 from seasons.models import LeagueSeasonSettings, Season, SeasonLog, SeasonTemplate
 from seasons.notices.config import resolve_config
-from seasons.notices.schemas import default_notifications
+from seasons.notices.schemas import (
+    MessageConfig,
+    NotificationConfig,
+    default_notifications,
+)
 from seasons.services import templates
 from seasons.tests.fixtures import make_org_league, make_season
 from seasons.tests.test_permissions_matrix import (
@@ -40,17 +44,14 @@ CONFIG: dict[str, Any] = {
     "playoff_best_of": 5,
 }
 
-NOTIFICATIONS: dict[str, Any] = {
-    "schema_version": 1,
-    "enabled": False,
-    "messages": [
-        {
-            "key": "season.team_approved",
-            "enabled": False,
-            "custom_text": "{team} is in",
-        }
+NOTIFICATIONS: dict[str, Any] = NotificationConfig(
+    enabled=False,
+    messages=[
+        MessageConfig(
+            key="season.team_approved", enabled=False, custom_text="{team} is in"
+        )
     ],
-}
+).model_dump(mode="json")
 
 
 def resolved(config: object) -> dict[str, Any]:

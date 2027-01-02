@@ -6,15 +6,30 @@ import type {
 
 export type OptionKey = NotificationCatalogItem['options'][number];
 
-const RECIPIENTS: Record<MessageConfig['key'], string> = {
+export type Recipients = NonNullable<MessageConfig['recipients']>;
+
+/** Who gets the message, or one text per choice of the `recipients` option. */
+const RECIPIENTS: Record<
+  MessageConfig['key'],
+  string | Record<Recipients, string>
+> = {
   'season.team_approved': 'DM to the captain',
   'season.team_rejected': 'DM to the captain',
   'season.result_review': 'DM to the other captain',
   'season.reschedule_proposed': 'DM to the other captain',
   'season.reschedule_declined': 'DM to the captain who proposed it',
+  'season.match_time_changed': {
+    roster: 'DM to both rosters',
+    captains: 'DM to both captains',
+  },
   'season.roster_added': 'DM to the player',
   'season.roster_removed': 'DM to the player',
 };
+
+/** The server fills in the default, so null only means "no choice yet". */
+export function recipientsOf(message: MessageConfig): Recipients {
+  return message.recipients ?? 'roster';
+}
 
 /** What the message does now, e.g. "DM to the captain" or "Off". */
 export function messageStatus(
@@ -22,7 +37,9 @@ export function messageStatus(
   message: MessageConfig,
   spec: NotificationCatalogItem,
 ): string {
-  return config.enabled && message.enabled ? RECIPIENTS[spec.key] : 'Off';
+  if (!config.enabled || !message.enabled) return 'Off';
+  const text = RECIPIENTS[spec.key];
+  return typeof text === 'string' ? text : text[recipientsOf(message)];
 }
 
 /** The options that take effect with the message's current settings. */

@@ -20,11 +20,15 @@ from seasons.types import ACTIVE_TEAM_STATUSES
 @dataclass(frozen=True, slots=True)
 class Situation:
     season: Season
-    # Its captain is told, unless ``member`` is set.
+    # Its captain is told, unless ``member`` or ``other_team`` is set.
     team: SeasonTeam
     match: SeasonMatch | None = None
     proposal: RescheduleProposal | None = None
     member: SeasonTeamMember | None = None
+    # Set when both teams of the match are told.
+    other_team: SeasonTeam | None = None
+    old_time: datetime | None = None
+    by_staff: bool = False
 
 
 Check = Callable[[Season, NoticeFacts, datetime], Situation | None]
@@ -124,6 +128,30 @@ def _reschedule_declined(
     return None if team is None else Situation(season, team, match, proposal)
 
 
+def _match_time_changed(
+    season: Season, facts: NoticeFacts, now: datetime
+) -> Situation | None:
+    match = _live_match(season, facts.match_id, MatchStatus.SCHEDULED)
+    if match is None or match.scheduled_at is None or facts.old_time is None:
+        return None
+    if match.scheduled_at != facts.new_time or match.scheduled_at <= now:
+        return None
+    team = _team(season, match.team_a_id)
+    other = _team(season, match.team_b_id)
+    if team is None or other is None:
+        return None
+    if {team.status, other.status} != {TeamStatus.APPROVED}:
+        return None
+    return Situation(
+        season,
+        team,
+        match,
+        other_team=other,
+        old_time=facts.old_time,
+        by_staff=bool(facts.by_staff),
+    )
+
+
 def _member(season: Season, member_id: int | None) -> SeasonTeamMember | None:
     """The roster row with its team and user, or None when it has no user."""
     member = (
@@ -165,6 +193,7 @@ _CHECKS: dict[str, Check] = {
     "season.result_review": _result_review,
     "season.reschedule_proposed": _reschedule_proposed,
     "season.reschedule_declined": _reschedule_declined,
+    "season.match_time_changed": _match_time_changed,
     "season.roster_added": _roster_added,
     "season.roster_removed": _roster_removed,
 }

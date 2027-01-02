@@ -65,6 +65,7 @@ class MessageKey(StrEnum):
     SEASON_RESULT_REVIEW = "season.result_review"
     SEASON_RESCHEDULE_PROPOSED = "season.reschedule_proposed"
     SEASON_RESCHEDULE_DECLINED = "season.reschedule_declined"
+    SEASON_MATCH_TIME_CHANGED = "season.match_time_changed"
     SEASON_ROSTER_ADDED = "season.roster_added"
     SEASON_ROSTER_REMOVED = "season.roster_removed"
 
@@ -385,6 +386,14 @@ MESSAGE_TYPES: tuple[MessageType, ...] = (
         group=GroupKey.SEASON_UPDATES,
         label="New time declined",
         description="The other captain declined the new time you proposed.",
+        audience=Audience.SEASON_MEMBER,
+        channels=DM_ONLY,
+    ),
+    MessageType(
+        key=MessageKey.SEASON_MATCH_TIME_CHANGED,
+        group=GroupKey.SEASON_UPDATES,
+        label="Match time changed",
+        description="Your season match moved to a new time.",
         audience=Audience.SEASON_MEMBER,
         channels=DM_ONLY,
     ),

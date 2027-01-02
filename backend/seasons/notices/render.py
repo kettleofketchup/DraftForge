@@ -83,6 +83,11 @@ def _values(situation: Situation) -> dict[str, str]:
             "old_time": _time(match.scheduled_at),
             "new_time": _time(situation.proposal.proposed_at),
         }
+    elif match is not None and situation.old_time is not None:
+        values |= {
+            "old_time": _time(situation.old_time),
+            "new_time": _time(match.scheduled_at),
+        }
     return values
 
 
@@ -113,6 +118,8 @@ def _default_sentence(key: str, situation: Situation, values: dict[str, str]) ->
         return f"You were added to {team} for {season}."
     if key == "season.roster_removed":
         return f"You were removed from {team} in {season}."
+    if key == "season.match_time_changed":
+        return f"Your match {values['match']} moved to a new time."
     assert match is not None and match.team_a is not None and match.team_b is not None
     other = match.team_b if match.team_a_id == situation.team.pk else match.team_a
     name = plain_text(other.name)
@@ -149,6 +156,19 @@ def _facts(key: str, situation: Situation, values: dict[str, str]) -> list[str]:
             _versus(match, _score(match)),
             "Agree with it or dispute it on the season page.",
         ]
+    if key == "season.match_time_changed":
+        decided = (
+            "Staff set this time."
+            if situation.by_staff
+            else "The captains agreed on this time."
+        )
+        return [
+            *lines,
+            values["match"],
+            f"Old time: {values['old_time']}",
+            f"New time: {values['new_time']}",
+            decided,
+        ]
     lines += [values["match"], f"Current time: {values['old_time']}"]
     if key == "season.reschedule_declined":
         return [*lines, f"Declined time: {values['new_time']}"]
@@ -165,6 +185,7 @@ _BUTTONS: dict[str, str] = {
     "season.result_review": "Review result",
     "season.reschedule_proposed": "Review new time",
     "season.reschedule_declined": "View match",
+    "season.match_time_changed": "View match",
     "season.roster_added": "View team",
     "season.roster_removed": "View teams",
 }

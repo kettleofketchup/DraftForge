@@ -126,7 +126,7 @@ def _build_dm(notice: SeasonNotice, now: datetime) -> DmPart:
     situation = current_situation(key, season, facts, now)
     if situation is None:
         raise _Drop("fact_changed")
-    user_ids = recipient_ids(situation, facts.actor_id)
+    user_ids = recipient_ids(situation, facts.actor_id, message.recipients)
     if not user_ids:
         raise _Drop("no_recipients")
     if over_cap(notice, facts, situation):
@@ -148,7 +148,7 @@ def _build_dm(notice: SeasonNotice, now: datetime) -> DmPart:
             "notice_id": notice.pk,
             "message_key": key,
             "match_id": situation.match.pk if situation.match else None,
-            "team_id": situation.team.pk,
+            "team_id": None if situation.other_team else situation.team.pk,
         },
     )
 

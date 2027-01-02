@@ -142,11 +142,13 @@ export const MessageConfigSchema = z
       'season.result_review',
       'season.reschedule_proposed',
       'season.reschedule_declined',
+      'season.match_time_changed',
       'season.roster_added',
       'season.roster_removed',
     ]),
     enabled: z.boolean(),
     custom_text: z.string().max(500),
+    recipients: z.union([z.enum(['captains', 'roster']), z.null()]),
   })
   .strict();
 export type MessageConfig = z.infer<typeof MessageConfigSchema>;
@@ -183,6 +185,7 @@ export const NotificationCatalogItemSchema = z
       'season.result_review',
       'season.reschedule_proposed',
       'season.reschedule_declined',
+      'season.match_time_changed',
       'season.roster_added',
       'season.roster_removed',
     ]),
@@ -190,7 +193,7 @@ export const NotificationCatalogItemSchema = z
     description: z.string(),
     group: z.enum(['season_actions', 'season_updates', 'season_posts']),
     mutable: z.boolean(),
-    options: z.array(z.literal('text')),
+    options: z.array(z.enum(['recipients', 'text'])),
     placeholders: z.array(z.string()),
   })
   .strict();

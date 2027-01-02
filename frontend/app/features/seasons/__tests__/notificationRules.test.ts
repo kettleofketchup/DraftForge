@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   configHasProblems,
-  messageStatus,
   messagesOffCount,
   messagesSummary,
+  messageStatus,
   textProblem,
   unknownPlaceholders,
   visibleOptions,
 } from '../notificationRules';
 import type { NotificationConfig } from '../schemas';
-import { CATALOG, catalogItem, notificationConfig } from './fixtures';
+import {
+  CATALOG,
+  catalogItem,
+  MESSAGE_KEYS,
+  notificationConfig,
+} from './fixtures';
 
 const at = (config: NotificationConfig, index: number) =>
   messageStatus(config, config.messages![index], CATALOG[index]);
@@ -23,9 +28,17 @@ describe('messageStatus', () => {
       'DM to the other captain',
       'DM to the other captain',
       'DM to the captain who proposed it',
+      'DM to both rosters',
       'DM to the player',
       'DM to the player',
     ]);
+  });
+
+  it('follows the chosen recipients', () => {
+    const config = notificationConfig();
+    const index = MESSAGE_KEYS.indexOf('season.match_time_changed');
+    config.messages![index].recipients = 'captains';
+    expect(at(config, index)).toBe('DM to both captains');
   });
 
   it('is off when the message or the whole season is off', () => {

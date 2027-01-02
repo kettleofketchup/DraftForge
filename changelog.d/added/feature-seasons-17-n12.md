@@ -1,0 +1,1 @@
+- Rosters hear on Discord when a match moves to a new time. Seasons already running keep this off until an admin turns it on.
