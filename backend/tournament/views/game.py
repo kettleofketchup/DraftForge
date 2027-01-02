@@ -12,46 +12,26 @@ from rest_framework.response import Response
 
 from app.models import CustomUser
 from app.permissions import IsStaff
-from league.models import League
-from league.permissions import has_league_staff_access
 from tournament.models import Game, Team, Tournament
 from tournament.permissions import CanManageGame, can_manage_game
 from tournament.serializers.game import GameSerializer
 from user.models import BaseUserProfile, DotaUserProfile
 
 
-class GameCreateView(generics.CreateAPIView):
-    """Create a new game - requires league staff access."""
+def _check_game_destination(user: CustomUser, serializer: GameSerializer) -> None:
+    # GameSerializer maps tournament_id to tournament. Check the validated
+    # destination on both creation routes and on moves between tournaments.
+    tournament = serializer.validated_data.get("tournament")
+    if not can_manage_game(user, Game(tournament=tournament)):
+        raise PermissionDenied("You do not have permission to create games here.")
 
+
+class GameCreateView(generics.CreateAPIView):
     serializer_class = GameSerializer
     permission_classes = [IsAuthenticated]
 
     def perform_create(self, serializer: GameSerializer) -> None:
-        """Check that user can create game in the specified tournament/league."""
-        tournament_id = self.request.data.get("tournament")
-        league_id = self.request.data.get("league")
-
-        if tournament_id:
-            try:
-                tournament = Tournament.objects.get(pk=tournament_id)
-                if tournament.league:
-                    if not has_league_staff_access(
-                        self.request.user, tournament.league
-                    ):
-                        raise PermissionDenied(
-                            "You do not have permission to create games in this tournament."
-                        )
-            except Tournament.DoesNotExist:
-                pass
-        elif league_id:
-            try:
-                league = League.objects.get(pk=league_id)
-                if not has_league_staff_access(self.request.user, league):
-                    raise PermissionDenied(
-                        "You do not have permission to create games in this league."
-                    )
-            except League.DoesNotExist:
-                pass
+        _check_game_destination(self.request.user, serializer)
         serializer.save()
 
 
@@ -133,38 +113,16 @@ class GameView(viewsets.ModelViewSet):
         elif self.action in ["update", "partial_update", "destroy"]:
             self.permission_classes = [CanManageGame]
         else:
-            # perform_create enforces league staff access.
+            # perform_create checks the destination tournament.
             self.permission_classes = [IsAuthenticated]
         return super(GameView, self).get_permissions()
 
     def perform_create(self, serializer: GameSerializer) -> None:
-        """Check that user can create game in the specified tournament/league."""
-        tournament_id = self.request.data.get("tournament")
-        league_id = self.request.data.get("league")
+        _check_game_destination(self.request.user, serializer)
+        serializer.save()
 
-        if tournament_id:
-            try:
-                tournament = Tournament.objects.get(pk=tournament_id)
-                if tournament.league and not can_manage_game(
-                    self.request.user,
-                    type(
-                        "Game",
-                        (),
-                        {"league": tournament.league, "tournament": tournament},
-                    )(),
-                ):
-                    raise PermissionDenied(
-                        "You do not have permission to create games in this tournament."
-                    )
-            except Tournament.DoesNotExist:
-                pass
-        elif league_id:
-            try:
-                league = League.objects.get(pk=league_id)
-                if not has_league_staff_access(self.request.user, league):
-                    raise PermissionDenied(
-                        "You do not have permission to create games in this league."
-                    )
-            except League.DoesNotExist:
-                pass
+    def perform_update(self, serializer: GameSerializer) -> None:
+        destination = serializer.validated_data.get("tournament")
+        if destination and destination.pk != serializer.instance.tournament_id:
+            _check_game_destination(self.request.user, serializer)
         serializer.save()

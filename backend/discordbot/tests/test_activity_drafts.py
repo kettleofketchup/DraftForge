@@ -21,8 +21,9 @@ from discordbot.models import DraftActivityInstance
 from discordbot.tests.activity_helpers import ClearIntentsMixin
 from discordbot.views.activity import ActivityViewsThrottle
 from draft.models import Draft, DraftTeam, HeroDraft, HeroDraftState, TeamDraftState
+from events.models import Event
 from league.models import League
-from org.models import Organization
+from org.models import Organization, OrgUser
 from tournament.models import Game, Team, Tournament
 
 URL = "/api/discord/activity/drafts/"
@@ -124,7 +125,11 @@ class ActivityDraftsTests(ActivityDraftsBase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             response.data["tournament"],
-            {"id": self.tournament.pk, "name": "Kettle Cup"},
+            {
+                "id": self.tournament.pk,
+                "name": "Kettle Cup",
+                "can_edit_tournament": False,
+            },
         )
         self.assertEqual(
             response.data["team_draft"],
@@ -149,6 +154,24 @@ class ActivityDraftsTests(ActivityDraftsBase):
         self.assertIsNone(response.data["launch_intent"])
         self.assertIsNone(response.data["notice"])
         self.assertEqual(response.data["site_url"], settings.SITE_URL)
+
+    def test_helper_can_administer_drafts_even_when_also_a_player(self) -> None:
+        event = Event.objects.create(
+            name="Draft night",
+            organization=self.league.organization,
+            scheduled_at=timezone.now(),
+            tournament=self.tournament,
+        )
+        OrgUser.objects.create(user=self.player, organization=self.league.organization)
+        event.helpers.add(self.player)
+        token = self.token(self.player)
+        data = self.get(token=token).data
+        self.assertEqual(data["team_draft"]["role"], "player")
+        self.assertTrue(data["tournament"]["can_edit_tournament"])
+        event.helpers.clear()
+        self.assertFalse(
+            self.get(token=token).data["tournament"]["can_edit_tournament"]
+        )
 
     def test_no_team_draft_gives_null(self) -> None:
         self.team_draft.delete()

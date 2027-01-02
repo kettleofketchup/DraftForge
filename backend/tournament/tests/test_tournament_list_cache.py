@@ -15,10 +15,11 @@ from django.test import TransactionTestCase, override_settings
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 
+from app.models import CustomUser
 from events.constants import EventState
 from events.models import Event
 from league.models import League
-from org.models import Organization
+from org.models import Organization, OrgUser
 from tournament.models import Tournament
 from user.tests.test_cacheops_integration import _redis_reachable
 
@@ -199,3 +200,22 @@ class TournamentListCacheTests(TransactionTestCase):
         event.state = EventState.ROLL_CALL
         event.save()
         self.assertEqual(self._open_pks(NOW), set())
+
+    def test_cached_cards_never_share_or_retain_event_grants(self) -> None:
+        tournament = self._open_signup_tournament()
+        event = Event.objects.get(tournament=tournament)
+        helper = CustomUser.objects.create_user(username="helper")
+        OrgUser.objects.create(organization=event.organization, user=helper)
+        event.helpers.add(helper)
+
+        def card() -> dict[str, Any]:
+            return self._get("?bucket=upcoming").json()[0]
+
+        self.client.force_authenticate(helper)
+        self.assertEqual(card()["event_admin_user_id"], helper.pk)
+        self.client.force_authenticate(None)
+        self.assertNotIn("event_admin_user_id", card())
+        self.client.force_authenticate(helper)
+        self.assertEqual(card()["event_admin_user_id"], helper.pk)
+        event.helpers.clear()
+        self.assertNotIn("event_admin_user_id", card())

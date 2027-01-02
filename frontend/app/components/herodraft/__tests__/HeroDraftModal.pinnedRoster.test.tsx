@@ -11,6 +11,10 @@ class ResizeObserverStub {
 globalThis.ResizeObserver ??=
   ResizeObserverStub as unknown as typeof ResizeObserver;
 
+vi.mock('~/features/tournament-viewer/queries', () => ({
+  useCanEditTournamentFromServer: () => false,
+}));
+
 vi.mock('react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router')>()),
   useNavigate: () => vi.fn(),

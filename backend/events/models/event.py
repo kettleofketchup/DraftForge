@@ -130,8 +130,8 @@ class Event(
     helpers = models.ManyToManyField(
         "app.CustomUser", blank=True, related_name="helped_events"
     )
-    # Only staff inherited at creation get event management rights. Later
-    # additions through the event staff editor remain ordinary operators.
+    # Only inherited staff get event management rights. Tournament access
+    # follows the event's current host and helpers regardless of origin.
     series_admins = models.ManyToManyField(
         "app.CustomUser", blank=True, related_name="administered_series_events"
     )

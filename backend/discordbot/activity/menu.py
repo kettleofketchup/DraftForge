@@ -358,9 +358,13 @@ def _tournament_listing(
                 staff,
             ),
         )
-    summary = (
-        None if tournament is None else {"id": tournament.pk, "name": tournament.name}
-    )
+    summary = None
+    if tournament is not None:
+        summary = {
+            "id": tournament.pk,
+            "name": tournament.name,
+            "can_edit_tournament": staff,
+        }
     return summary, team_entry, [_hero_entry(h, hero_role(h)) for h in heroes]
 
 

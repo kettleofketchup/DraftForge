@@ -123,7 +123,7 @@ describe('SeriesStaffCard', () => {
       { wrapper },
     );
     expect(screen.getByTestId('series-staff-card')).toHaveTextContent(
-      /new scheduled or one-off event.*existing events and organization roles stay unchanged/i,
+      /new scheduled or one-off event.*and its tournament.*existing events and organization roles stay unchanged/i,
     );
     fireEvent.click(screen.getByTestId('event-host-edit-btn'));
     fireEvent.click(await screen.findByTestId('stub-pick-2'));

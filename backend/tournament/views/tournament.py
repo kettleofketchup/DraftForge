@@ -59,6 +59,7 @@ from tournament.permissions import (
     CanEditTournament,
     can_edit_tournament,
     check_tournament_league_change,
+    event_tournament_admins,
 )
 from tournament.serializers.tournament import (
     TournamentListSerializer,
@@ -453,15 +454,30 @@ class TournamentListView(viewsets.ReadOnlyModelViewSet):
                 timeout=60 * 10,
             )(compute)()
 
+        # The page cache is shared. Add only the viewer's own grants to a
+        # fresh set of rows in one query, never to the cached dictionaries.
+        rows = data["results"] if params.paginated else data
+        if request.user.is_authenticated and rows:
+            grants = set(
+                event_tournament_admins([row["pk"] for row in rows])
+                .filter(admin_user_id=request.user.pk)
+                .values_list("tournament_id", flat=True)
+            )
+            rows = [
+                {**row, "event_admin_user_id": request.user.pk}
+                if row["pk"] in grants
+                else row
+                for row in rows
+            ]
         if not params.paginated:
-            return Response(data)
+            return Response(rows)
         if archived:
             return Response(
                 build_cursor_envelope(
                     request,
                     count=data["count"],
                     next_cursor=data["next_cursor"],
-                    results=data["results"],
+                    results=rows,
                 )
             )
         return Response(
@@ -470,7 +486,7 @@ class TournamentListView(viewsets.ReadOnlyModelViewSet):
                 count=data["count"],
                 page=cast(int, params.page),
                 page_size=params.page_size,
-                results=data["results"],
+                results=rows,
             )
         )
 

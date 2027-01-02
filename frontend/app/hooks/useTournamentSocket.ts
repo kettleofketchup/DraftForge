@@ -1,6 +1,7 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import type { BracketResponseDTO } from '~/components/bracket/schemas';
+import { invalidateTournamentAccess } from '~/features/tournament-viewer/queryKeys';
 import { getLogger } from '~/lib/logger';
 import { getWebSocketManager } from '~/lib/websocket';
 import { useDraftWebSocketStore } from '~/store/draftWebSocketStore';
@@ -94,6 +95,10 @@ export function handleTournamentMessage(
   if (msg.type === 'tournament_update') {
     if (msg.team_id) {
       queryClient.invalidateQueries({ queryKey: ['team', msg.team_id] });
+    }
+    // An event's host/helper assignment changes tournament access.
+    if (msg.kind === 'settings') {
+      invalidateTournamentAccess(queryClient, tournamentId);
     }
     if (msg.kind === 'team') {
       queryClient.invalidateQueries({ queryKey: ['bracket', tournamentId] });

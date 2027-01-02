@@ -276,6 +276,11 @@ class TournamentSerializer(serializers.ModelSerializer):
         extra_kwargs = {"captains_draft_time": {"min_value": 1}}
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
+        winner = data.get("winning_team")
+        if winner and (not self.instance or winner.tournament_id != self.instance.pk):
+            raise serializers.ValidationError(
+                {"winning_team": "The winner must belong to this tournament."}
+            )
         self._validate_hero_draft_config(data)
         self._validate_game_mode(data)
         if "lobby_steam_league_id" in data and (

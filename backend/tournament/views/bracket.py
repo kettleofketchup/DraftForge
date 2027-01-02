@@ -118,7 +118,7 @@ def get_bracket(request: Request, tournament_id: int) -> Response:
 def generate_bracket(request: Request, tournament_id: int) -> Response:
     """Generate bracket structure from tournament teams.
 
-    Requires league staff access to the tournament's league.
+    Requires tournament edit access.
     """
     try:
         Tournament.objects.get(pk=tournament_id)
@@ -180,7 +180,7 @@ def _foreign_team_ids(tournament: Tournament, matches: list[dict]) -> list[int]:
 def save_bracket(request: Request, tournament_id: int) -> Response:
     """Save bracket structure to database.
 
-    Requires league staff access to the tournament's league.
+    Requires tournament edit access.
     """
     try:
         tournament = (
@@ -578,7 +578,7 @@ def _unset_winner(game: Game, actor_id: int | None) -> Response:
 def advance_winner(request: Request, game_id: int) -> Response:
     """Mark winner and advance to next match, setting placement if eliminated.
 
-    Requires league staff access.
+    Requires tournament edit access.
     """
     try:
         game = Game.objects.get(pk=game_id)
@@ -764,7 +764,7 @@ def advance_winner(request: Request, game_id: int) -> Response:
 def set_team_placement(request: Request, tournament_id: int, team_id: int) -> Response:
     """Manually set or clear a team's tournament placement.
 
-    Requires league staff access.
+    Requires tournament edit access.
     """
     try:
         tournament = Tournament.objects.get(pk=tournament_id)

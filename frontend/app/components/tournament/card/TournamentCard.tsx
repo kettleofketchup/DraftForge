@@ -409,13 +409,16 @@ export const TournamentCard: React.FC<Props> = React.memo(
     const ActionButtons = () => {
       const league =
         typeof tournament.league === 'object' ? tournament.league : null;
-      const showEditBtn = canEditTournament(currentUser, {
-        leaguePk: league?.pk ?? tournament.league_pk,
-        leagueOrgPk:
-          league?.organization?.pk ??
-          league?.organization_id ??
-          tournament.organization_pk,
-      });
+      const showEditBtn =
+        (currentUser?.pk != null &&
+          tournament.event_admin_user_id === currentUser.pk) ||
+        canEditTournament(currentUser, {
+          leaguePk: league?.pk ?? tournament.league_pk,
+          leagueOrgPk:
+            league?.organization?.pk ??
+            league?.organization_id ??
+            tournament.organization_pk,
+        });
 
       return (
         <>
@@ -491,6 +494,7 @@ export const TournamentCard: React.FC<Props> = React.memo(
     const nextLeague = leagueInfo(next);
     return (
       prev.pk === next.pk &&
+      prev.event_admin_user_id === next.event_admin_user_id &&
       prev.name === next.name &&
       prev.state === next.state &&
       prev.date_played === next.date_played &&

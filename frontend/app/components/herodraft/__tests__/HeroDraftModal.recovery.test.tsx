@@ -19,6 +19,10 @@ const { transport, navigate } = vi.hoisted(() => ({
     state: (_s: unknown) => {},
   },
 }));
+vi.mock('~/features/tournament-viewer/queries', () => ({
+  useCanEditTournamentFromServer: () => false,
+}));
+
 vi.mock('~/lib/websocket', () => ({
   getWebSocketManager: () => ({
     connect: (_url: string, opts: { onStateChange: (s: unknown) => void }) => {

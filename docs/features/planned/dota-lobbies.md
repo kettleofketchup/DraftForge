@@ -68,10 +68,11 @@ without a scored result, was abandoned: the game goes back to pending and may ge
    teams from the bracket slots (`team-<pk>` refs, the team captain marked), the league from
    the tournament's lobby league ID or its league, the tournament's launch mode and region,
    `tv_delay_seconds: 120`, `kick_strangers: true`, `admins` (the Steam account IDs of the
-   tournament's editors: the organization's owner, admins and staff, and the league's admins
-   and staff, so they can run admin chat commands such as `!cancel` on a start countdown; site
-   staff come from dota_lobby's own `lobby.admins`), and the game and row IDs as metadata. The
-   row keeps the tournament's lobby password as it is at that moment (see
+   organization's owner, admins and staff, the league's admins and staff, and the active
+   host and helpers of the linked event). They can run admin chat commands such as
+   `!cancel` on a start countdown. Site staff come from dota_lobby's own `lobby.admins`.
+   Changes to event staff apply to new lobbies. The request includes the game and row IDs
+   as metadata. The row keeps the tournament's lobby password as it is at that moment (see
    [Event lobby passwords](#event-lobby-passwords)); the stored request leaves it out, and
    every send adds the row's password;
 2. sends it to dota_lobby. A repeat sends the same request, so dota_lobby answers `200` with

@@ -6,7 +6,6 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.cache_utils import invalidate_after_commit, invalidate_obj
-from league.permissions import has_league_staff_access
 from steam.constants import LEAGUE_ID
 from steam.functions.game_linking import (
     auto_assign_matches_by_time,
@@ -42,7 +41,7 @@ from steam.utils.steam_api_caller import SteamAPI
 from telemetry.logging import get_logger
 from tournament.broadcast import bracket_changed_on_commit
 from tournament.models import Game, Tournament
-from tournament.permissions import can_manage_game
+from tournament.permissions import can_edit_tournament, can_manage_game
 from tournament.services.bracket_placement import (
     apply_bracket_placements,
     tournament_bracket_placements,
@@ -284,7 +283,7 @@ def get_game_match_suggestions(request: Request, game_id: int) -> Response:
 def link_game_match(request: Request, game_id: int) -> Response:
     """Link a bracket game to a Steam match.
 
-    Requires league staff access.
+    Requires tournament edit access.
     """
 
     serializer = LinkMatchRequestSerializer(data=request.data)
@@ -329,7 +328,7 @@ def link_game_match(request: Request, game_id: int) -> Response:
 def unlink_game_match(request: Request, game_id: int) -> Response:
     """Unlink a bracket game from its Steam match.
 
-    Requires league staff access.
+    Requires tournament edit access.
     """
 
     try:
@@ -369,7 +368,7 @@ def auto_assign_matches(request: Request) -> Response:
     then assigns matches to games based on bracket order (winners first,
     then losers, sorted by round/position) and player overlap.
 
-    Requires league staff access.
+    Requires tournament edit access.
 
     Body params:
     - tournament_id: Tournament to auto-assign matches for
@@ -393,9 +392,7 @@ def auto_assign_matches(request: Request) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    if tournament.league and not has_league_staff_access(
-        request.user, tournament.league
-    ):
+    if not can_edit_tournament(request.user, tournament):
         return Response(
             {
                 "error": "You do not have permission to auto-assign matches for this tournament"

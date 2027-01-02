@@ -596,6 +596,8 @@ class TeamView(viewsets.ModelViewSet):
 
             serializer = self.get_serializer(team, data=request.data, partial=partial)
             serializer.is_valid(raise_exception=True)
+            if serializer.validated_data.get("tournament", tournament) != tournament:
+                _check_can_create_team(request.user, serializer)
             reopens = (
                 team.placement is not None
                 and "placement" in serializer.validated_data

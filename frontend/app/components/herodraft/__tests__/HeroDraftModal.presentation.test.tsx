@@ -28,6 +28,10 @@ import {
   acceptedDraftState,
 } from './supportedDraft';
 
+vi.mock('~/features/tournament-viewer/queries', () => ({
+  useCanEditTournamentFromServer: () => false,
+}));
+
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), {
     success: vi.fn(),

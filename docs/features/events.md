@@ -401,10 +401,18 @@ start the tournament for that event. They gain no organization or league role,
 and cannot change series settings, delegate access or edit members' organization
 MMR or Steam identities through this assignment.
 
+**Tournament admins.** The event's active host and helpers can edit its linked
+tournament, manage players and teams, run drafts and brackets, and link Steam
+matches. This applies to both series assignments and people added directly to
+an event, including existing events. Direct assignments keep their usual event
+operator controls. Only the staff copied from the series get the additional
+event management controls.
+
 Changing the series staff leaves previously created events alone, even upcoming
-ones. To revoke inherited access on an existing event, remove the person from
-that event's staff. Adding someone directly to an event gives them the usual
-operator controls. It does not confer the additional series grant.
+ones. To revoke inherited access, remove the person from that event's staff.
+The linked tournament follows the current event roster, including after a
+restart. An independent organization or league role still applies. Tournament
+deletion and CSV imports still require separate staff permissions.
 
 Org owners and admins assign one host and any number of helpers from the event page.
 Anyone can be assigned (their `OrgUser` is created if missing), and one person cannot

@@ -9,6 +9,12 @@ import { User } from '~/components/user/user';
 import { useUserStore } from '~/store/userStore';
 import { managedTeam, people } from './fixtures';
 
+vi.mock('~/features/tournament-viewer/api', () => ({
+  getTournamentViewer: vi
+    .fn()
+    .mockResolvedValue({ can_edit_tournament: false }),
+}));
+
 const api = vi.hoisted(() => ({
   fetchManagedTeam: vi.fn(),
   runTeamAction: vi.fn(),

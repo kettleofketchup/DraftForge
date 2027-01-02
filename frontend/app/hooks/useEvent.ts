@@ -79,6 +79,7 @@ import {
   invalidateOrgStandingQueries,
   invalidatePromotionQueries,
 } from '~/features/org-features/queryKeys';
+import { invalidateTournamentAccess } from '~/features/tournament-viewer/queryKeys';
 import { nextCursor } from '~/hooks/useTournamentList';
 import { extractApiErrorCode } from '~/lib/apiError';
 import { useUserCacheStore } from '~/store/userCacheStore';
@@ -427,6 +428,8 @@ export function useEventActionMutation(eventId: number) {
       onSuccess: (data) => {
         queryClient.setQueryData(['event', eventId], data);
         invalidateSignupHistory(queryClient, eventId);
+        if (data.tournament)
+          invalidateTournamentAccess(queryClient, data.tournament);
         void invalidateOrgContributionQueries(queryClient, data.organization);
         void queryClient.invalidateQueries({
           queryKey: organizationQueryKey(data.organization),

@@ -307,8 +307,13 @@ function StaffCard({
         {scope === 'series' && (
           <p className="text-sm text-muted-foreground pb-2">
             The host and helpers can manage each new scheduled or one-off event
-            in this series. Existing events and organization roles stay
-            unchanged.
+            in this series and its tournament. Existing events and organization
+            roles stay unchanged.
+          </p>
+        )}
+        {scope === 'event' && canEdit && (
+          <p className="text-sm text-muted-foreground pb-2">
+            The host and helpers are admins of this event’s tournament.
           </p>
         )}
         {empty && (

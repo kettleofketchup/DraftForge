@@ -21,9 +21,11 @@ from events.repeater import (
 )
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
+from events.tournament_sync import restart_event_tournament
 from org.models import Organization, OrgLog, OrgUser
 from org.permissions import has_org_staff_access
 from org.profile_merge import merge_profiles
+from tournament.permissions import can_edit_tournament
 
 
 class SeriesStaffTests(EventTestCase):
@@ -113,6 +115,7 @@ class SeriesStaffTests(EventTestCase):
             self.assertCountEqual(event.series_admins.all(), [self.host, self.helper])
             for user in (self.host, self.helper):
                 self.assertTrue(has_event_staff_access(user, event))
+                self.assertTrue(can_edit_tournament(user, event.tournament))
                 self.assertTrue(has_event_operator_access(user, event))
                 self.assertFalse(has_org_or_league_staff_access(user, event))
                 self.assertFalse(has_org_staff_access(user, self.org))
@@ -120,6 +123,7 @@ class SeriesStaffTests(EventTestCase):
                 self.assertFalse(has_event_staff_access(user, self.series))
                 self.assert_viewer(user, event, True)
             self.assert_viewer(self.unrelated_user, event, False)
+            self.assertFalse(can_edit_tournament(self.unrelated_user, event.tournament))
 
     def assert_viewer(self, user: CustomUser, event: Event, can_manage: bool) -> None:
         self.client.force_authenticate(user)
@@ -159,6 +163,9 @@ class SeriesStaffTests(EventTestCase):
         self.assertEqual(first.host_id, self.unrelated_user.pk)
         self.assertFalse(first.series_admins.exists())
         self.assertTrue(has_event_operator_access(self.unrelated_user, first))
+        self.assertTrue(can_edit_tournament(self.unrelated_user, first.tournament))
+        self.assertFalse(can_edit_tournament(self.helper, first.tournament))
+        self.assertTrue(can_edit_tournament(self.helper, second.tournament))
         self.assertFalse(has_event_staff_access(self.unrelated_user, first))
         self.assertEqual(second.host_id, self.host.pk)
         self.assertTrue(has_event_staff_access(self.helper, second))
@@ -166,6 +173,29 @@ class SeriesStaffTests(EventTestCase):
         self.assertIsNone(future.host_id)
         self.assertFalse(future.helpers.exists())
         self.assertFalse(future.series_admins.exists())
+        self.assertFalse(can_edit_tournament(self.helper, future.tournament))
+
+    def test_tournament_restart_keeps_only_the_current_event_staff(self) -> None:
+        self.assign()
+        event = self.one_off()
+        old_id = event.tournament_id
+        self.client.force_authenticate(self.helper)
+        self.assertEqual(
+            self.client.post(f"/api/events/{event.pk}/open_signups/").status_code, 200
+        )
+        restarted = restart_event_tournament(event, actor=self.helper)
+        self.assertNotEqual(restarted.pk, old_id)
+        self.assertTrue(can_edit_tournament(self.helper, restarted))
+        self.assertTrue(can_edit_tournament(self.host, restarted))
+        self.client.force_authenticate(self.admin)
+        response = self.client.put(
+            f"/api/events/{event.pk}/staff/",
+            {"host_id": self.host.pk, "helper_ids": []},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertFalse(can_edit_tournament(self.helper, restarted))
+        self.assertTrue(can_edit_tournament(self.host, restarted))
 
     def test_approval_does_not_grant_org_mmr_or_steam_identity_writes(self) -> None:
         self.assign()
@@ -196,6 +226,7 @@ class SeriesStaffTests(EventTestCase):
             deactivation_reason="discord_departure",
         )
         self.assertFalse(has_event_staff_access(self.helper, event))
+        self.assertFalse(can_edit_tournament(self.helper, event.tournament))
         self.assert_viewer(self.helper, event, False)
         for occurrence in generate_events_for_repeater(self.series):
             self.assertFalse(occurrence.helpers.exists())

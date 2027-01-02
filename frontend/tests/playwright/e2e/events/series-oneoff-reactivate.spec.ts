@@ -167,7 +167,7 @@ test.describe('Events - Series one-off + reactivate (@cicd)', () => {
     );
   });
 
-  test('series host and helper can manage only newly created events', async ({
+  test('series host and helper can manage only newly created events and their tournaments', async ({
     context,
     page,
   }) => {
@@ -241,6 +241,15 @@ test.describe('Events - Series one-off + reactivate (@cicd)', () => {
         expect(event.user_is_event_operator).toBe(event.id !== existing.id);
         expect(event.user_can_manage_event_staff).toBe(false);
       }
+      for (const event of [existing, oneOff]) {
+        const viewer = await context.request.get(
+          `${API_URL}/tournaments/${event.tournament}/viewer/`,
+        );
+        expect(viewer.status()).toBe(200);
+        expect((await viewer.json()).can_edit_tournament).toBe(
+          event.id === oneOff.id,
+        );
+      }
     }
 
     // A helper can run this instance without gaining series or staffing rights.
@@ -265,6 +274,21 @@ test.describe('Events - Series one-off + reactivate (@cicd)', () => {
     await page.getByTestId('event-open-signups-btn').click();
     await expect(page.getByTestId('event-start-rollcall-btn')).toBeVisible();
     expect(requestedSubscribers).toBe(false);
+
+    await visitAndWaitForHydration(page, `/tournament/${oneOff.tournament}`);
+    await expect(page.getByTestId('tournament-delete-btn')).toHaveCount(0);
+    await page.getByTestId('tournament-edit-btn').click();
+    const newName = 'E2E Helper Cup';
+    await page.getByTestId('tournament-name-input').fill(newName);
+    const updated = page.waitForResponse(
+      (r) =>
+        r.request().method() === 'PATCH' &&
+        r.url().endsWith(`/tournaments/${oneOff.tournament}/`),
+    );
+    await page.getByTestId('tournament-submit-button').click();
+    const response = await updated;
+    expect(response.status()).toBe(200);
+    expect((await response.json()).name).toBe(newName);
   });
 
   test('staff reactivates a paused series and gets non-duplicated events', async ({

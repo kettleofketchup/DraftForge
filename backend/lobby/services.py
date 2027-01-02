@@ -39,6 +39,7 @@ from telemetry.logging import get_logger
 from tournament.choices import DotaLobbyMode, GameMode
 from tournament.models import Game, GameLineupRevision, Team, TeamState, Tournament
 from tournament.models.game_lineup import LineupKind, LineupStatus
+from tournament.permissions import event_tournament_admins
 from tournament.services.game_lineup import LineupError, lock_game_lineup
 
 log = get_logger(__name__)
@@ -348,7 +349,9 @@ def lobby_admins(tournament: Tournament) -> list[int]:
     Site staff are left out: dota_lobby's own lobby.admins covers them.
     """
     org = _staff_organization(tournament)
-    user_ids: set[int] = set()
+    user_ids = set(
+        event_tournament_admins([tournament.pk]).values_list("admin_user_id", flat=True)
+    )
     if org is not None:
         if org.owner_id is not None:
             user_ids.add(org.owner_id)

@@ -8,6 +8,7 @@ from org.membership import resolve_or_create_org_user
 from org.models import OrgLog
 from org.standing import api as standing
 from telemetry.logging import get_logger
+from tournament.broadcast import tournament_changed_on_commit
 
 log = get_logger(__name__)
 
@@ -43,14 +44,16 @@ def set_staff(
         target.save(update_fields=["host", "updated_at"])
         target.helpers.set(helper_ids)
         if isinstance(target, Event):
-            # Removing inherited staff revokes the grant. Re-adding someone
-            # via this editor gives them only the normal operator role.
+            # Re-adding someone directly restores operator and tournament
+            # access, but not the inherited event management grant.
             removed = set(previous_helper_ids)
             if previous_host_id is not None:
                 removed.add(previous_host_id)
             removed.difference_update(users)
             if removed:
                 target.series_admins.remove(*removed)
+            if removed or new_staff:
+                tournament_changed_on_commit(target.tournament_id, "settings")
             result = standing.on_event_changed(
                 target, fields=frozenset({"host", "helpers"})
             )

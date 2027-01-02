@@ -63,6 +63,10 @@ league has none). Tournaments that are in progress carry a **Live** badge. Under
 **My organizations**, open-signup tournaments from organizations you are not in carry a
 **Signups open** badge.
 
+The host and helpers of a linked event can use **Edit** to administer that
+tournament. The server checks the current event roster when you open the
+tournament or save changes. See [Host and helpers](events.md#host-and-helpers).
+
 ## Search and Filters
 
 - **Search** matches tournament, organization and league names (case-insensitive). It starts
