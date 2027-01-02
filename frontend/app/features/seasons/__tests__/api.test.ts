@@ -16,14 +16,19 @@ import {
   getLeagueSeasons,
   getSeason,
   getSeasonMatches,
+  getSeasonNotificationOptions,
+  getSeasonNotifications,
   getSeasonStandings,
   getSeasonTeams,
   getSeasonTemplates,
   saveSeasonAsTemplate,
+  updateSeasonNotifications,
   updateSeasonTemplate,
 } from '../api';
 import { seasonConfigFromTemplate, toTemplateWrite } from '../schemas';
 import {
+  CATALOG,
+  notificationConfig,
   seasonDetail,
   seasonList,
   seasonListItem,
@@ -76,12 +81,16 @@ describe('seasons api', () => {
 
   it('calls the template routes and parses the rows', async () => {
     const template = seasonTemplate(4);
-    const body = toTemplateWrite({
-      ...seasonConfigFromTemplate(template),
-      name: 'Main',
-      description: '',
-      is_default: true,
-    });
+    const body = toTemplateWrite(
+      {
+        ...seasonConfigFromTemplate(template),
+        name: 'Main',
+        description: '',
+        is_default: true,
+      },
+      undefined,
+      null,
+    );
     get.mockResolvedValue({ data: { results: [template] } });
     expect(await getSeasonTemplates(3)).toEqual([template]);
     expect(get).toHaveBeenCalledWith('/leagues/3/seasons/templates/', {
@@ -119,7 +128,33 @@ describe('seasons api', () => {
     );
   });
 
+  it('calls the notification routes and unwraps the config', async () => {
+    const config = notificationConfig();
+    const options = { catalog: CATALOG, defaults: config };
+    get.mockResolvedValue({ data: options });
+    expect(await getSeasonNotificationOptions(3)).toEqual(options);
+    expect(get).toHaveBeenCalledWith(
+      '/leagues/3/seasons/notification-options/',
+      { signal: undefined },
+    );
+
+    get.mockResolvedValue({ data: { config } });
+    expect(await getSeasonNotifications(7)).toEqual(config);
+    expect(get).toHaveBeenLastCalledWith('/seasons/7/notifications/', {
+      signal: undefined,
+    });
+
+    http.put.mockResolvedValue({ data: { config } });
+    expect(await updateSeasonNotifications(7, config)).toEqual(config);
+    expect(http.put).toHaveBeenLastCalledWith(
+      '/seasons/7/notifications/',
+      config,
+    );
+  });
+
   it.each([
+    ['notification options', () => getSeasonNotificationOptions(3)],
+    ['notifications', () => getSeasonNotifications(7)],
     ['templates', () => getSeasonTemplates(3)],
     ['list', () => getLeagueSeasons(3)],
     ['detail', () => getSeason(7)],

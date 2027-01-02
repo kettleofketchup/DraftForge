@@ -1,6 +1,8 @@
 import type {
   EligibleUserOut,
   MemberOut,
+  NotificationCatalogItem,
+  NotificationConfig,
   SeasonDetail,
   SeasonListItem,
   SeasonListOut,
@@ -231,6 +233,54 @@ export function standings(rows: StandingsRowOut[]): StandingsOut {
   return { divisions: [{ division_id: 11, rows }] };
 }
 
+const MESSAGE_LABELS = {
+  'season.team_approved': 'Team approved',
+  'season.team_rejected': 'Team rejected',
+  'season.result_review': 'Result reported',
+  'season.reschedule_proposed': 'New time proposed',
+} as const;
+
+export const MESSAGE_KEYS = Object.keys(
+  MESSAGE_LABELS,
+) as NotificationCatalogItem['key'][];
+
+export function catalogItem(
+  key: NotificationCatalogItem['key'],
+  over: Partial<NotificationCatalogItem> = {},
+): NotificationCatalogItem {
+  return {
+    key,
+    label: MESSAGE_LABELS[key],
+    description: '',
+    group: 'season_actions',
+    mutable: false,
+    options: ['text'],
+    placeholders: key.startsWith('season.team')
+      ? ['season', 'league', 'team']
+      : ['season', 'league', 'match', 'match_time', 'round'],
+    ...over,
+  };
+}
+
+export const CATALOG = MESSAGE_KEYS.map((key) => catalogItem(key));
+
+/** Every message on, except the keys in `off`. */
+export function notificationConfig(
+  over: Partial<NotificationConfig> = {},
+  off: NotificationCatalogItem['key'][] = [],
+): NotificationConfig {
+  return {
+    schema_version: 1,
+    enabled: true,
+    messages: MESSAGE_KEYS.map((key) => ({
+      key,
+      enabled: !off.includes(key),
+      custom_text: '',
+    })),
+    ...over,
+  };
+}
+
 export function seasonTemplate(
   pk: number,
   over: Partial<SeasonTemplateOut> = {},
@@ -258,7 +308,7 @@ export function seasonTemplate(
     reschedule_window_days: 5,
     playoff_size: 4,
     playoff_best_of: 5,
-    notifications: { schema_version: 1, enabled: true, messages: [] },
+    notifications: notificationConfig(),
     ...over,
   };
 }

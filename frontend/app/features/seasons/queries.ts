@@ -13,6 +13,8 @@ import {
   getLeagueSeasons,
   getSeason,
   getSeasonMatches,
+  getSeasonNotificationOptions,
+  getSeasonNotifications,
   getSeasonSettings,
   getSeasonStandings,
   getSeasonTeams,
@@ -61,6 +63,33 @@ export function useSeasonTemplates(leagueId: number | undefined) {
     queryFn: ({ signal }) =>
       logged('season templates', () => getSeasonTemplates(leagueId!, signal)),
     enabled: !!leagueId,
+    staleTime: SEASON_STALE_TIME,
+  });
+}
+
+/** The message catalogue and default config. League admins only; pass undefined for anyone else. */
+export function useSeasonNotificationOptions(leagueId: number | undefined) {
+  const viewerPk = useSeasonViewerPk();
+  return useQuery({
+    queryKey: seasonKeys.notificationOptions(viewerPk, leagueId ?? 0),
+    queryFn: ({ signal }) =>
+      logged('season notification options', () =>
+        getSeasonNotificationOptions(leagueId!, signal),
+      ),
+    enabled: !!leagueId,
+    staleTime: SEASON_STALE_TIME,
+  });
+}
+
+/** League admins only. */
+export function useSeasonNotifications(seasonId: number) {
+  const viewerPk = useSeasonViewerPk();
+  return useQuery({
+    queryKey: seasonKeys.notifications(viewerPk, seasonId),
+    queryFn: ({ signal }) =>
+      logged('season notifications', () =>
+        getSeasonNotifications(seasonId, signal),
+      ),
     staleTime: SEASON_STALE_TIME,
   });
 }

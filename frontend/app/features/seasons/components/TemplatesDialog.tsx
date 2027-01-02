@@ -7,6 +7,7 @@ import { DeleteDialog, InfoDialog } from '~/components/ui/dialogs';
 import { Spinner } from '~/components/ui/spinner';
 import { templateSummary } from '../format';
 import { toastSeasonError, useTemplateMutations } from '../mutations';
+import { messagesSummary } from '../notificationRules';
 import { useSeasonTemplates } from '../queries';
 import type { SeasonTemplateOut } from '../schemas';
 import { SeasonStatusBadge } from './SeasonStatusBadge';
@@ -96,6 +97,9 @@ export function TemplatesDialog({
                   </div>
                   <span className="text-sm text-muted-foreground">
                     {templateSummary(t)}
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    Discord messages {messagesSummary(t.notifications)}
                   </span>
                 </div>
                 <div className="flex gap-2">

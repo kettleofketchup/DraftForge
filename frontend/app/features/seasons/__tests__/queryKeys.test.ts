@@ -19,11 +19,14 @@ describe('seasonKeys', () => {
     expect(seasonKeys.season(5, 7)).not.toEqual(seasonKeys.season(null, 7));
   });
 
-  it('nests teams, matches and standings under the season', () => {
+  it('nests teams, matches, standings and notifications under the season', () => {
     const season = seasonKeys.season(5, 7);
     expect(seasonKeys.teams(5, 7).slice(0, season.length)).toEqual(season);
     expect(seasonKeys.matches(5, 7).slice(0, season.length)).toEqual(season);
     expect(seasonKeys.standings(5, 7).slice(0, season.length)).toEqual(season);
+    expect(seasonKeys.notifications(5, 7).slice(0, season.length)).toEqual(
+      season,
+    );
   });
 
   it('keys match filters', () => {

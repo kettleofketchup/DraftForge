@@ -459,6 +459,7 @@ export const SeasonTemplateWriteSchema = z
     name: z.string().min(1).max(64),
     description: z.string().max(500),
     is_default: z.boolean(),
+    notifications: z.union([NotificationConfigSchema, z.null()]),
   })
   .strict();
 export type SeasonTemplateWrite = z.infer<typeof SeasonTemplateWriteSchema>;

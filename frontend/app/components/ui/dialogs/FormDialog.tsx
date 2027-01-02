@@ -36,6 +36,8 @@ export interface FormDialogProps {
   cancelLabel?: string;
   /** Whether form is submitting */
   isSubmitting?: boolean;
+  /** Blocks every way of submitting while the form's own state is invalid */
+  submitDisabled?: boolean;
   /** Callback when submit is clicked */
   onSubmit: () => void | Promise<void>;
   /** Dialog size */
@@ -112,6 +114,7 @@ export const FormDialog = React.forwardRef<HTMLDivElement, FormDialogProps>(
       submitLabel = 'Save',
       cancelLabel = 'Cancel',
       isSubmitting = false,
+      submitDisabled = false,
       onSubmit,
       size = 'md',
       showFooter = true,
@@ -145,6 +148,7 @@ export const FormDialog = React.forwardRef<HTMLDivElement, FormDialogProps>(
 
     const handleSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
+      if (submitDisabled) return;
       await onSubmit();
     };
 
@@ -186,9 +190,10 @@ export const FormDialog = React.forwardRef<HTMLDivElement, FormDialogProps>(
           return;
         }
         e.preventDefault();
+        if (submitDisabled) return;
         void onSubmit();
       },
-      [onSubmit],
+      [onSubmit, submitDisabled],
     );
 
     // Always suppress when a Radix popper (Select / DropdownMenu) is open
@@ -329,6 +334,7 @@ export const FormDialog = React.forwardRef<HTMLDivElement, FormDialogProps>(
                 type="submit"
                 onClick={handleSubmit}
                 loading={isSubmitting}
+                disabled={submitDisabled}
                 hotkey="↵"
                 data-testid={submitTestId}
               >

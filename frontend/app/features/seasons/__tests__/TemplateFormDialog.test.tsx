@@ -1,16 +1,21 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSeasonTemplate, updateSeasonTemplate } from '../api';
+import {
+  createSeasonTemplate,
+  getSeasonNotificationOptions,
+  updateSeasonTemplate,
+} from '../api';
 import { TemplateFormDialog } from '../components/TemplateFormDialog';
 import type { SeasonTemplateOut } from '../schemas';
-import { seasonTemplate } from './fixtures';
+import { CATALOG, notificationConfig, seasonTemplate } from './fixtures';
 import { renderWithClient } from './renderWithClient';
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }));
 vi.mock('../api', () => ({
   createSeasonTemplate: vi.fn(),
+  getSeasonNotificationOptions: vi.fn(),
   updateSeasonTemplate: vi.fn(),
 }));
 
@@ -47,6 +52,10 @@ const submit = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(createSeasonTemplate).mockResolvedValue(seasonTemplate(4));
+  vi.mocked(getSeasonNotificationOptions).mockResolvedValue({
+    catalog: CATALOG,
+    defaults: notificationConfig(),
+  });
   vi.mocked(updateSeasonTemplate).mockResolvedValue(seasonTemplate(4));
 });
 afterEach(cleanup);
@@ -132,5 +141,83 @@ describe('TemplateFormDialog', () => {
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith('Too many. (template_limit)'),
     );
+  });
+});
+
+describe('Discord messages in the template form', () => {
+  const APPROVED = 'notification-season.team_approved';
+
+  it('edits them in a new template, starting from the defaults', async () => {
+    renderForm();
+    setName('Main');
+    fireEvent.click(await screen.findByTestId(`${APPROVED}-enabled`));
+    expect(document.querySelectorAll('form form')).toHaveLength(0);
+    submit();
+    await waitFor(() => expect(createSeasonTemplate).toHaveBeenCalled());
+    expect(
+      vi.mocked(createSeasonTemplate).mock.calls[0][1].notifications,
+    ).toEqual(notificationConfig({}, ['season.team_approved']));
+  });
+
+  it('edits them from the stored values of a template', async () => {
+    renderForm(
+      seasonTemplate(4, {
+        notifications: notificationConfig({ enabled: false }),
+      }),
+    );
+    const toggle = await screen.findByTestId('notifications-enabled');
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    submit();
+    await waitFor(() => expect(updateSeasonTemplate).toHaveBeenCalled());
+    expect(
+      vi.mocked(updateSeasonTemplate).mock.calls[0][2].notifications,
+    ).toEqual(notificationConfig());
+  });
+
+  it('keeps the stored ones when they were not touched', async () => {
+    renderForm(seasonTemplate(4));
+    await screen.findByTestId('notifications-enabled');
+    submit();
+    await waitFor(() => expect(updateSeasonTemplate).toHaveBeenCalled());
+    expect(
+      vi.mocked(updateSeasonTemplate).mock.calls[0][2].notifications,
+    ).toBeNull();
+  });
+
+  it('cannot be saved with text the server refuses', async () => {
+    renderForm(seasonTemplate(4));
+    fireEvent.click(await screen.findByTestId(`${APPROVED}-customize`));
+    fireEvent.change(screen.getByTestId(`${APPROVED}-text`), {
+      target: { value: 'Hi {nickname}' },
+    });
+    expect(screen.getByTestId('template-form-submit')).toBeDisabled();
+  });
+
+  it('shows a loading state until the options arrive', async () => {
+    vi.mocked(getSeasonNotificationOptions).mockReturnValue(
+      new Promise(() => {}),
+    );
+    renderForm();
+    expect(
+      await screen.findByTestId('template-form-notifications-loading'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('notifications-enabled')).toBeNull();
+  });
+
+  it('still saves the rest when the options fail to load', async () => {
+    vi.mocked(getSeasonNotificationOptions).mockRejectedValue(
+      new Error('boom'),
+    );
+    renderForm();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load the Discord messages.',
+    );
+    setName('Main');
+    submit();
+    await waitFor(() => expect(createSeasonTemplate).toHaveBeenCalled());
+    expect(
+      vi.mocked(createSeasonTemplate).mock.calls[0][1].notifications,
+    ).toBeNull();
   });
 });

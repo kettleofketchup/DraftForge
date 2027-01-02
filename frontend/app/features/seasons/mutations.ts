@@ -35,6 +35,7 @@ import {
   transitionSeason,
   updateDivision,
   updateSeason,
+  updateSeasonNotifications,
   updateSeasonSettings,
   updateSeasonTemplate,
   withdrawReschedule,
@@ -52,6 +53,7 @@ import type {
   DivisionUpdate,
   MemberAdd,
   MemberRole,
+  NotificationConfig,
   ReportedGame,
   ResultRequest,
   SaveAsTemplate,
@@ -537,5 +539,16 @@ export function useSaveAsTemplate(season: SeasonRef) {
     mutationFn: (body: SaveAsTemplate) => saveSeasonAsTemplate(season.pk, body),
     onSuccess: () =>
       invalidate(client, [seasonKeys.templates(viewerPk, season.league_id)]),
+  });
+}
+
+export function useUpdateSeasonNotifications(seasonId: number) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  return useMutation({
+    mutationFn: (body: NotificationConfig) =>
+      updateSeasonNotifications(seasonId, body),
+    onSuccess: () =>
+      invalidate(client, [seasonKeys.notifications(viewerPk, seasonId)]),
   });
 }

@@ -1,0 +1,1 @@
+- League admins choose which Discord messages a season or template sends and can write their own text.

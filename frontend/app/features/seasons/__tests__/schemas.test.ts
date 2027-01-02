@@ -15,6 +15,7 @@ import {
 } from '../schemas';
 import {
   member,
+  notificationConfig,
   seasonDetail,
   seasonList,
   seasonListItem,
@@ -65,7 +66,7 @@ describe('season schemas', () => {
       description: '',
       is_default: false,
     };
-    expect(toTemplateWrite(values, template)).toEqual({
+    expect(toTemplateWrite(values, template, null)).toEqual({
       name: 'Renamed',
       description: '',
       is_default: false,
@@ -84,12 +85,20 @@ describe('season schemas', () => {
       reschedule_window_days: 5,
       playoff_size: 4,
       playoff_best_of: 5,
+      notifications: null,
     });
     expect(
-      toTemplateWrite({ ...values, format: 'single_round_robin' }, template)
-        .tiebreakers,
+      toTemplateWrite(
+        { ...values, format: 'single_round_robin' },
+        template,
+        null,
+      ).tiebreakers,
     ).toBeNull();
-    expect(toTemplateWrite(values).tiebreakers).toBeNull();
+    expect(toTemplateWrite(values, undefined, null).tiebreakers).toBeNull();
+    const config = notificationConfig({ enabled: false });
+    expect(toTemplateWrite(values, template, config).notifications).toEqual(
+      config,
+    );
   });
 
   it('parses a season detail', () => {

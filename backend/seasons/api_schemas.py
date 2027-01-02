@@ -145,6 +145,8 @@ class SeasonTemplateWrite(SeasonConfigIn):
     name: TemplateName
     description: TemplateDescription = ""
     is_default: StrictBool = False
+    # None keeps the stored config on PUT and means the defaults on POST.
+    notifications: NotificationConfig | None = None
 
 
 class SaveAsTemplate(SeasonSchema):

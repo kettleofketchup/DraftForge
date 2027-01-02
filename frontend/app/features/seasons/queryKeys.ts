@@ -26,6 +26,10 @@ export const seasonKeys = {
     [ROOT, viewerPk, 'settings', leagueId] as const,
   templates: (viewerPk: ViewerPk, leagueId: number) =>
     [ROOT, viewerPk, 'templates', leagueId] as const,
+  notificationOptions: (viewerPk: ViewerPk, leagueId: number) =>
+    [ROOT, viewerPk, 'notification-options', leagueId] as const,
+  notifications: (viewerPk: ViewerPk, seasonId: number) =>
+    [...seasonKeys.season(viewerPk, seasonId), 'notifications'] as const,
   /** Outside the season prefix, so season writes never re-run (and re-charge) lookups. */
   eligibleUsers: (viewerPk: ViewerPk, seasonId: number, term: string) =>
     [ROOT, viewerPk, 'eligible-users', seasonId, term] as const,

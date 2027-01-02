@@ -1,15 +1,20 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getSeasonTeams, saveSeasonAsTemplate } from '../api';
+import {
+  getSeasonNotifications,
+  getSeasonTeams,
+  saveSeasonAsTemplate,
+} from '../api';
 import { ManageTab } from '../components/ManageTab';
-import { seasonDetail, seasonTemplate } from './fixtures';
+import { notificationConfig, seasonDetail, seasonTemplate } from './fixtures';
 import { renderWithClient } from './renderWithClient';
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }));
 vi.mock('../api', () => ({
   getSeasonTeams: vi.fn(),
+  getSeasonNotifications: vi.fn(),
   saveSeasonAsTemplate: vi.fn(),
 }));
 
@@ -37,6 +42,7 @@ const submit = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getSeasonTeams).mockResolvedValue([]);
+  vi.mocked(getSeasonNotifications).mockResolvedValue(notificationConfig());
   vi.mocked(saveSeasonAsTemplate).mockResolvedValue(seasonTemplate(4));
 });
 afterEach(cleanup);
@@ -75,6 +81,24 @@ describe('SaveAsTemplateDialog', () => {
         notifications_enabled: false,
       }),
     );
+  });
+
+  it('says when messages are off in the season', async () => {
+    vi.mocked(getSeasonNotifications).mockResolvedValue(
+      notificationConfig({ enabled: false }),
+    );
+    openDialog();
+    expect(
+      await screen.findByText('They are off in this season.'),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('save-template-notifications')).toBeChecked();
+  });
+
+  it('does not say so when they are on', async () => {
+    openDialog();
+    await waitFor(() => expect(getSeasonNotifications).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.queryByText('They are off in this season.')).toBeNull();
   });
 
   it('requires a name', async () => {

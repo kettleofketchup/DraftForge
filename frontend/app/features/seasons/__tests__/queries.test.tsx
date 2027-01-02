@@ -8,6 +8,8 @@ import {
   getLeagueSeasons,
   getSeason,
   getSeasonMatches,
+  getSeasonNotificationOptions,
+  getSeasonNotifications,
   getSeasonStandings,
   getSeasonTeams,
   getSeasonTemplates,
@@ -17,12 +19,16 @@ import {
   useLeagueSeasons,
   useSeason,
   useSeasonMatches,
+  useSeasonNotificationOptions,
+  useSeasonNotifications,
   useSeasonStandings,
   useSeasonTeams,
   useSeasonTemplates,
 } from '../queries';
 import { invalidateSeason, seasonKeys } from '../queryKeys';
 import {
+  CATALOG,
+  notificationConfig,
   seasonDetail,
   seasonList,
   seasonMatch,
@@ -38,6 +44,8 @@ vi.mock('../api', () => ({
   getSeasonMatches: vi.fn(),
   getSeasonStandings: vi.fn(),
   getSeasonTemplates: vi.fn(),
+  getSeasonNotificationOptions: vi.fn(),
+  getSeasonNotifications: vi.fn(),
 }));
 
 function setup() {
@@ -56,6 +64,11 @@ beforeEach(() => {
   vi.mocked(getSeasonMatches).mockResolvedValue([seasonMatch(1)]);
   vi.mocked(getSeasonStandings).mockResolvedValue(standings([]));
   vi.mocked(getSeasonTemplates).mockResolvedValue([seasonTemplate(4)]);
+  vi.mocked(getSeasonNotificationOptions).mockResolvedValue({
+    catalog: CATALOG,
+    defaults: notificationConfig(),
+  });
+  vi.mocked(getSeasonNotifications).mockResolvedValue(notificationConfig());
   useUserStore.setState({ currentUser: { pk: 5 } as never });
 });
 
@@ -70,6 +83,16 @@ describe('season query hooks', () => {
       seasonKeys.matches(5, 7, { stage: 'regular' }),
     ],
     ['templates', () => useSeasonTemplates(3), seasonKeys.templates(5, 3)],
+    [
+      'notification options',
+      () => useSeasonNotificationOptions(3),
+      seasonKeys.notificationOptions(5, 3),
+    ],
+    [
+      'notifications',
+      () => useSeasonNotifications(7),
+      seasonKeys.notifications(5, 7),
+    ],
     ['standings', () => useSeasonStandings(7), seasonKeys.standings(5, 7)],
   ] as [string, () => { isSuccess: boolean }, readonly unknown[]][])(
     'caches %s under its viewer key',

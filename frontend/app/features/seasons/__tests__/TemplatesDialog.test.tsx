@@ -1,15 +1,20 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deleteSeasonTemplate, getSeasonTemplates } from '../api';
+import {
+  deleteSeasonTemplate,
+  getSeasonNotificationOptions,
+  getSeasonTemplates,
+} from '../api';
 import { TemplatesDialog } from '../components/TemplatesDialog';
 import type { SeasonTemplateOut } from '../schemas';
-import { seasonTemplate } from './fixtures';
+import { CATALOG, notificationConfig, seasonTemplate } from './fixtures';
 import { renderWithClient } from './renderWithClient';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('../api', () => ({
   getSeasonTemplates: vi.fn(),
+  getSeasonNotificationOptions: vi.fn(),
   deleteSeasonTemplate: vi.fn(),
 }));
 
@@ -36,6 +41,10 @@ function renderDialog(templates: SeasonTemplateOut[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(deleteSeasonTemplate).mockResolvedValue();
+  vi.mocked(getSeasonNotificationOptions).mockResolvedValue({
+    catalog: CATALOG,
+    defaults: notificationConfig(),
+  });
 });
 afterEach(cleanup);
 
@@ -58,6 +67,26 @@ describe('TemplatesDialog', () => {
     expect(second).toHaveTextContent('Round robin, Bo1');
     expect(second).not.toHaveTextContent('top');
     expect(second).not.toHaveTextContent('Default');
+  });
+
+  it('says what each template does with Discord messages', async () => {
+    renderDialog([
+      seasonTemplate(4, {
+        notifications: notificationConfig({}, [
+          'season.team_approved',
+          'season.result_review',
+        ]),
+      }),
+      seasonTemplate(5, {
+        notifications: notificationConfig({ enabled: false }),
+      }),
+    ]);
+    expect(await screen.findByTestId('template-row-4')).toHaveTextContent(
+      'Discord messages on, 2 types off',
+    );
+    expect(screen.getByTestId('template-row-5')).toHaveTextContent(
+      /Discord messages off/,
+    );
   });
 
   it('opens the form empty for a new template and filled for an edit', async () => {

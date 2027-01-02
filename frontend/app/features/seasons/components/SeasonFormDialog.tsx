@@ -9,6 +9,7 @@ import {
   BrandSelectTrigger,
   SelectValue,
 } from '~/components/ui/brand-select';
+import { SecondaryButton } from '~/components/ui/buttons';
 import { ConfirmDialog, FormDialog } from '~/components/ui/dialogs';
 import {
   Form,
@@ -28,12 +29,13 @@ import {
   useCreateSeason,
   useUpdateSeason,
 } from '../mutations';
+import { messagesSummary } from '../notificationRules';
 import {
   lockedFieldHint,
   lockedFields,
   playoffSizeLowerOnly,
 } from '../permissions';
-import { useSeasonTemplates } from '../queries';
+import { useSeasonNotificationOptions, useSeasonTemplates } from '../queries';
 import {
   SEASON_CONFIG_FIELDS,
   SeasonFormSchema,
@@ -95,11 +97,16 @@ export function SeasonFormDialog({ open, onOpenChange, mode, onSaved }: Props) {
   const update = useUpdateSeason(season ?? { pk: 0, league_id: 0 });
   const isSubmitting = create.isPending || update.isPending;
 
-  const { data: templates } = useSeasonTemplates(
-    mode.kind === 'create' ? mode.leagueId : undefined,
-  );
+  const createLeagueId = mode.kind === 'create' ? mode.leagueId : undefined;
+  const templatesQuery = useSeasonTemplates(createLeagueId);
+  const templates = templatesQuery.data;
+  const templatesPending = mode.kind === 'create' && templatesQuery.isPending;
+  const { data: notificationOptions } =
+    useSeasonNotificationOptions(createLeagueId);
   const [templateId, setTemplateId] = useState<number | null>(null);
   const selected = templates?.find((t) => t.pk === templateId);
+  const notifications =
+    selected?.notifications ?? notificationOptions?.defaults;
   const [replacement, setReplacement] = useState<string | null>(null);
   const appliedConfig = useRef(seasonConfigDefaults(leagueTimezone));
 
@@ -172,31 +179,55 @@ export function SeasonFormDialog({ open, onOpenChange, mode, onSaved }: Props) {
         title={season ? 'Edit season' : 'New season'}
         submitLabel={season ? 'Save' : 'Create'}
         isSubmitting={isSubmitting}
+        submitDisabled={templatesPending}
         onSubmit={form.handleSubmit(onSubmit)}
         size="lg"
         data-testid="season-form-dialog"
         submitTestId="season-form-submit"
       >
         <Form {...form}>
-          {templates && templates.length > 0 && (
+          {templatesQuery.isError && !templates && (
+            <div className="flex flex-col items-start gap-2">
+              <p className="text-sm text-error" role="alert">
+                Could not load the templates. The season will start from the
+                built-in defaults.
+              </p>
+              <SecondaryButton
+                size="sm"
+                type="button"
+                onClick={() => void templatesQuery.refetch()}
+                data-testid="season-form-templates-retry"
+              >
+                Retry
+              </SecondaryButton>
+            </div>
+          )}
+          {(templatesPending || (templates && templates.length > 0)) && (
             <div className="flex flex-col gap-2">
               <Label htmlFor="season-form-template">Start from</Label>
               <BrandSelect
-                value={selected ? String(selected.pk) : BUILT_IN}
+                value={
+                  templatesPending
+                    ? ''
+                    : selected
+                      ? String(selected.pk)
+                      : BUILT_IN
+                }
                 onValueChange={onStartFromChange}
+                disabled={templatesPending}
               >
                 <BrandSelectTrigger
                   id="season-form-template"
                   className="w-full"
                   data-testid="season-form-template"
                 >
-                  <SelectValue />
+                  <SelectValue placeholder="Loading..." />
                 </BrandSelectTrigger>
                 <BrandSelectContent>
                   <BrandSelectItem value={BUILT_IN}>
                     Built-in defaults
                   </BrandSelectItem>
-                  {templates.map((t) => (
+                  {templates?.map((t) => (
                     <BrandSelectItem key={t.pk} value={String(t.pk)}>
                       {t.is_default ? `${t.name} (default)` : t.name}
                     </BrandSelectItem>
@@ -282,6 +313,25 @@ export function SeasonFormDialog({ open, onOpenChange, mode, onSaved }: Props) {
             lowerOnly={lowerOnly}
             testIdPrefix="season-form"
           />
+
+          {mode.kind === 'create' &&
+            notifications &&
+            (selected && !notifications.enabled ? (
+              <p
+                className="text-sm text-warning"
+                data-testid="season-form-notifications-line"
+              >
+                Discord messages are off in this template. This season will send
+                nothing until you turn them on.
+              </p>
+            ) : (
+              <p
+                className="text-sm text-muted-foreground"
+                data-testid="season-form-notifications-line"
+              >
+                {`Discord messages: ${messagesSummary(notifications)}${selected ? ` (from "${selected.name}")` : ''}. Change them after creating the season.`}
+              </p>
+            ))}
         </Form>
       </FormDialog>
       {replacement !== null && (
