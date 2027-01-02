@@ -116,18 +116,10 @@ def check_tournament_league_change(
 
 
 def can_manage_game(user: CustomUser | AnonymousUser, game: Game) -> bool:
-    """
-    Check if user can manage a game (declare winner, link steam match).
+    """Whether the user can manage a game (declare winner, link steam match).
 
     Requires staff access to the league, or to the tournament's own org when its
     league has no org.
-
-    Args:
-        user: The user to check
-        game: The Game instance
-
-    Returns:
-        bool: True if user can manage the game
     """
     if not user.is_authenticated:
         return False
