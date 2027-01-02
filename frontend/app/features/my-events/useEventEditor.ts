@@ -7,7 +7,6 @@ import { forViewer, invalidateEventLists } from '~/hooks/useEvent';
 import { preloadEditEventModal } from './LazyEventModals';
 
 export interface EventEditor {
-  /** A snapshot: the form resets whenever its event object changes. */
   editing: EventType | null;
   loadingId: number | null;
   edit: (eventId: number, viewerPk: number) => Promise<void>;
