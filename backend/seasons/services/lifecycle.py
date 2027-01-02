@@ -182,6 +182,7 @@ def _create_config(
     }
     if values["format"] != template.format and "tiebreakers" not in sent:
         values["tiebreakers"] = None
+    values["notifications"] = template.notifications
     return values
 
 

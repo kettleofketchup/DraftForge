@@ -106,7 +106,12 @@ describe('seasons api', () => {
     await deleteSeasonTemplate(3, 4);
     expect(http.delete).toHaveBeenCalledWith('/leagues/3/seasons/templates/4/');
 
-    const save = { name: 'Main', description: '', is_default: false };
+    const save = {
+      name: 'Main',
+      description: '',
+      is_default: false,
+      notifications_enabled: true,
+    };
     expect((await saveSeasonAsTemplate(7, save)).pk).toBe(4);
     expect(http.post).toHaveBeenLastCalledWith(
       '/seasons/7/save-as-template/',

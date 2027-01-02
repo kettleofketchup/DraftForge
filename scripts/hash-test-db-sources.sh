@@ -95,6 +95,7 @@ populate_imports=(
     backend/seasons/engine/standings.py
     backend/seasons/engine/swiss.py
     backend/seasons/errors.py
+    backend/seasons/notices/emit.py
     backend/seasons/notices/schemas.py
     backend/seasons/services/lifecycle.py
     backend/seasons/services/mmr_caps.py

@@ -1,0 +1,1 @@
+- New seasons message captains on Discord when a team is approved or rejected, a result is reported, or a new match time is proposed.

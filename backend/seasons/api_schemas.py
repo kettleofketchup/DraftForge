@@ -15,6 +15,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
+from seasons.notices.schemas import NotificationConfig, OptionLiteral
 from seasons.types import (
     CANCEL_REASON_MAX,
     DISCORD_USERNAME_MAX,
@@ -37,6 +38,8 @@ from seasons.types import (
     ProposalStatusLiteral,
     ReportResponseLiteral,
     SeasonFormatLiteral,
+    SeasonMessageGroupLiteral,
+    SeasonMessageKeyLiteral,
     SeasonStatusLiteral,
     TeamStatusLiteral,
     TiebreakerLiteral,
@@ -148,6 +151,7 @@ class SaveAsTemplate(SeasonSchema):
     name: TemplateName
     description: TemplateDescription = ""
     is_default: StrictBool = False
+    notifications_enabled: StrictBool
 
 
 SEASON_NULLABLE_FIELDS: frozenset[str] = frozenset(
@@ -274,12 +278,32 @@ class SeasonTemplateOut(SeasonConfigOut):
     name: str
     description: str
     is_default: bool
+    notifications: NotificationConfig
     created_at: datetime
     updated_at: datetime
 
 
 class SeasonTemplateListOut(SeasonSchema):
     results: list[SeasonTemplateOut]
+
+
+class NotificationCatalogItem(SeasonSchema):
+    key: SeasonMessageKeyLiteral
+    label: str
+    description: str
+    group: SeasonMessageGroupLiteral
+    mutable: bool
+    options: list[OptionLiteral]
+    placeholders: list[str]
+
+
+class NotificationOptionsOut(SeasonSchema):
+    catalog: list[NotificationCatalogItem]
+    defaults: NotificationConfig
+
+
+class SeasonNotificationsOut(SeasonSchema):
+    config: NotificationConfig
 
 
 class SeasonDetail(SeasonConfigOut):
@@ -635,6 +659,8 @@ class SeasonApi(SeasonSchema):
     template_write: SeasonTemplateWrite
     save_as_template: SaveAsTemplate
     template_list: SeasonTemplateListOut
+    notification_options: NotificationOptionsOut
+    season_notifications: SeasonNotificationsOut
     member_ref: MemberRef
     team_registration: TeamRegistration
     member_add: MemberAdd

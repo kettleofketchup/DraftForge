@@ -174,7 +174,9 @@ class TemplateCrudTest(TemplateCase):
         )
         self.assert_code(response, "template_limit")
         response = self.admin().post(
-            save_as_url(make_season(self.league)), {"name": "Saved"}, format="json"
+            save_as_url(make_season(self.league)),
+            {"name": "Saved", "notifications_enabled": True},
+            format="json",
         )
         self.assert_code(response, "template_limit")
         self.assertEqual(SeasonTemplate.objects.filter(league=self.league).count(), 50)
@@ -187,7 +189,11 @@ class TemplateCrudTest(TemplateCase):
         for response in (
             client.post(templates_url(self.league), body, format="json"),
             client.put(template_url(self.league, other["pk"]), body, format="json"),
-            client.post(save_as_url(make_season(self.league)), body, format="json"),
+            client.post(
+                save_as_url(make_season(self.league)),
+                {**body, "notifications_enabled": True},
+                format="json",
+            ),
         ):
             self.assert_code(response, "template_name_taken")
         self.assertEqual(self.default_pks(), [])
@@ -236,7 +242,11 @@ class TemplateCrudTest(TemplateCase):
             client.post(templates_url(self.league), {"name": "N"}, format="json"),
             self.put(pk, name="N"),
             client.delete(template_url(self.league, pk)),
-            client.post(save_as_url(season), {"name": "N"}, format="json"),
+            client.post(
+                save_as_url(season),
+                {"name": "N", "notifications_enabled": True},
+                format="json",
+            ),
         ):
             self.assertEqual(response.status_code, 404)
         self.assertEqual(
@@ -256,7 +266,12 @@ class SaveAsTemplateTest(TemplateCase):
         row = Season.objects.get(pk=season["pk"])
         response = self.admin().post(
             save_as_url(row),
-            {"name": "From spring", "description": "Mine", "is_default": True},
+            {
+                "name": "From spring",
+                "description": "Mine",
+                "is_default": True,
+                "notifications_enabled": True,
+            },
             format="json",
         )
         self.assertEqual(response.status_code, 201, response.content)

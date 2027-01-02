@@ -102,7 +102,11 @@ class SeasonApiContractTest(MatrixCase):
             template_url(self.league, template.pk), {"name": "New"}, format="json"
         )
         SeasonTemplateOut.model_validate(replaced.json())
-        saved = client.post(save_as_url(self.season), {"name": "Saved"}, format="json")
+        saved = client.post(
+            save_as_url(self.season),
+            {"name": "Saved", "notifications_enabled": True},
+            format="json",
+        )
         SeasonTemplateOut.model_validate(saved.json())
         listed = SeasonTemplateListOut.model_validate(
             client.get(templates_url(self.league)).json()

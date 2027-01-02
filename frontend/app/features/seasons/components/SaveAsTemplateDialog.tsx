@@ -2,7 +2,14 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { FormDialog } from '~/components/ui/dialogs';
-import { Form } from '~/components/ui/form';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+} from '~/components/ui/form';
+import { Switch } from '~/components/ui/switch';
 import {
   templateNameTakenMessage,
   toastSeasonError,
@@ -10,8 +17,8 @@ import {
 } from '../mutations';
 import {
   SaveAsTemplateFormSchema,
+  type SaveAsTemplateFormValues,
   type SeasonDetail,
-  type TemplateInfoValues,
 } from '../schemas';
 import { TemplateInfoFields } from './TemplateInfoFields';
 
@@ -23,13 +30,18 @@ interface Props {
 
 /** Mount it only while open so each opening starts empty. */
 export function SaveAsTemplateDialog({ open, onOpenChange, season }: Props) {
-  const form = useForm<TemplateInfoValues>({
+  const form = useForm<SaveAsTemplateFormValues>({
     resolver: zodResolver(SaveAsTemplateFormSchema),
-    defaultValues: { name: '', description: '', is_default: false },
+    defaultValues: {
+      name: '',
+      description: '',
+      is_default: false,
+      notifications_enabled: true,
+    },
   });
   const save = useSaveAsTemplate(season);
 
-  async function onSubmit(values: TemplateInfoValues) {
+  async function onSubmit(values: SaveAsTemplateFormValues) {
     if (save.isPending) return;
     try {
       await save.mutateAsync(values);
@@ -60,6 +72,25 @@ export function SaveAsTemplateDialog({ open, onOpenChange, season }: Props) {
         <TemplateInfoFields
           control={form.control}
           testIdPrefix="save-template"
+        />
+        <FormField
+          control={form.control}
+          name="notifications_enabled"
+          render={({ field }) => (
+            <FormItem className="flex items-center justify-between gap-4 sm:col-span-2">
+              <FormLabel>
+                Send Discord messages in seasons created from this template
+              </FormLabel>
+              <FormControl>
+                <Switch
+                  type="button"
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                  data-testid="save-template-notifications"
+                />
+              </FormControl>
+            </FormItem>
+          )}
         />
       </Form>
     </FormDialog>

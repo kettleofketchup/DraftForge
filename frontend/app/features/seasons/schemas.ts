@@ -276,8 +276,13 @@ const templateInfoShape = {
   is_default: z.boolean(),
 };
 
-export const SaveAsTemplateFormSchema = z.object(templateInfoShape);
-export type TemplateInfoValues = z.infer<typeof SaveAsTemplateFormSchema>;
+export type TemplateInfoValues = z.infer<z.ZodObject<typeof templateInfoShape>>;
+
+export const SaveAsTemplateFormSchema = z.object({
+  ...templateInfoShape,
+  notifications_enabled: z.boolean(),
+});
+export type SaveAsTemplateFormValues = z.infer<typeof SaveAsTemplateFormSchema>;
 
 export const TemplateFormSchema = z
   .object({ ...templateInfoShape, ...seasonConfigShape })

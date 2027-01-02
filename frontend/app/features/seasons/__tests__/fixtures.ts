@@ -258,6 +258,7 @@ export function seasonTemplate(
     reschedule_window_days: 5,
     playoff_size: 4,
     playoff_best_of: 5,
+    notifications: { schema_version: 1, enabled: true, messages: [] },
     ...over,
   };
 }

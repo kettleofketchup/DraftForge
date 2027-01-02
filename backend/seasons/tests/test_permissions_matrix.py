@@ -138,6 +138,9 @@ TEMPLATE_CREATE_ROWS: list[Row] = rows(ADMINS, ok=201)
 TEMPLATE_PUT_ROWS: list[Row] = rows(ADMINS)
 TEMPLATE_DELETE_ROWS: list[Row] = rows(ADMINS, ok=204)
 SAVE_AS_TEMPLATE_ROWS: list[Row] = rows(ADMINS, ok=201)
+NOTIFICATION_OPTIONS_ROWS: list[Row] = rows(ADMINS)
+NOTIFICATIONS_GET_ROWS: list[Row] = rows(ADMINS)
+NOTIFICATIONS_PUT_ROWS: list[Row] = rows(ADMINS)
 
 
 CAPTAIN_ROLES: set[str] = ADMINS | {"captain"}
@@ -169,6 +172,14 @@ def template_url(league: League, template_id: int) -> str:
 
 def save_as_url(season: Season) -> str:
     return f"/api/seasons/{season.pk}/save-as-template/"
+
+
+def notification_options_url(league: League) -> str:
+    return f"/api/leagues/{league.pk}/seasons/notification-options/"
+
+
+def notifications_url(season: Season) -> str:
+    return f"/api/seasons/{season.pk}/notifications/"
 
 
 def season_url(season: Season) -> str:
@@ -454,7 +465,11 @@ class TemplatesMatrixTest(MatrixCase):
         season = make_season(self.league, status="registration_open")
         self.assert_rows(
             SAVE_AS_TEMPLATE_ROWS,
-            lambda c: c.post(save_as_url(season), {"name": self.name()}, format="json"),
+            lambda c: c.post(
+                save_as_url(season),
+                {"name": self.name(), "notifications_enabled": True},
+                format="json",
+            ),
         )
 
     def test_unknown_league_404(self) -> None:
@@ -462,6 +477,40 @@ class TemplatesMatrixTest(MatrixCase):
         self.assertEqual(
             client.get("/api/leagues/999999/seasons/templates/").status_code, 404
         )
+
+
+class NotificationsMatrixTest(MatrixCase):
+    def test_options(self) -> None:
+        self.assert_rows(
+            NOTIFICATION_OPTIONS_ROWS,
+            lambda c: c.get(notification_options_url(self.league)),
+        )
+
+    def test_season_config(self) -> None:
+        season = make_season(self.league, status="registration_open")
+        self.assert_rows(
+            NOTIFICATIONS_GET_ROWS, lambda c: c.get(notifications_url(season))
+        )
+        self.assert_rows(
+            NOTIFICATIONS_PUT_ROWS,
+            lambda c: c.put(notifications_url(season), {}, format="json"),
+        )
+
+    def test_draft_season_hidden_from_non_admins(self) -> None:
+        season = make_season(self.league, status="draft")
+        self.assert_rows(draft_rows(200), lambda c: c.get(notifications_url(season)))
+        self.assert_rows(
+            draft_rows(200),
+            lambda c: c.put(notifications_url(season), {}, format="json"),
+        )
+
+    def test_unknown_ids_404(self) -> None:
+        client = self.client_for("site_admin")
+        for url in (
+            "/api/leagues/999999/seasons/notification-options/",
+            "/api/seasons/999999/notifications/",
+        ):
+            self.assertEqual(client.get(url).status_code, 404)
 
 
 class TeamsMatrixTest(MatrixCase):

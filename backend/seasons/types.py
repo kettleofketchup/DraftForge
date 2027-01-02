@@ -103,6 +103,7 @@ SeasonMessageKeyLiteral = Literal[
     "season.result_review",
     "season.reschedule_proposed",
 ]
+SeasonMessageGroupLiteral = Literal["season_actions", "season_updates", "season_posts"]
 
 NOTICE_STATUSES: tuple[str, ...] = ("pending", "done", "dropped", "failed")
 CHANNEL_STATES: tuple[str, ...] = (
