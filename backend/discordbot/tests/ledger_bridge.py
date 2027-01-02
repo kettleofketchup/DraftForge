@@ -21,6 +21,7 @@ BRIDGED_PREFIXES: tuple[str, ...] = (
     "/discord/dms/",
     "/discord/event-dm/",
     "/discord/live-messages/",
+    "/discord/message-log/",
     "/notifications/",
     "/seasons/",
 )

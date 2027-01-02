@@ -10,7 +10,7 @@ from rest_framework.throttling import UserRateThrottle
 
 from discordbot.permissions import service
 from discordbot.permissions.actions import PUBLIC_PREVIEW_ACTIONS
-from discordbot.permissions.schemas import PermissionChecksRequest
+from discordbot.permissions.schemas import ActionKind, PermissionChecksRequest
 from org.models import Organization
 from org.permissions import has_org_staff_access
 
@@ -21,6 +21,28 @@ class DiscordPermissionRefreshThrottle(UserRateThrottle):
 
 def validation_error_details(exc: ValidationError) -> list[dict[str, Any]]:
     return exc.errors(include_context=False)
+
+
+def run_preview(
+    request: Request,
+    org: Organization,
+    body: PermissionChecksRequest,
+    allowed: frozenset[ActionKind],
+) -> Response:
+    if any(check.action not in allowed for check in body.checks):
+        return Response({"error": "Unsupported preview action"}, status=400)
+    throttled = body.refresh and not DiscordPermissionRefreshThrottle().allow_request(
+        request, None
+    )
+    result = service.run_checks(
+        org.discord_server_id or None,
+        service.preview_checks(body.checks),
+        refresh=body.refresh and not throttled,
+    )
+    if throttled:
+        for check in result.checks:
+            check.refresh_state = "throttled"
+    return Response(result.model_dump(mode="json"))
 
 
 @api_view(["POST"])
@@ -39,17 +61,4 @@ def organization_permission_checks(request: Request, pk: int) -> Response:
             },
             status=400,
         )
-    if any(check.action not in PUBLIC_PREVIEW_ACTIONS for check in body.checks):
-        return Response({"error": "Unsupported preview action"}, status=400)
-    throttled = body.refresh and not DiscordPermissionRefreshThrottle().allow_request(
-        request, None
-    )
-    result = service.run_checks(
-        org.discord_server_id or None,
-        service.preview_checks(body.checks),
-        refresh=body.refresh and not throttled,
-    )
-    if throttled:
-        for check in result.checks:
-            check.refresh_state = "throttled"
-    return Response(result.model_dump(mode="json"))
+    return run_preview(request, org, body, PUBLIC_PREVIEW_ACTIONS)

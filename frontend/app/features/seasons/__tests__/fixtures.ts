@@ -1,8 +1,10 @@
 import type {
   EligibleUserOut,
   MemberOut,
+  MessageConfig,
   NotificationCatalogItem,
   NotificationConfig,
+  NotificationOptionsOut,
   SeasonDetail,
   SeasonListItem,
   SeasonListOut,
@@ -253,7 +255,14 @@ const OPTIONS: Partial<
   Record<NotificationCatalogItem['key'], NotificationCatalogItem['options']>
 > = {
   'season.match_time_changed': ['recipients', 'text'],
-  'season.match_reminder': ['recipients', 'lead_minutes', 'text'],
+  'season.match_reminder': [
+    'recipients',
+    'delivery',
+    'channel',
+    'role',
+    'lead_minutes',
+    'text',
+  ],
 };
 
 export function catalogItem(
@@ -276,6 +285,26 @@ export function catalogItem(
 
 export const CATALOG = MESSAGE_KEYS.map((key) => catalogItem(key));
 
+/** One message at its defaults. */
+export function messageConfig(
+  key: MessageConfig['key'],
+  over: Partial<MessageConfig> = {},
+): MessageConfig {
+  const has = (option: NotificationCatalogItem['options'][number]) =>
+    OPTIONS[key]?.includes(option) ?? false;
+  return {
+    key,
+    enabled: true,
+    custom_text: '',
+    recipients: has('recipients') ? 'roster' : null,
+    lead_minutes: has('lead_minutes') ? [1440] : null,
+    delivery: has('delivery') ? 'dm' : null,
+    channel_id: null,
+    mention_role_id: null,
+    ...over,
+  };
+}
+
 /** Every message on, except the keys in `off`. */
 export function notificationConfig(
   over: Partial<NotificationConfig> = {},
@@ -284,13 +313,21 @@ export function notificationConfig(
   return {
     schema_version: 1,
     enabled: true,
-    messages: MESSAGE_KEYS.map((key) => ({
-      key,
-      enabled: !off.includes(key),
-      custom_text: '',
-      recipients: OPTIONS[key]?.includes('recipients') ? 'roster' : null,
-      lead_minutes: OPTIONS[key]?.includes('lead_minutes') ? [1440] : null,
-    })),
+    channel_id: null,
+    messages: MESSAGE_KEYS.map((key) =>
+      messageConfig(key, { enabled: !off.includes(key) }),
+    ),
+    ...over,
+  };
+}
+
+export function notificationOptions(
+  over: Partial<NotificationOptionsOut> = {},
+): NotificationOptionsOut {
+  return {
+    catalog: CATALOG,
+    defaults: notificationConfig(),
+    discord_linked: true,
     ...over,
   };
 }

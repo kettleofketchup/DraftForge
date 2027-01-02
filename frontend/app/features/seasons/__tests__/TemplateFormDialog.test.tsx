@@ -8,7 +8,11 @@ import {
 } from '../api';
 import { TemplateFormDialog } from '../components/TemplateFormDialog';
 import type { SeasonTemplateOut } from '../schemas';
-import { CATALOG, notificationConfig, seasonTemplate } from './fixtures';
+import {
+  notificationConfig,
+  notificationOptions,
+  seasonTemplate,
+} from './fixtures';
 import { renderWithClient } from './renderWithClient';
 
 const toastError = vi.hoisted(() => vi.fn());
@@ -52,10 +56,9 @@ const submit = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(createSeasonTemplate).mockResolvedValue(seasonTemplate(4));
-  vi.mocked(getSeasonNotificationOptions).mockResolvedValue({
-    catalog: CATALOG,
-    defaults: notificationConfig(),
-  });
+  vi.mocked(getSeasonNotificationOptions).mockResolvedValue(
+    notificationOptions(),
+  );
   vi.mocked(updateSeasonTemplate).mockResolvedValue(seasonTemplate(4));
 });
 afterEach(cleanup);

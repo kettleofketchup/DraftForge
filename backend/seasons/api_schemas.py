@@ -302,10 +302,20 @@ class NotificationCatalogItem(SeasonSchema):
 class NotificationOptionsOut(SeasonSchema):
     catalog: list[NotificationCatalogItem]
     defaults: NotificationConfig
+    discord_linked: bool
+
+
+class NoticeProblem(SeasonSchema):
+    message_key: SeasonMessageKeyLiteral
+    # "uncertain": Discord may or may not have posted it.
+    reason: Literal["failed", "uncertain"]
+    at: datetime
 
 
 class SeasonNotificationsOut(SeasonSchema):
     config: NotificationConfig
+    # The latest channel posts that failed or may have failed, newest first.
+    problems: list[NoticeProblem]
 
 
 class MyNotificationsBody(SeasonSchema):

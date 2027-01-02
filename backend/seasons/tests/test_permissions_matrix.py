@@ -2,10 +2,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 from django.db.models import F
 from django.test import TestCase
 from django.utils import timezone
+from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
@@ -141,6 +143,9 @@ SAVE_AS_TEMPLATE_ROWS: list[Row] = rows(ADMINS, ok=201)
 NOTIFICATION_OPTIONS_ROWS: list[Row] = rows(ADMINS)
 NOTIFICATIONS_GET_ROWS: list[Row] = rows(ADMINS)
 NOTIFICATIONS_PUT_ROWS: list[Row] = rows(ADMINS)
+DISCORD_CHANNELS_ROWS: list[Row] = rows(ADMINS)
+DISCORD_ROLES_ROWS: list[Row] = rows(ADMINS)
+DISCORD_CHECKS_ROWS: list[Row] = rows(ADMINS)
 MY_NOTIFICATIONS_ROWS: list[Row] = rows(set(ROLES) - {"anon"})
 
 
@@ -177,6 +182,18 @@ def save_as_url(season: Season) -> str:
 
 def notification_options_url(league: League) -> str:
     return f"/api/leagues/{league.pk}/seasons/notification-options/"
+
+
+def discord_channels_url(league: League) -> str:
+    return f"/api/leagues/{league.pk}/seasons/discord/channels/"
+
+
+def discord_roles_url(league: League) -> str:
+    return f"/api/leagues/{league.pk}/seasons/discord/roles/"
+
+
+def discord_checks_url(league: League) -> str:
+    return f"/api/leagues/{league.pk}/seasons/discord/permission-checks/"
 
 
 def notifications_url(season: Season) -> str:
@@ -530,6 +547,43 @@ class NotificationsMatrixTest(MatrixCase):
             "/api/seasons/999999/my-notifications/",
         ):
             self.assertEqual(client.get(url).status_code, 404)
+
+
+class DiscordListsMatrixTest(MatrixCase):
+    def setUp(self) -> None:
+        guild = "900000000000000001"
+        Organization.objects.filter(pk=self.org.pk).update(discord_server_id=guild)
+        self.enterContext(
+            patch("seasons.notices.targets.channels.guild_channels", return_value=[])
+        )
+        self.enterContext(
+            patch("seasons.notices.targets.roles.guild_roles", return_value=[])
+        )
+        self.enterContext(
+            patch("seasons.views.discord.roles.with_above_bot", return_value=[])
+        )
+        self.enterContext(
+            patch(
+                "seasons.views.discord.permissions.run_preview",
+                side_effect=lambda *_: Response({}),
+            )
+        )
+
+    def test_lists(self) -> None:
+        self.assert_rows(
+            DISCORD_CHANNELS_ROWS, lambda c: c.get(discord_channels_url(self.league))
+        )
+        self.assert_rows(
+            DISCORD_ROLES_ROWS, lambda c: c.get(discord_roles_url(self.league))
+        )
+
+    def test_permission_checks(self) -> None:
+        check = {"key": "post", "action": "announcement", "channel_id": None}
+        body = {"checks": [check]}
+        self.assert_rows(
+            DISCORD_CHECKS_ROWS,
+            lambda c: c.post(discord_checks_url(self.league), body, format="json"),
+        )
 
 
 class TeamsMatrixTest(MatrixCase):

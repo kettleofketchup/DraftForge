@@ -1,8 +1,10 @@
 import subprocess
 import sys
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, get_args
+from unittest.mock import patch
 
 from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase
@@ -15,7 +17,12 @@ from notifications.registry import MessageKey
 from seasons import errors
 from seasons.models import Season, SeasonNotice, SeasonTemplate
 from seasons.notices.catalog import CATALOG, spec_for
-from seasons.notices.config import normalize_config, resolve_config
+from seasons.notices.config import (
+    normalize_config,
+    post_channel,
+    resolve_config,
+    sends_dm,
+)
 from seasons.notices.schemas import (
     CUSTOM_TEXT_MAX,
     MessageConfig,
@@ -34,6 +41,8 @@ REVIEW = "season.result_review"
 PROPOSED = "season.reschedule_proposed"
 CHANGED = "season.match_time_changed"
 REMINDER = "season.match_reminder"
+CHANNEL = "100000000000000001"
+ROLE = "200000000000000001"
 
 
 def stored(*messages: object, **fields: object) -> dict[str, object]:
@@ -174,6 +183,44 @@ class ResolveConfigTest(SimpleTestCase):
                 self.assertEqual(by_key[REMINDER].recipients, "roster")
                 self.assertIsNone(by_key[CHANGED].lead_minutes)
 
+    def test_config_from_before_channels_reads_the_same(self) -> None:
+        before = {"key": REMINDER, "recipients": "captains", "lead_minutes": [60]}
+        config = resolve_config(stored(before))
+        self.assertIsNone(config.channel_id)
+        message = config.messages[-1]
+        self.assertEqual(
+            message, MessageConfig.model_validate({**before, "delivery": "dm"})
+        )
+        self.assertTrue(sends_dm(message))
+        self.assertIsNone(post_channel(config, message))
+
+    def test_delivery_decides_what_is_sent(self) -> None:
+        other = "100000000000000002"
+        for delivery, own, dm, channel in (
+            ("dm", CHANNEL, True, None),
+            ("channel", CHANNEL, False, CHANNEL),
+            ("channel", None, False, other),
+            ("both", CHANNEL, True, CHANNEL),
+            ("both", None, True, other),
+        ):
+            with self.subTest(delivery=delivery, own=own):
+                entry = {"key": REMINDER, "delivery": delivery, "channel_id": own}
+                config = resolve_config(stored(entry, channel_id=other))
+                message = config.messages[-1]
+                self.assertEqual(
+                    (sends_dm(message), post_channel(config, message)), (dm, channel)
+                )
+        approved = resolve_config(stored(channel_id=other)).messages[0]
+        self.assertTrue(sends_dm(approved))
+
+    def test_type_that_only_posts(self) -> None:
+        spec = replace(spec_for(APPROVED), options=("channel", "role", "text"))
+        message = MessageConfig(key=APPROVED)
+        with patch("seasons.notices.config.spec_for", return_value=spec):
+            self.assertFalse(sends_dm(message))
+            config = NotificationConfig(channel_id=CHANNEL)
+            self.assertEqual(post_channel(config, message), CHANNEL)
+
     def test_repeated_entry_is_off(self) -> None:
         with capture_logs() as logs:
             config = resolve_config(stored({"key": APPROVED}, {"key": APPROVED}))
@@ -214,6 +261,15 @@ class NormalizeConfigTest(SimpleTestCase):
             stored({"key": APPROVED, "recipients": "captains"}),
             stored({"key": CHANGED, "recipients": "everyone"}),
             stored({"key": CHANGED, "lead_minutes": [60]}),
+            stored({"key": CHANGED, "delivery": "dm"}),
+            stored({"key": CHANGED, "channel_id": CHANNEL}),
+            stored({"key": APPROVED, "mention_role_id": ROLE}),
+            stored({"key": REMINDER, "delivery": "email"}),
+            stored({"key": REMINDER, "channel_id": int(CHANNEL)}),
+            stored({"key": REMINDER, "channel_id": "1" * 16}),
+            stored({"key": REMINDER, "mention_role_id": "1" * 21}),
+            stored({"key": REMINDER, "mention_role_id": f"{ROLE}\n"}),
+            stored(channel_id="general"),
             stored({"key": APPROVED}, {"key": APPROVED}),
             stored(enabled=1),
             stored(schema_version=2),
@@ -271,6 +327,26 @@ class NormalizeConfigTest(SimpleTestCase):
         ):
             with self.subTest(leads=leads):
                 self.assert_refused(stored({"key": REMINDER, "lead_minutes": leads}))
+
+    def test_options_the_delivery_does_not_use_are_cleared(self) -> None:
+        chosen = {
+            "recipients": "captains",
+            "channel_id": CHANNEL,
+            "mention_role_id": ROLE,
+        }
+        for delivery, kept in (
+            ("dm", {"recipients"}),
+            (None, {"recipients"}),
+            ("channel", {"channel_id", "mention_role_id"}),
+            ("both", set(chosen)),
+        ):
+            with self.subTest(delivery=delivery):
+                sent = {"key": REMINDER, "delivery": delivery, **chosen}
+                (message,) = write(stored(sent, channel_id=CHANNEL)).messages
+                self.assertEqual(
+                    {name: getattr(message, name) for name in chosen},
+                    {n: v if n in kept else None for n, v in chosen.items()},
+                )
 
     def test_custom_text_length(self) -> None:
         longest = "x" * CUSTOM_TEXT_MAX

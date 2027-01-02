@@ -15,8 +15,8 @@ import {
 import { SeasonFormDialog } from '../components/SeasonFormDialog';
 import type { SeasonTemplateOut } from '../schemas';
 import {
-  CATALOG,
   notificationConfig,
+  notificationOptions,
   seasonDetail,
   seasonTemplate,
 } from './fixtures';
@@ -95,10 +95,9 @@ async function submitted() {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(createSeason).mockResolvedValue(seasonDetail({ pk: 9 }));
-  vi.mocked(getSeasonNotificationOptions).mockResolvedValue({
-    catalog: CATALOG,
-    defaults: notificationConfig(),
-  });
+  vi.mocked(getSeasonNotificationOptions).mockResolvedValue(
+    notificationOptions(),
+  );
 });
 afterEach(cleanup);
 

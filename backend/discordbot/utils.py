@@ -389,7 +389,10 @@ def send_to_configured_channel(
     before_post: Callable[[int], bool] | None = None,
     defer_success_finalization: bool = False,
     create_max_retries: int = 3,
+    limiter_timeout_fails: bool = False,
 ) -> SendResult:
+    """``limiter_timeout_fails`` reports our own rate limiter timing out as FAILED,
+    since nothing was posted. Without it the outcome is UNCERTAIN."""
     embeds = embed if isinstance(embed, list) else [embed]
     payload: dict = {"embeds": embeds}
     if components is not None:
@@ -411,6 +414,7 @@ def send_to_configured_channel(
         before_post=before_post,
         defer_success_finalization=defer_success_finalization,
         create_max_retries=create_max_retries,
+        limiter_timeout_fails=limiter_timeout_fails,
     )
 
 
@@ -428,6 +432,7 @@ def _send_configured_payload(
     before_post: Callable[[int], bool] | None = None,
     defer_success_finalization: bool = False,
     create_max_retries: int = 3,
+    limiter_timeout_fails: bool = False,
 ) -> SendResult:
     if create_max_retries < 1:
         raise ValueError("create_max_retries must be at least one")
@@ -511,7 +516,8 @@ def _send_configured_payload(
             failure = failure_from_response(response, FailurePhase.CREATE)
     except requests.RequestException as exc:
         failure = failure_from_exception(exc, FailurePhase.CREATE)
-        if (
+        unsent = limiter_timeout_fails and isinstance(exc, DiscordRateLimitTimeout)
+        if not unsent and (
             isinstance(
                 exc,
                 (requests.Timeout, requests.ConnectionError, DiscordRateLimitTimeout),

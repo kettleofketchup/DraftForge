@@ -7,12 +7,18 @@ from notifications.policy import effective_catalog, set_preference
 from notifications.registry import Channel, GroupKey
 from org.models import Organization
 from seasons import errors
-from seasons.api_schemas import MyNotificationsOut, NotificationCatalogItem
+from seasons.api_schemas import (
+    MyNotificationsOut,
+    NoticeProblem,
+    NotificationCatalogItem,
+)
 from seasons.log_actions import SeasonLogAction
-from seasons.models import Season
+from seasons.models import Season, SeasonNotice
+from seasons.models.choices import ChannelState
 from seasons.notices.catalog import CATALOG
 from seasons.notices.config import normalize_config, resolve_config
 from seasons.notices.schemas import NotificationConfig
+from seasons.notices.targets import validate_targets
 from seasons.selectors import TERMINAL_STATUSES
 from seasons.services.audit import Actor, actor_id, log_season
 from telemetry.logging import get_logger
@@ -20,6 +26,7 @@ from telemetry.logging import get_logger
 log = get_logger(__name__)
 
 UPDATES_SCOPE: str = group_scope(GroupKey.SEASON_UPDATES.value)
+PROBLEMS_SHOWN = 5
 
 
 def notification_catalog(
@@ -40,16 +47,39 @@ def notification_catalog(
     ]
 
 
+def notice_problems(season: Season) -> list[NoticeProblem]:
+    notices = SeasonNotice.objects.filter(
+        season_id=season.pk,
+        channel_state__in=[ChannelState.FAILED, ChannelState.UNCERTAIN],
+        message_key__in=[spec.key for spec in CATALOG],
+    ).order_by("-created_at", "-pk")[:PROBLEMS_SHOWN]
+    return [
+        NoticeProblem(
+            message_key=notice.message_key,
+            reason=notice.channel_state,
+            at=notice.finished_at or notice.created_at,
+        )
+        for notice in notices
+    ]
+
+
+def _require_editable(season: Season) -> None:
+    if season.status in TERMINAL_STATUSES:
+        raise errors.season_error(
+            errors.SEASON_FROZEN, "This season has already finished."
+        )
+
+
 def update_notifications(
     season: Season, actor: Actor, data: NotificationConfig
 ) -> Season:
-    stored = normalize_config(data).model_dump(mode="json")
+    _require_editable(season)
+    config = normalize_config(data)
+    validate_targets(season.league, config, resolve_config(season.notifications))
+    stored = config.model_dump(mode="json")
     with transaction.atomic():
         locked = Season.objects.select_for_update().get(pk=season.pk)
-        if locked.status in TERMINAL_STATUSES:
-            raise errors.season_error(
-                errors.SEASON_FROZEN, "This season has already finished."
-            )
+        _require_editable(locked)
         before = resolve_config(locked.notifications)
         after = resolve_config(stored)
         locked.notifications = stored

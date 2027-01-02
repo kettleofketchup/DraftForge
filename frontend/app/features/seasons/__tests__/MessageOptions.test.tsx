@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MessageOptions } from '../components/MessageOptions';
 import type { OptionKey } from '../notificationRules';
-import { catalogItem } from './fixtures';
+import { catalogItem, messageConfig } from './fixtures';
 
 afterEach(cleanup);
 
@@ -12,13 +12,7 @@ const TEXT = `notification-${KEY}-text`;
 
 function renderOptions(custom_text = '', options: OptionKey[] = ['text']) {
   const onChange = vi.fn();
-  const message = {
-    key: KEY,
-    enabled: true,
-    custom_text,
-    recipients: null,
-    lead_minutes: null,
-  } as const;
+  const message = messageConfig(KEY, { custom_text });
   render(
     <MessageOptions
       message={message}
@@ -91,16 +85,10 @@ describe('lead times', () => {
 
   function renderLeads(lead_minutes: number[] | null, readOnly = false) {
     const onChange = vi.fn();
-    const message = {
-      key: REMINDER,
-      enabled: true,
-      custom_text: '',
-      recipients: 'roster',
-      lead_minutes,
-    } as const;
+    const message = messageConfig(REMINDER, { lead_minutes });
     render(
       <MessageOptions
-        message={{ ...message, lead_minutes }}
+        message={message}
         spec={catalogItem(REMINDER)}
         onChange={onChange}
         readOnly={readOnly}

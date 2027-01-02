@@ -15,6 +15,9 @@ from seasons.notices.facts import Situation
 
 CONTENT_MAX = 2000
 REASON_MAX = 300
+# What a role mention in front of a post takes up.
+MENTION_ROOM = 32
+POST_COLOR = 0x5865F2
 MUTE_FOOTER = "Mute these on the season page."
 _ZWSP = "\u200b"
 _PLAYOFF_ROUNDS: dict[int, str] = {0: "Final", 1: "Semifinals", 2: "Quarterfinals"}
@@ -23,6 +26,14 @@ _PLAYOFF_ROUNDS: dict[int, str] = {0: "Final", 1: "Semifinals", 2: "Quarterfinal
 @dataclass(frozen=True, slots=True)
 class Rendered:
     content: str
+    components: list[dict[str, object]]
+
+
+@dataclass(frozen=True, slots=True)
+class Post:
+    title: str
+    content: str
+    embed: dict[str, object]
     components: list[dict[str, object]]
 
 
@@ -224,3 +235,29 @@ def render(
         tail += f"\n\n{MUTE_FOOTER}"
     opening = clip(opening, CONTENT_MAX - len(tail) - 2)
     return Rendered(f"{opening}\n\n{tail}".strip(), _link(key, situation))
+
+
+def _post_sentence(key: str, values: dict[str, str]) -> str:
+    if key == "season.match_reminder":
+        return f"{values['match']} is coming up."
+    raise KeyError(key)
+
+
+_POST_TITLES: dict[str, str] = {"season.match_reminder": "Match reminder"}
+
+
+def render_post(key: str, situation: Situation, custom_text: str) -> Post:
+    """Text for a channel: team names only, never a player's."""
+    values = _values(situation)
+    opening = _fill(custom_text, values) if custom_text else _post_sentence(key, values)
+    title = _POST_TITLES[key]
+    return Post(
+        title=title,
+        content=clip(opening, CONTENT_MAX - MENTION_ROOM),
+        embed={
+            "title": title,
+            "description": "\n".join(_facts(key, situation, values)),
+            "color": POST_COLOR,
+        },
+        components=_link(key, situation),
+    )

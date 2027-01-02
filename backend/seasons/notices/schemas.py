@@ -15,13 +15,21 @@ from seasons.types import SeasonMessageKeyLiteral
 
 SCHEMA_VERSION = 1
 CUSTOM_TEXT_MAX = 500
-OptionLiteral = Literal["recipients", "lead_minutes", "text"]
+OptionLiteral = Literal[
+    "recipients", "delivery", "channel", "role", "lead_minutes", "text"
+]
 RecipientsLiteral = Literal["captains", "roster"]
+DeliveryLiteral = Literal["dm", "channel", "both"]
+ChannelOutcomeLiteral = Literal[
+    "delivered", "failed", "uncertain", "unavailable", "test_mode"
+]
 
 CustomText = Annotated[
     str,
     StringConstraints(strict=True, strip_whitespace=True, max_length=CUSTOM_TEXT_MAX),
 ]
+
+DiscordId = Annotated[str, StringConstraints(strict=True, pattern=r"^[0-9]{17,20}$")]
 
 
 def _longest_first(value: list[int]) -> list[int]:
@@ -48,6 +56,10 @@ class MessageConfig(NoticeSchema):
     # None: the type's default, or not applicable when it lacks the option.
     recipients: RecipientsLiteral | None = None
     lead_minutes: LeadMinutes | None = None
+    delivery: DeliveryLiteral | None = None
+    # None: the season's channel, and no role.
+    channel_id: DiscordId | None = None
+    mention_role_id: DiscordId | None = None
 
 
 def _unique_keys(value: list[MessageConfig]) -> list[MessageConfig]:
@@ -59,6 +71,7 @@ def _unique_keys(value: list[MessageConfig]) -> list[MessageConfig]:
 class NotificationConfig(NoticeSchema):
     schema_version: Literal[1] = SCHEMA_VERSION
     enabled: StrictBool = True
+    channel_id: DiscordId | None = None
     messages: Annotated[list[MessageConfig], AfterValidator(_unique_keys)] = Field(
         default_factory=list
     )
@@ -91,6 +104,8 @@ class NoticeFacts(NoticeSchema):
     team_a_id: int | None = None
     team_b_id: int | None = None
     lead: int | Literal["late"] | None = None
+    # The people a DM would reach were already told another way.
+    channel_only: bool | None = None
 
 
 class DmPart(NoticeSchema):
@@ -102,12 +117,23 @@ class DmPart(NoticeSchema):
     context: dict[str, object]
 
 
+class ChannelPart(NoticeSchema):
+    channel_id: str
+    guild_id: str
+    title: str
+    content: str
+    embed: dict[str, object]
+    components: list[dict[str, object]]
+    allowed_mentions: dict[str, list[str]]
+
+
 class PlanOut(NoticeSchema):
     action: Literal["send", "drop", "refused"]
     message_key: str
     attempt_token: str = ""
     reason: str = ""
     dm: DmPart | None = None
+    channel: ChannelPart | None = None
 
 
 class DmResult(NoticeSchema):
@@ -124,9 +150,19 @@ class DmReport(NoticeSchema):
     unrecorded: Annotated[int, Field(ge=0)] = 0
 
 
+class ChannelReport(NoticeSchema):
+    # "unavailable": this attempt certainly did not post.
+    outcome: ChannelOutcomeLiteral
+
+
+class ChannelStartBody(NoticeSchema):
+    attempt_token: Annotated[str, Field(min_length=1)]
+
+
 class FinishBody(NoticeSchema):
     attempt_token: Annotated[str, Field(min_length=1)]
     dm: DmReport | None = None
+    channel: ChannelReport | None = None
 
 
 class SweepOut(NoticeSchema):

@@ -266,6 +266,24 @@ class ConfiguredChannelSendTest(DiscordTestMixin, TestCase):
                     DiscordMessageLog.objects.get(pk=result.message_log_id).success
                 )
 
+    def test_limiter_timeout_can_be_a_failure(self) -> None:
+        for error, outcome in (
+            (utils.DiscordRateLimitTimeout(), SendOutcome.FAILED),
+            (requests.Timeout(), SendOutcome.UNCERTAIN),
+            (requests.ConnectionError(), SendOutcome.UNCERTAIN),
+        ):
+            with self.subTest(error=type(error)):
+                DiscordMessageLog.objects.all().delete()
+                self.created = error
+                result = self.send(limiter_timeout_fails=True)
+                self.assertEqual(result.outcome, outcome)
+                failed = outcome == SendOutcome.FAILED
+                self.assertEqual(result.finalized, failed)
+                self.assertIs(
+                    DiscordMessageLog.objects.get(pk=result.message_log_id).success,
+                    False if failed else None,
+                )
+
     def test_malformed_2xx_is_uncertain(self) -> None:
         for created in (
             response(201, {}),

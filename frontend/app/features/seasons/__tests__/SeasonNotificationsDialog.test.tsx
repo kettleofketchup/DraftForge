@@ -9,7 +9,11 @@ import {
 } from '../api';
 import { ManageTab } from '../components/ManageTab';
 import type { SeasonStatus } from '../schemas';
-import { CATALOG, notificationConfig, seasonDetail } from './fixtures';
+import {
+  notificationConfig,
+  notificationOptions,
+  seasonDetail,
+} from './fixtures';
 import { renderWithClient } from './renderWithClient';
 
 const toastError = vi.hoisted(() => vi.fn());
@@ -40,10 +44,9 @@ function openDialog(status: SeasonStatus = 'regular_season') {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getSeasonTeams).mockResolvedValue([]);
-  vi.mocked(getSeasonNotificationOptions).mockResolvedValue({
-    catalog: CATALOG,
-    defaults: notificationConfig(),
-  });
+  vi.mocked(getSeasonNotificationOptions).mockResolvedValue(
+    notificationOptions(),
+  );
   vi.mocked(getSeasonNotifications).mockResolvedValue(notificationConfig());
   vi.mocked(updateSeasonNotifications).mockResolvedValue(notificationConfig());
 });

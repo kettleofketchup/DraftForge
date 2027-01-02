@@ -1,5 +1,10 @@
 from pydantic import ValidationError as PydanticValidationError
-from rest_framework.exceptions import PermissionDenied, Throttled, ValidationError
+from rest_framework.exceptions import (
+    APIException,
+    PermissionDenied,
+    Throttled,
+    ValidationError,
+)
 
 from seasons.services.mmr_caps import CapKind, CapViolation
 
@@ -52,6 +57,10 @@ PROPOSAL_CLOSED = "proposal_closed"
 TEMPLATE_NAME_TAKEN = "template_name_taken"
 TEMPLATE_LIMIT = "template_limit"
 UNKNOWN_TEMPLATE = "unknown_template"
+DISCORD_NOT_LINKED = "discord_not_linked"
+DISCORD_UNAVAILABLE = "discord_unavailable"
+UNKNOWN_CHANNEL = "unknown_channel"
+UNKNOWN_ROLE = "unknown_role"
 
 NOT_LEAGUE_ELIGIBLE = "not_league_eligible"
 ROSTER_LOCKED = "roster_locked"
@@ -83,6 +92,12 @@ def season_error(code: str, detail: str) -> ValidationError:
 
 def season_denied(code: str, detail: str) -> PermissionDenied:
     return PermissionDenied({"detail": detail, "code": code})
+
+
+def season_unavailable(code: str, detail: str) -> APIException:
+    exc = APIException({"detail": detail, "code": code})
+    exc.status_code = 503
+    return exc
 
 
 def season_throttled(wait: float | None) -> Throttled:

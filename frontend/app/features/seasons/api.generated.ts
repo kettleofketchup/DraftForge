@@ -154,6 +154,15 @@ export const MessageConfigSchema = z
       z.array(z.number().int().multipleOf(5).gte(15).lte(10080)).min(1).max(3),
       z.null(),
     ]),
+    delivery: z.union([z.enum(['dm', 'channel', 'both']), z.null()]),
+    channel_id: z.union([
+      z.string().regex(new RegExp('^[0-9]{17,20}$')),
+      z.null(),
+    ]),
+    mention_role_id: z.union([
+      z.string().regex(new RegExp('^[0-9]{17,20}$')),
+      z.null(),
+    ]),
   })
   .strict();
 export type MessageConfig = z.infer<typeof MessageConfigSchema>;
@@ -182,6 +191,25 @@ export const MyNotificationsOutSchema = z
   .strict();
 export type MyNotificationsOut = z.infer<typeof MyNotificationsOutSchema>;
 
+export const NoticeProblemSchema = z
+  .object({
+    message_key: z.enum([
+      'season.team_approved',
+      'season.team_rejected',
+      'season.result_review',
+      'season.reschedule_proposed',
+      'season.reschedule_declined',
+      'season.match_time_changed',
+      'season.roster_added',
+      'season.roster_removed',
+      'season.match_reminder',
+    ]),
+    reason: z.enum(['failed', 'uncertain']),
+    at: z.string().datetime({ offset: true }),
+  })
+  .strict();
+export type NoticeProblem = z.infer<typeof NoticeProblemSchema>;
+
 export const NotificationCatalogItemSchema = z
   .object({
     key: z.enum([
@@ -199,7 +227,16 @@ export const NotificationCatalogItemSchema = z
     description: z.string(),
     group: z.enum(['season_actions', 'season_updates', 'season_posts']),
     mutable: z.boolean(),
-    options: z.array(z.enum(['recipients', 'lead_minutes', 'text'])),
+    options: z.array(
+      z.enum([
+        'recipients',
+        'delivery',
+        'channel',
+        'role',
+        'lead_minutes',
+        'text',
+      ]),
+    ),
     placeholders: z.array(z.string()),
   })
   .strict();
@@ -211,6 +248,10 @@ export const NotificationConfigSchema = z
   .object({
     schema_version: z.literal(1),
     enabled: z.boolean(),
+    channel_id: z.union([
+      z.string().regex(new RegExp('^[0-9]{17,20}$')),
+      z.null(),
+    ]),
     messages: z.array(MessageConfigSchema).optional(),
   })
   .strict();
@@ -220,6 +261,7 @@ export const NotificationOptionsOutSchema = z
   .object({
     catalog: z.array(NotificationCatalogItemSchema),
     defaults: NotificationConfigSchema,
+    discord_linked: z.boolean(),
   })
   .strict();
 export type NotificationOptionsOut = z.infer<
@@ -383,7 +425,10 @@ export const SeasonErrorOutSchema = z
 export type SeasonErrorOut = z.infer<typeof SeasonErrorOutSchema>;
 
 export const SeasonNotificationsOutSchema = z
-  .object({ config: NotificationConfigSchema })
+  .object({
+    config: NotificationConfigSchema,
+    problems: z.array(NoticeProblemSchema),
+  })
   .strict();
 export type SeasonNotificationsOut = z.infer<
   typeof SeasonNotificationsOutSchema

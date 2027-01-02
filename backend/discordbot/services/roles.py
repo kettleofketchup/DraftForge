@@ -47,7 +47,7 @@ def _fetch_guild_roles(guild_id: str) -> list[dict[str, Any]]:
     ]
 
 
-def _with_above_bot(
+def with_above_bot(
     guild_id: str, roles: list[dict[str, Any]], refresh: bool
 ) -> list[dict[str, Any]]:
     try:
@@ -80,8 +80,10 @@ def invalidate_guild_roles(guild_id: str) -> None:
     cache.delete(f"discord_roles_{guild_id}")
 
 
-def _get_roles_cached(guild_id: str) -> list[dict[str, Any]]:
-    """Get roles with Redis cache."""
+def guild_roles(guild_id: str, *, refresh: bool = False) -> list[dict[str, Any]]:
+    """Get roles with Redis cache. Raises when Discord cannot be read."""
+    if refresh:
+        invalidate_guild_roles(guild_id)
     cache_key = f"discord_roles_{guild_id}"
     cached = cache.get(cache_key)
     if cached is not None:
@@ -114,11 +116,9 @@ def get_discord_roles(request: Request, pk: int) -> Response:
         )
 
     refresh = request.query_params.get("refresh") == "true"
-    if refresh:
-        invalidate_guild_roles(org.discord_server_id)
 
     try:
-        roles = _get_roles_cached(org.discord_server_id)
+        roles = guild_roles(org.discord_server_id, refresh=refresh)
     except Exception as e:
         log.error(
             "roles_fetch_failed",
@@ -129,4 +129,4 @@ def get_discord_roles(request: Request, pk: int) -> Response:
         )
         return Response({"error": "Failed to fetch Discord roles"}, status=502)
 
-    return Response({"roles": _with_above_bot(org.discord_server_id, roles, refresh)})
+    return Response({"roles": with_above_bot(org.discord_server_id, roles, refresh)})

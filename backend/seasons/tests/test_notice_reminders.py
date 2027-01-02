@@ -13,10 +13,11 @@ from seasons.models import (
     SeasonNotice,
     SeasonTeam,
 )
-from seasons.notices.emit import stamp
+from seasons.notices.emit import emit_many, stamp
 from seasons.notices.plan import finish_notice, plan_notice
 from seasons.notices.reminders import (
     REMINDER_RETRY,
+    catch_up_items,
     create_due_reminders,
     send_window,
 )
@@ -102,7 +103,8 @@ class ReminderCase(EmitCase):
     def assert_late(self, *matches: SeasonMatch) -> None:
         for match in matches:
             match.refresh_from_db()
-        self.assertEqual(self.reminder_keys(), [self.key(m, "late") for m in matches])
+        late = f"late:{stamp(self.now)}"
+        self.assertEqual(self.reminder_keys(), [self.key(m, late) for m in matches])
 
     def sent(self, notice: SeasonNotice, now: datetime) -> DmPart:
         plan = plan_notice(notice.pk, now=now)
@@ -403,7 +405,7 @@ class ScheduledCatchUpTests(EmitCase):
             [
                 (
                     f"{REMINDER}:{m.pk}:{m.team_a_id}-{m.team_b_id}"
-                    f":{stamp(m.scheduled_at)}:late",
+                    f":{stamp(m.scheduled_at)}:late:{stamp(now)}",
                     now + HOUR,
                 )
                 for m in matches
@@ -560,6 +562,50 @@ class MovedCatchUpTests(ReminderCase):
         SeasonMatch.objects.update(scheduled_at=self.now + 3 * HOUR)
         self.staff_move(3 * HOUR)
         self.assertEqual(self.reminder_keys(), [])
+
+    def captains_hear_of_moves(self) -> None:
+        self.configure({"key": CHANGED, "recipients": "captains"})
+
+    def staff_moves(self, *deltas: timedelta) -> list[datetime]:
+        """One move a minute, each announced before the next."""
+        times = []
+        for n, delta in enumerate(deltas):
+            at = self.now + delta
+            staff_set_time(self.match, self.admin, at, now=self.now + n * MINUTE)
+            times.append(at)
+            for notice in SeasonNotice.objects.filter(status="pending"):
+                plan = plan_notice(notice.pk)
+                self.assertEqual(plan.action, "send", plan.reason)
+            SeasonNotice.objects.update(status="done")
+        return times
+
+    def test_moved_back_to_an_earlier_late_time_reminds_again(self) -> None:
+        self.captains_hear_of_moves()
+        times = self.staff_moves(3 * HOUR, 4 * HOUR, 3 * HOUR)
+        rows = SeasonNotice.objects.filter(message_key=REMINDER).order_by("pk")
+        facts = [NoticeFacts.model_validate(row.facts) for row in rows]
+        self.assertEqual([f.scheduled_at for f in facts], times)
+
+    def test_one_move_is_one_late_reminder(self) -> None:
+        self.captains_hear_of_moves()
+        self.match.scheduled_at = self.now + 3 * HOUR
+        for _ in range(2):
+            emit_many(self.season, catch_up_items(self.season, [self.match], self.now))
+            self.staff_move(3 * HOUR)
+        self.assert_late(self.match)
+
+    def test_moved_back_to_a_time_already_reminded_by_a_lead(self) -> None:
+        self.captains_hear_of_moves()
+        SeasonMatch.objects.update(scheduled_at=self.now + DAY)
+        for status, reminders in (("pending", 2), ("done", 3), ("dropped", 3)):
+            with self.subTest(status=status):
+                SeasonNotice.objects.all().delete()
+                create_due_reminders(self.now)
+                self.staff_move(3 * HOUR)
+                SeasonNotice.objects.update(status=status)
+                self.staff_move(DAY)
+                create_due_reminders(self.now)
+                self.assertEqual(len(self.reminder_keys()), reminders)
 
     def test_expires_after_half_the_time_left_up_to_an_hour(self) -> None:
         self.configure(moved_off())

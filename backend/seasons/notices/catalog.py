@@ -79,10 +79,13 @@ CATALOG: tuple[MessageSpec, ...] = (
     ),
     MessageSpec(
         key="season.match_reminder",
-        options=("recipients", "lead_minutes", "text"),
+        options=("recipients", "delivery", "channel", "role", "lead_minutes", "text"),
         placeholders=MATCH_PLACEHOLDERS,
         default=MessageConfig(
-            key="season.match_reminder", recipients="roster", lead_minutes=[1440]
+            key="season.match_reminder",
+            recipients="roster",
+            lead_minutes=[1440],
+            delivery="dm",
         ),
     ),
 )
