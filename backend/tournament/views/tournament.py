@@ -38,6 +38,7 @@ from tournament.buckets import (
     upcoming_rank,
     utc_day_start,
 )
+from tournament.choices import INHOUSE_TOURNAMENT_TYPE
 from tournament.full_list import (
     INVALID_PAGE_MESSAGE,
     FullListParams,
@@ -66,6 +67,7 @@ from tournament.serializers.tournament import (
     TournamentsSerializer,
 )
 from tournament.serializers.users import build_users_dict
+from tournament.services.ownership import own_org_q
 from tournament.state import game_prefetches
 from user.models import BaseUserProfile, DotaUserProfile
 
@@ -154,7 +156,10 @@ class TournamentView(viewsets.ModelViewSet):
         )
         queryset = self.get_queryset()
         if params.organization is not None:
-            queryset = queryset.filter(league__organization__pk=params.organization)
+            queryset = queryset.filter(
+                Q(league__organization__pk=params.organization)
+                | own_org_q(params.organization)
+            )
         if params.league is not None:
             queryset = queryset.filter(league_id=params.league)
         return paginated_full_list(
@@ -325,7 +330,8 @@ class TournamentListView(viewsets.ReadOnlyModelViewSet):
     """Lightweight view for the tournament list page.
 
     Filters: organization, organizations (ids or ``mine``), open_signups,
-    league, bucket (upcoming|archived), search. ``open_signups=1`` adds tournaments
+    league, bucket (upcoming|archived), search, tournament_type. Inhouses are
+    listed only with ``tournament_type=inhouse``. ``open_signups=1`` adds tournaments
     whose source event takes user signups to the organization scope.
     Paginates only when ``page`` or ``cursor`` is present (requires ``bucket``).
     Archived pages link onward with a keyset ``cursor`` on (date_played, pk).
@@ -374,20 +380,30 @@ class TournamentListView(viewsets.ReadOnlyModelViewSet):
 
         scope: Q | None = None
         if params.organization is not None:
-            scope = Q(league__organization__id=params.organization)
+            scope = Q(league__organization__id=params.organization) | own_org_q(
+                params.organization
+            )
         elif params.organizations is not None:
-            scope = Q(league__organization__id__in=params.organizations)
+            scope = Q(league__organization__id__in=params.organizations) | own_org_q(
+                params.organizations, "__in"
+            )
         if params.open_signups:
             open_scope = Q(pk__in=open_ids)
             scope = open_scope if scope is None else scope | open_scope
         if scope is not None:
             qs = qs.filter(scope)
+        if self.action == "list":
+            if params.tournament_type is not None:
+                qs = qs.filter(tournament_type=params.tournament_type)
+            else:
+                qs = qs.exclude(tournament_type=INHOUSE_TOURNAMENT_TYPE)
         if params.league is not None:
             qs = qs.filter(league_id=params.league)
         if params.search is not None:
             qs = qs.filter(
                 Q(name__icontains=params.search)
                 | Q(league__organization__name__icontains=params.search)
+                | own_org_q(params.search, "__name__icontains")
                 | Q(league__name__icontains=params.search)
             )
 

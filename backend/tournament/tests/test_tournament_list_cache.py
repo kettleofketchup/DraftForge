@@ -199,3 +199,22 @@ class TournamentListCacheTests(TransactionTestCase):
         event.state = EventState.ROLL_CALL
         event.save()
         self.assertEqual(self._open_pks(NOW), set())
+
+    def test_type_filter_does_not_share_the_unfiltered_entry(self) -> None:
+        regular, inhouse = (
+            Tournament.objects.create(
+                name=f"Typed {kind}",
+                tournament_type=kind,
+                date_played=NOW + timedelta(days=2),
+            )
+            for kind in ("swiss", "inhouse")
+        )
+        for qs, expected in (
+            ("", regular),
+            ("?tournament_type=inhouse", inhouse),
+            ("", regular),
+        ):
+            with self.subTest(qs=qs):
+                self.assertEqual(
+                    [row["pk"] for row in self._get(qs).json()], [expected.pk]
+                )

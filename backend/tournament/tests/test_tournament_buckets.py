@@ -22,6 +22,7 @@ from tournament.listing import (
     MAX_PAGE_SIZE,
     ArchiveCursor,
     TournamentListPagination,
+    TournamentListParams,
     build_cursor_envelope,
     build_page_envelope,
     decode_archive_cursor,
@@ -74,6 +75,22 @@ class NormalizeSearchTests(SimpleTestCase):
 
 
 class ParseTournamentListParamsTests(SimpleTestCase):
+    def _parse(self, qs: str) -> TournamentListParams:
+        return parse_tournament_list_params(QueryDict(qs))
+
+    def test_tournament_type_is_parsed(self) -> None:
+        self.assertEqual(
+            self._parse("tournament_type=inhouse").tournament_type, "inhouse"
+        )
+        self.assertIsNone(self._parse("").tournament_type)
+
+    def test_unknown_or_empty_tournament_type_is_rejected(self) -> None:
+        for raw in ("nope", "", "Inhouse"):
+            with self.subTest(raw=raw):
+                with self.assertRaises(ValidationError) as caught:
+                    self._parse(f"tournament_type={raw}")
+                self.assertIn("tournament_type", caught.exception.detail)
+
     def test_parse_rejects_bad_values(self) -> None:
         cases = [
             ("bucket=bogus", "bucket"),
@@ -204,6 +221,13 @@ class TournamentsListCacheKeyTests(SimpleTestCase):
         self.assertNotEqual(
             self._key("bucket=archived&page=1"), self._key("bucket=archived&page=2")
         )
+
+    def test_cache_key_differs_by_tournament_type(self) -> None:
+        self.assertNotEqual(self._key("tournament_type=inhouse"), self._key(""))
+        self.assertNotEqual(
+            self._key("tournament_type=inhouse"), self._key("tournament_type=swiss")
+        )
+        self.assertTrue(self._key("").startswith("tournaments_list_v6:"))
 
     def test_cache_key_differs_by_cutoff(self) -> None:
         self.assertNotEqual(

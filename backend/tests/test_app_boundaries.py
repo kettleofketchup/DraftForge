@@ -847,6 +847,7 @@ _TOURNAMENT_RETIRED_DEFS = {
         "_parse_int",
         "_parse_open_signups",
         "_parse_organizations",
+        "_parse_tournament_type",
         "archive_after_q",
         "build_cursor_envelope",
         "build_page_envelope",
