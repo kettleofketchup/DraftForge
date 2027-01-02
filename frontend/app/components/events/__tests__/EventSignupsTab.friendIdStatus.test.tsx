@@ -14,6 +14,7 @@ import { resetGameType } from '~/test-utils/gameType';
 
 vi.mock('~/features/conduct', () => ({
   ConductBadge: () => null,
+  conductBadgeLabels: () => [],
 }));
 vi.mock('~/hooks/useResolvedUsers', () => ({
   useResolvedUsers: (pks: number[]) =>

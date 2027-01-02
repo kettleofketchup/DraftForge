@@ -21,6 +21,7 @@ import { resetGameType } from '~/test-utils/gameType';
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('~/features/conduct', () => ({
   ConductBadge: () => null,
+  conductBadgeLabels: () => [],
 }));
 vi.mock('~/hooks/useResolvedUsers', () => ({
   useResolvedUsers: (pks: number[]) =>

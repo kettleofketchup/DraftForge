@@ -119,6 +119,7 @@ vi.mock('~/features/org-features', async (importOriginal) => ({
 }));
 vi.mock('~/features/conduct', () => ({
   ConductBadge: () => null,
+  conductBadgeLabels: () => [],
   EventConductSection: () => null,
   useEventConduct: () => ({ memberFor: undefined }),
 }));
