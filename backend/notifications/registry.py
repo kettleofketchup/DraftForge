@@ -69,6 +69,11 @@ class MessageKey(StrEnum):
     SEASON_ROSTER_ADDED = "season.roster_added"
     SEASON_ROSTER_REMOVED = "season.roster_removed"
     SEASON_MATCH_REMINDER = "season.match_reminder"
+    SEASON_REGISTRATION_OPEN = "season.registration_open"
+    SEASON_ROUND_POSTED = "season.round_posted"
+    SEASON_RESULTS_POSTED = "season.results_posted"
+    SEASON_BRACKET_POSTED = "season.bracket_posted"
+    SEASON_CHAMPION_POSTED = "season.champion_posted"
 
 
 CONDUCT_GROUP = GroupKey.CONDUCT
@@ -421,6 +426,46 @@ MESSAGE_TYPES: tuple[MessageType, ...] = (
         description="Your season match is coming up.",
         audience=Audience.SEASON_MEMBER,
         channels=(Channel.DM, Channel.CHANNEL_POST),
+    ),
+    MessageType(
+        key=MessageKey.SEASON_REGISTRATION_OPEN,
+        group=GroupKey.SEASON_POSTS,
+        label="Registration open",
+        description="A season opened for team registration.",
+        audience=Audience.SEASON_MEMBER,
+        channels=CHANNEL_POST_ONLY,
+    ),
+    MessageType(
+        key=MessageKey.SEASON_ROUND_POSTED,
+        group=GroupKey.SEASON_POSTS,
+        label="New matches",
+        description="A round or schedule was published.",
+        audience=Audience.SEASON_MEMBER,
+        channels=CHANNEL_POST_ONLY,
+    ),
+    MessageType(
+        key=MessageKey.SEASON_RESULTS_POSTED,
+        group=GroupKey.SEASON_POSTS,
+        label="Results",
+        description="A match result was confirmed or corrected.",
+        audience=Audience.SEASON_MEMBER,
+        channels=CHANNEL_POST_ONLY,
+    ),
+    MessageType(
+        key=MessageKey.SEASON_BRACKET_POSTED,
+        group=GroupKey.SEASON_POSTS,
+        label="Playoff bracket",
+        description="The playoff bracket was published.",
+        audience=Audience.SEASON_MEMBER,
+        channels=CHANNEL_POST_ONLY,
+    ),
+    MessageType(
+        key=MessageKey.SEASON_CHAMPION_POSTED,
+        group=GroupKey.SEASON_POSTS,
+        label="Champion",
+        description="The season has a champion.",
+        audience=Audience.SEASON_MEMBER,
+        channels=CHANNEL_POST_ONLY,
     ),
 )
 

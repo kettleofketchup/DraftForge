@@ -35,6 +35,8 @@ from seasons.models.choices import (
     TeamStatus,
 )
 from seasons.models.config import SeasonConfigFields
+from seasons.notices.emit import NoticeItem, emit_many, stamp
+from seasons.notices.schemas import NoticeFacts
 from seasons.services import playoffs, schedule
 from seasons.services.audit import Actor, actor_id, log_season
 from seasons.services.reschedule import supersede_pending_for
@@ -463,6 +465,28 @@ def _cancel_matches(season: Season, previous: str, now: datetime) -> dict[str, i
     return {"cancelled_open": cancelled, "cancelled_unopened": unopened}
 
 
+def _news(season: Season, previous: str, now: datetime) -> list[NoticeItem]:
+    """``season`` already has its new status."""
+    if season.status == SeasonStatus.REGISTRATION_OPEN:
+        return [
+            NoticeItem(
+                key="season.registration_open",
+                unique=f"{season.pk}:{stamp(now)}",
+                facts=NoticeFacts(reopened=previous != SeasonStatus.DRAFT),
+            )
+        ]
+    return [
+        NoticeItem(
+            key="season.champion_posted",
+            unique=f"{season.pk}:{division.pk}" if division else str(season.pk),
+            facts=NoticeFacts(
+                champion_id=champion.pk, division_id=division.pk if division else None
+            ),
+        )
+        for division, champion in playoffs.season_champions(season, now)
+    ]
+
+
 def transition(
     season: Season, to: str, actor: Actor, *, now: datetime | None = None
 ) -> Season:
@@ -483,6 +507,7 @@ def transition(
         locked.status = to
         locked.save(update_fields=["status", "updated_at"])
         log_season(locked, actor, SeasonLogAction.SEASON_TRANSITION, details=details)
+        emit_many(locked, _news(locked, previous, now))
     log.info(
         "season_transition",
         system="seasons",

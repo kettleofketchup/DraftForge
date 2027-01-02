@@ -4,24 +4,37 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from django.db.models import Q
+
 from seasons.models import (
+    Division,
     RescheduleProposal,
     Season,
     SeasonMatch,
     SeasonTeam,
     SeasonTeamMember,
 )
-from seasons.models.choices import MatchStatus, ProposalStatus, TeamStatus
+from seasons.models.choices import (
+    MatchStage,
+    MatchStatus,
+    ProposalStatus,
+    SeasonFormat,
+    SeasonStatus,
+    TeamStatus,
+)
 from seasons.notices.schemas import NoticeFacts
+from seasons.selectors import public_team_q, roster_locked
 from seasons.services.guards import LIVE_SEASON_STATUSES
+from seasons.services.playoffs import DECIDED, season_champions
 from seasons.types import ACTIVE_TEAM_STATUSES
 
 
 @dataclass(frozen=True, slots=True)
 class Situation:
     season: Season
-    # Its captain is told, unless ``member`` or ``other_team`` is set.
-    team: SeasonTeam
+    # Its captain is told, unless ``member`` or ``other_team`` is set. None in
+    # posts that are not about one team.
+    team: SeasonTeam | None = None
     match: SeasonMatch | None = None
     proposal: RescheduleProposal | None = None
     member: SeasonTeamMember | None = None
@@ -29,6 +42,12 @@ class Situation:
     other_team: SeasonTeam | None = None
     old_time: datetime | None = None
     by_staff: bool = False
+    # The matches a post announces.
+    matches: tuple[SeasonMatch, ...] = ()
+    # The post corrects or repeats an earlier one.
+    again: bool = False
+    # Set when ``team`` won only this division.
+    division: Division | None = None
 
 
 Check = Callable[[Season, NoticeFacts, datetime], Situation | None]
@@ -212,6 +231,81 @@ def _roster_removed(
     return None if on_team.exists() else Situation(season, member.team, member=member)
 
 
+def _registration_open(
+    season: Season, facts: NoticeFacts, now: datetime
+) -> Situation | None:
+    closes = season.registration_closes_at
+    if season.status != SeasonStatus.REGISTRATION_OPEN or roster_locked(season, now):
+        return None
+    if closes is not None and closes <= now:
+        return None
+    return Situation(season, again=bool(facts.reopened))
+
+
+def _announced(
+    season: Season, stage: MatchStage, round_n: int | None = None
+) -> Situation | None:
+    """Matches that will be played, between teams that may be named."""
+    if season.status not in LIVE_SEASON_STATUSES:
+        return None
+    matches = (
+        SeasonMatch.objects.select_related("team_a", "team_b")
+        .filter(public_team_q("team_a__"), season_id=season.pk, stage=stage)
+        .filter(Q(team_b__isnull=True) | public_team_q("team_b__"))
+        .exclude(status__in=[MatchStatus.FORFEIT, MatchStatus.CANCELLED])
+        .order_by("round", "division__order", "division_id", "position")
+    )
+    if round_n is not None:
+        matches = matches.filter(round=round_n)
+    found = tuple(matches)
+    return Situation(season, matches=found) if found else None
+
+
+def _round_posted(
+    season: Season, facts: NoticeFacts, now: datetime
+) -> Situation | None:
+    # A round-robin schedule is announced as a whole.
+    round_n = facts.round if season.format == SeasonFormat.SWISS else None
+    return _announced(season, MatchStage.REGULAR, round_n)
+
+
+def _bracket_posted(
+    season: Season, facts: NoticeFacts, now: datetime
+) -> Situation | None:
+    return _announced(season, MatchStage.PLAYOFF, 1)
+
+
+def _results_posted(
+    season: Season, facts: NoticeFacts, now: datetime
+) -> Situation | None:
+    match = (
+        SeasonMatch.objects.select_related("team_a", "team_b", "winner")
+        .filter(public_team_q("team_a__"), public_team_q("team_b__"))
+        .filter(pk=facts.match_id, season_id=season.pk, status__in=DECIDED)
+        .first()
+    )
+    if match is None or (
+        match.winner_id,
+        match.team_a_wins,
+        match.team_b_wins,
+        match.status == MatchStatus.FORFEIT,
+    ) != (facts.winner_id, facts.team_a_wins, facts.team_b_wins, facts.forfeit):
+        return None
+    return Situation(season, match=match, again=bool(facts.corrected))
+
+
+def _champion_posted(
+    season: Season, facts: NoticeFacts, now: datetime
+) -> Situation | None:
+    for division, champion in season_champions(season, now):
+        won = (champion.pk, division.pk if division else None)
+        if won == (facts.champion_id, facts.division_id):
+            public = SeasonTeam.objects.filter(public_team_q(), pk=champion.pk)
+            if public.exists():
+                return Situation(season, champion, division=division)
+    return None
+
+
 _CHECKS: dict[str, Check] = {
     "season.team_approved": _decided(TeamStatus.APPROVED),
     "season.team_rejected": _decided(TeamStatus.REJECTED),
@@ -222,6 +316,11 @@ _CHECKS: dict[str, Check] = {
     "season.roster_added": _roster_added,
     "season.roster_removed": _roster_removed,
     "season.match_reminder": _match_reminder,
+    "season.registration_open": _registration_open,
+    "season.round_posted": _round_posted,
+    "season.results_posted": _results_posted,
+    "season.bracket_posted": _bracket_posted,
+    "season.champion_posted": _champion_posted,
 }
 
 

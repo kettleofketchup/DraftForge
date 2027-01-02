@@ -9,7 +9,7 @@ from seasons import errors
 from seasons.engine.bracket import bracket_positions, bracket_rounds
 from seasons.engine.slots import default_slot
 from seasons.log_actions import SeasonLogAction
-from seasons.models import Season, SeasonMatch, SeasonTeam
+from seasons.models import Division, Season, SeasonMatch, SeasonTeam
 from seasons.models.choices import (
     MatchStage,
     MatchStatus,
@@ -17,8 +17,9 @@ from seasons.models.choices import (
     SeasonStatus,
     TeamStatus,
 )
-from seasons.notices.emit import emit_many
+from seasons.notices.emit import NoticeItem, emit_many
 from seasons.notices.reminders import catch_up_items
+from seasons.notices.schemas import NoticeFacts
 from seasons.services.audit import Actor, actor_id, log_season
 from seasons.services.forfeits import apply_forfeit
 from seasons.services.reschedule import supersede_pending
@@ -143,7 +144,10 @@ def generate_playoffs(
         matches=len(matches),
         actor_id=actor_id(actor),
     )
-    emit_many(season, catch_up_items(season, matches, now))
+    posted = NoticeItem(
+        key="season.bracket_posted", unique=str(season.pk), facts=NoticeFacts()
+    )
+    emit_many(season, [posted, *catch_up_items(season, matches, now)])
     return matches
 
 
@@ -299,6 +303,29 @@ def check_final_decided(season: Season) -> None:
         raise errors.season_error(
             errors.MATCHES_OPEN, "The playoff final must be decided first."
         )
+
+
+def season_champions(
+    season: Season, now: datetime
+) -> list[tuple[Division | None, SeasonTeam]]:
+    """The season's champion, or without a final each division's winner.
+
+    The division is None when the team won the whole season.
+    """
+    if season.status != SeasonStatus.COMPLETED:
+        return []
+    if final_match(season) is None:
+        divisions = season.divisions.order_by("order", "pk")
+        tables = [(d, division_standings(season, d, now)) for d in divisions]
+        tables = [(division, rows) for division, rows in tables if rows]
+        if len(tables) > 1:
+            return [
+                (division, SeasonTeam.objects.get(pk=rows[0].team_id))
+                for division, rows in tables
+                if not rows[0].withdrawn
+            ]
+    champion = season_champion(season, now)
+    return [] if champion is None else [(None, champion)]
 
 
 def season_champion(season: Season, now: datetime | None = None) -> SeasonTeam | None:

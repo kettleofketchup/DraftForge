@@ -18,8 +18,9 @@ from seasons.models.choices import (
     SeasonStatus,
     TeamStatus,
 )
-from seasons.notices.emit import emit_many
+from seasons.notices.emit import NoticeItem, emit_many
 from seasons.notices.reminders import catch_up_items
+from seasons.notices.schemas import NoticeFacts
 from seasons.services.audit import Actor, actor_id, log_season
 from seasons.services.rounds import (
     division_current_round,
@@ -134,6 +135,17 @@ def create_round(
         ) from exc
 
 
+def _announce(
+    season: Season, round_n: int, created: list[SeasonMatch], now: datetime
+) -> None:
+    posted = NoticeItem(
+        key="season.round_posted",
+        unique=f"{season.pk}:{round_n}",
+        facts=NoticeFacts(round=round_n),
+    )
+    emit_many(season, [posted, *catch_up_items(season, created, now)])
+
+
 def generate_regular_schedule(
     season: Season, actor: Actor, *, now: datetime | None = None
 ) -> list[SeasonMatch]:
@@ -153,7 +165,7 @@ def generate_regular_schedule(
                 season, division, round_n, pairs, round_slot(season, round_n)
             )
     _log_generated(season, actor, created)
-    emit_many(season, catch_up_items(season, created, now))
+    _announce(season, 1, created, now)
     return created
 
 
@@ -238,7 +250,7 @@ def _next_swiss_round(
             )
         created += create_round(season, division, target, pairs, slot)
     _log_generated(season, actor, created)
-    emit_many(season, catch_up_items(season, created, now))
+    _announce(season, target, created, now)
     return created
 
 

@@ -36,7 +36,11 @@ ACTION_LABELS = [
     "Result reported",
     "New time proposed",
 ]
-ALL_LABELS = [get_message_type(spec.key).label for spec in CATALOG]
+DM_LABELS = [
+    message.label
+    for message in (get_message_type(spec.key) for spec in CATALOG)
+    if Channel.DM in message.channels
+]
 
 
 class MyNotificationsTest(MatrixCase):
@@ -145,7 +149,7 @@ class MyNotificationsTest(MatrixCase):
         update_policy(self.org, actor=None, opt_out_groups=[])
         data = self.read()
         self.assertFalse(data["can_mute"])
-        self.assertEqual(data["always_sent"], ALL_LABELS)
+        self.assertEqual(data["always_sent"], DM_LABELS)
 
     def test_policy_can_make_one_message_essential(self) -> None:
         update_policy(self.org, actor=None, essential_keys=[DECLINED.value])

@@ -62,6 +62,10 @@ def write(payload: dict[str, Any]) -> NotificationConfig:
     return normalize_config(data)
 
 
+def message_of(config: NotificationConfig, key: str) -> MessageConfig:
+    return next(message for message in config.messages if message.key == key)
+
+
 class CatalogTest(SimpleTestCase):
     def test_every_layer_names_the_same_messages(self) -> None:
         self.assertEqual(CATALOG_KEYS, list(get_args(SeasonMessageKeyLiteral)))
@@ -74,7 +78,8 @@ class CatalogTest(SimpleTestCase):
             with self.subTest(key=spec.key):
                 self.assertIs(spec_for(spec.key), spec)
                 self.assertEqual(spec.default.key, spec.key)
-                self.assertEqual(spec.expires_after, timedelta(hours=24))
+                hours = 24 if sends_dm(spec.default) else 6
+                self.assertEqual(spec.expires_after, timedelta(hours=hours))
 
     def test_unknown_key_raises(self) -> None:
         with self.assertRaises(KeyError):
@@ -187,7 +192,7 @@ class ResolveConfigTest(SimpleTestCase):
         before = {"key": REMINDER, "recipients": "captains", "lead_minutes": [60]}
         config = resolve_config(stored(before))
         self.assertIsNone(config.channel_id)
-        message = config.messages[-1]
+        message = message_of(config, REMINDER)
         self.assertEqual(
             message, MessageConfig.model_validate({**before, "delivery": "dm"})
         )
@@ -206,7 +211,7 @@ class ResolveConfigTest(SimpleTestCase):
             with self.subTest(delivery=delivery, own=own):
                 entry = {"key": REMINDER, "delivery": delivery, "channel_id": own}
                 config = resolve_config(stored(entry, channel_id=other))
-                message = config.messages[-1]
+                message = message_of(config, REMINDER)
                 self.assertEqual(
                     (sends_dm(message), post_channel(config, message)), (dm, channel)
                 )
@@ -376,6 +381,18 @@ class NormalizeConfigTest(SimpleTestCase):
             "season.roster_added": {"season", "league", "team"},
             "season.roster_removed": {"season", "league", "team"},
             REMINDER: {"season", "league", "match", "match_time", "round"},
+            "season.registration_open": {"season", "league", "registration_closes"},
+            "season.round_posted": {"season", "league", "round"},
+            "season.results_posted": {
+                "season",
+                "league",
+                "match",
+                "match_time",
+                "round",
+                "result",
+            },
+            "season.bracket_posted": {"season", "league"},
+            "season.champion_posted": {"season", "league", "champion"},
         }
         self.assertEqual({s.key: set(s.placeholders) for s in CATALOG}, expected)
         for spec in CATALOG:

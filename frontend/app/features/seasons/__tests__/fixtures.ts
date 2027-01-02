@@ -247,11 +247,30 @@ const MESSAGE_LABELS = {
   'season.roster_added': 'Added to a roster',
   'season.roster_removed': 'Removed from a roster',
   'season.match_reminder': 'Match reminder',
+  'season.registration_open': 'Registration open',
+  'season.round_posted': 'New matches',
+  'season.results_posted': 'Results',
+  'season.bracket_posted': 'Playoff bracket',
+  'season.champion_posted': 'Champion',
 } as const;
 
 export const MESSAGE_KEYS = Object.keys(
   MESSAGE_LABELS,
 ) as NotificationCatalogItem['key'][];
+
+export const POST_KEYS = [
+  'season.registration_open',
+  'season.round_posted',
+  'season.results_posted',
+  'season.bracket_posted',
+  'season.champion_posted',
+] as const;
+
+const POST_OPTIONS: NotificationCatalogItem['options'] = [
+  'channel',
+  'role',
+  'text',
+];
 
 const OPTIONS: Partial<
   Record<NotificationCatalogItem['key'], NotificationCatalogItem['options']>
@@ -265,6 +284,7 @@ const OPTIONS: Partial<
     'lead_minutes',
     'text',
   ],
+  ...Object.fromEntries(POST_KEYS.map((key) => [key, POST_OPTIONS])),
 };
 
 export function catalogItem(
@@ -275,7 +295,7 @@ export function catalogItem(
     key,
     label: MESSAGE_LABELS[key],
     description: '',
-    group: 'season_actions',
+    group: OPTIONS[key] === POST_OPTIONS ? 'season_posts' : 'season_actions',
     mutable: false,
     options: OPTIONS[key] ?? ['text'],
     placeholders: /^season\.(team|roster)_/.test(key)
