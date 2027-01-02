@@ -420,7 +420,7 @@ MESSAGE_TYPES: tuple[MessageType, ...] = (
         label="Match reminder",
         description="Your season match is coming up.",
         audience=Audience.SEASON_MEMBER,
-        channels=DM_ONLY,
+        channels=(Channel.DM, Channel.CHANNEL_POST),
     ),
 )
 

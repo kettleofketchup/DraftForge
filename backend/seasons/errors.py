@@ -59,6 +59,8 @@ TEMPLATE_LIMIT = "template_limit"
 UNKNOWN_TEMPLATE = "unknown_template"
 DISCORD_NOT_LINKED = "discord_not_linked"
 DISCORD_UNAVAILABLE = "discord_unavailable"
+UNKNOWN_CHANNEL = "unknown_channel"
+UNKNOWN_ROLE = "unknown_role"
 
 NOT_LEAGUE_ELIGIBLE = "not_league_eligible"
 ROSTER_LOCKED = "roster_locked"

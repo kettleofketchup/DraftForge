@@ -3,7 +3,7 @@
 from pydantic import BaseModel, ValidationError
 
 from common.internal_client import transport
-from seasons.notices.schemas import FinishBody, PlanOut, SweepOut
+from seasons.notices.schemas import ChannelStartBody, FinishBody, PlanOut, SweepOut
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -33,6 +33,15 @@ def sweep_notices() -> list[int]:
 def plan_notice(notice_id: int) -> PlanOut | None:
     """None when the notice is gone or the backend cannot be reached."""
     return _post(f"/seasons/notices/{notice_id}/plan/", PlanOut)
+
+
+def start_channel(notice_id: int, token: str) -> bool:
+    """Whether this attempt may post; False also when the answer was lost."""
+    response = transport.post(
+        f"/seasons/notices/{notice_id}/channel-start/",
+        ChannelStartBody(attempt_token=token).model_dump(mode="json"),
+    )
+    return response is not None and response.status_code == 200
 
 
 def finish_notice(notice_id: int, body: FinishBody) -> bool:

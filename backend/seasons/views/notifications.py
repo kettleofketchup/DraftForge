@@ -13,10 +13,11 @@ from seasons.api_schemas import (
 from seasons.loaders import load_managed_league, load_season
 from seasons.notices.config import resolve_config
 from seasons.notices.schemas import NotificationConfig, default_notifications
+from seasons.notices.targets import discord_organization
 from seasons.permissions import require_manage
 from seasons.services.notifications import (
-    discord_organization,
     my_notification_state,
+    notice_problems,
     notification_catalog,
     set_updates_muted,
     update_notifications,
@@ -44,7 +45,9 @@ def season_notifications(request: Request, season_id: int) -> Response:
     if write:
         data = parse_body(NotificationConfig, request)
         season = update_notifications(season, request.user, data)
-    out = SeasonNotificationsOut(config=resolve_config(season.notifications))
+    out = SeasonNotificationsOut(
+        config=resolve_config(season.notifications), problems=notice_problems(season)
+    )
     return Response(out.model_dump(mode="json"))
 
 

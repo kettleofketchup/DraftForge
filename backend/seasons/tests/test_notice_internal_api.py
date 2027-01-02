@@ -2,6 +2,8 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from seasons.models import SeasonNotice
+from seasons.notices.plan import LEASE
 from seasons.notices.schemas import PlanOut, SweepOut
 from seasons.tests.test_notice_plan import NoticeCase
 
@@ -16,7 +18,12 @@ class NoticeInternalApiTests(NoticeCase):
 
     def test_every_endpoint_needs_the_token(self) -> None:
         notice = self.decision()
-        for path in ("sweep", f"{notice.pk}/plan", f"{notice.pk}/finish"):
+        for path in (
+            "sweep",
+            f"{notice.pk}/plan",
+            f"{notice.pk}/channel-start",
+            f"{notice.pk}/finish",
+        ):
             with self.subTest(path=path):
                 response = APIClient().post(f"{BASE}/{path}/", {}, format="json")
                 self.assertIn(response.status_code, (401, 403))
@@ -49,7 +56,28 @@ class NoticeInternalApiTests(NoticeCase):
         self.assertEqual(notice.status, "done")
         self.assertLessEqual(notice.finished_at, timezone.now())
 
+    def test_channel_start(self) -> None:
+        notice = self.decision(channel_state="pending")
+        SeasonNotice.objects.filter(pk=notice.pk).update(
+            attempt_token="tok", lease_until=timezone.now() + LEASE
+        )
+        url = f"{BASE}/{notice.pk}/channel-start/"
+        for body, status in (
+            ({}, 400),
+            ({"attempt_token": ""}, 400),
+            ({"attempt_token": "old"}, 409),
+            ({"attempt_token": "tok"}, 200),
+            ({"attempt_token": "tok"}, 409),
+        ):
+            with self.subTest(body=body, status=status):
+                response = self.api.post(url, body, format="json")
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response["Cache-Control"], "no-store, private")
+        notice.refresh_from_db()
+        self.assertEqual(notice.channel_state, "sending")
+
     def test_missing_notice_is_404(self) -> None:
-        for path, body in (("plan", {}), ("finish", {"attempt_token": "x"})):
+        token = {"attempt_token": "x"}
+        for path, body in (("plan", {}), ("channel-start", token), ("finish", token)):
             response = self.api.post(f"{BASE}/999999/{path}/", body, format="json")
             self.assertEqual(response.status_code, 404)

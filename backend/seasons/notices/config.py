@@ -16,10 +16,13 @@ log = get_logger(__name__)
 
 PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")
 _CATALOG_KEYS: frozenset[str] = frozenset(spec.key for spec in CATALOG)
-# Options stored in a field of the same name, where None means "use the default".
-_CHOICES: dict[OptionLiteral, str] = {
-    "recipients": "recipients",
-    "lead_minutes": "lead times",
+# Options stored in a field of their own: the field, and its name for people.
+_CHOICES: dict[OptionLiteral, tuple[str, str]] = {
+    "recipients": ("recipients", "recipients"),
+    "lead_minutes": ("lead_minutes", "lead times"),
+    "delivery": ("delivery", "delivery"),
+    "channel": ("channel_id", "channel"),
+    "role": ("mention_role_id", "role"),
 }
 
 
@@ -49,10 +52,10 @@ def _message_off(spec: MessageSpec, reason: str) -> MessageConfig:
 def _with_defaults(spec: MessageSpec, message: MessageConfig) -> MessageConfig:
     return message.model_copy(
         update={
-            name: (getattr(message, name) or getattr(spec.default, name))
-            if name in spec.options
+            field: (getattr(message, field) or getattr(spec.default, field))
+            if option in spec.options
             else None
-            for name in _CHOICES
+            for option, (field, _) in _CHOICES.items()
         }
     )
 
@@ -109,16 +112,46 @@ def _check_custom_text(spec: MessageSpec, text: str) -> None:
 
 
 def _check_options(spec: MessageSpec, message: MessageConfig) -> None:
-    for name, label in _CHOICES.items():
-        if getattr(message, name) is not None and name not in spec.options:
+    for option, (field, label) in _CHOICES.items():
+        if getattr(message, field) is not None and option not in spec.options:
             raise errors.season_error(
                 errors.INVALID_REQUEST,
                 f"{spec.key}: this message has no choice of {label}.",
             )
 
 
+def sends_dm(message: MessageConfig) -> bool:
+    if message.delivery is not None:
+        return message.delivery != "channel"
+    options = spec_for(message.key).options
+    return "channel" not in options or "delivery" in options
+
+
+def _posts(message: MessageConfig) -> bool:
+    if message.delivery is not None:
+        return message.delivery != "dm"
+    return not sends_dm(message)
+
+
+def post_channel(config: NotificationConfig, message: MessageConfig) -> str | None:
+    """The channel this message posts to, or None when it posts nowhere."""
+    if not _posts(message):
+        return None
+    return message.channel_id or config.channel_id
+
+
+def _without_unused(message: MessageConfig) -> MessageConfig:
+    """Clear the options that the chosen delivery does not use."""
+    unused: dict[str, None] = {}
+    if not sends_dm(message):
+        unused["recipients"] = None
+    if not _posts(message):
+        unused |= {"channel_id": None, "mention_role_id": None}
+    return message.model_copy(update=unused)
+
+
 def normalize_config(data: NotificationConfig) -> NotificationConfig:
-    sent = {message.key: message for message in data.messages}
+    sent = {message.key: _without_unused(message) for message in data.messages}
     for message in data.messages:
         spec = spec_for(message.key)
         _check_options(spec, message)

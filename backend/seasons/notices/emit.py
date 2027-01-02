@@ -9,9 +9,10 @@ from django.utils import timezone
 
 from common.celery_publish import publish_task
 from seasons.models import Season, SeasonMatch, SeasonNotice
+from seasons.models.choices import ChannelState
 from seasons.notices.catalog import spec_for
-from seasons.notices.config import resolve_config
-from seasons.notices.schemas import NoticeFacts
+from seasons.notices.config import post_channel, resolve_config, sends_dm
+from seasons.notices.schemas import MessageConfig, NoticeFacts, NotificationConfig
 from seasons.services.audit import Actor, actor_id
 from seasons.tasks import deliver_season_notice
 from seasons.types import SeasonMessageKeyLiteral
@@ -40,8 +41,20 @@ def stamp(at: datetime) -> int:
     return (at - _EPOCH) // timedelta(microseconds=1)
 
 
-def notice_fields(item: NoticeItem, now: datetime) -> dict[str, object]:
+def channel_state(
+    config: NotificationConfig, message: MessageConfig, *, channel_only: bool
+) -> ChannelState | None:
+    """The state a new notice starts in, or None when it would send nothing."""
+    if post_channel(config, message) is not None:
+        return ChannelState.PENDING
+    return ChannelState.NONE if sends_dm(message) and not channel_only else None
+
+
+def notice_fields(
+    item: NoticeItem, state: ChannelState, now: datetime
+) -> dict[str, object]:
     return {
+        "channel_state": state,
         "message_key": item.key,
         "facts": item.facts.model_dump(mode="json", exclude_none=True),
         "next_attempt_at": now,
@@ -94,19 +107,25 @@ def _record(season: Season, items: Sequence[NoticeItem]) -> None:
     config = resolve_config(season.notifications)
     if not config.enabled:
         return
-    wanted = {message.key for message in config.messages if message.enabled}
+    wanted = {message.key: message for message in config.messages if message.enabled}
     now = timezone.now()
     created_ids: list[int] = []
     with transaction.atomic():
         for item in items:
-            if item.key not in wanted:
+            message = wanted.get(item.key)
+            if message is None:
+                continue
+            state = channel_state(
+                config, message, channel_only=bool(item.facts.channel_only)
+            )
+            if state is None:
                 continue
             notice, created = SeasonNotice.objects.get_or_create(
                 key=item.notice_key,
                 defaults={
                     "season": season,
                     "enqueued_at": now,
-                    **notice_fields(item, now),
+                    **notice_fields(item, state, now),
                 },
             )
             if created:

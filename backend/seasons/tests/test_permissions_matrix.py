@@ -554,10 +554,10 @@ class DiscordListsMatrixTest(MatrixCase):
         guild = "900000000000000001"
         Organization.objects.filter(pk=self.org.pk).update(discord_server_id=guild)
         self.enterContext(
-            patch("seasons.views.discord.channels.guild_channels", return_value=[])
+            patch("seasons.notices.targets.channels.guild_channels", return_value=[])
         )
         self.enterContext(
-            patch("seasons.views.discord.roles.guild_roles", return_value=[])
+            patch("seasons.notices.targets.roles.guild_roles", return_value=[])
         )
         self.enterContext(
             patch("seasons.views.discord.roles.with_above_bot", return_value=[])

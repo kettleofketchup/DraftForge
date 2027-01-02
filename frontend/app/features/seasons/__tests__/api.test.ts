@@ -141,13 +141,13 @@ describe('seasons api', () => {
       { signal: undefined },
     );
 
-    get.mockResolvedValue({ data: { config } });
+    get.mockResolvedValue({ data: { config, problems: [] } });
     expect(await getSeasonNotifications(7)).toEqual(config);
     expect(get).toHaveBeenLastCalledWith('/seasons/7/notifications/', {
       signal: undefined,
     });
 
-    http.put.mockResolvedValue({ data: { config } });
+    http.put.mockResolvedValue({ data: { config, problems: [] } });
     expect(await updateSeasonNotifications(7, config)).toEqual(config);
     expect(http.put).toHaveBeenLastCalledWith(
       '/seasons/7/notifications/',

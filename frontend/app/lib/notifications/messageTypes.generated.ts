@@ -447,7 +447,7 @@ export const MESSAGE_REGISTRY: MessageRegistry = {
       label: 'Match reminder',
       description: 'Your season match is coming up.',
       audience: 'season_member',
-      channels: ['dm'],
+      channels: ['dm', 'channel_post'],
       essentialDefault: false,
       essentialLocked: false,
       urgent: false,

@@ -1,6 +1,7 @@
 import json
 from typing import Any
 
+from django.utils import timezone
 from structlog.testing import capture_logs
 
 from league.models import League
@@ -12,11 +13,12 @@ from seasons.notices.catalog import CATALOG
 from seasons.notices.config import resolve_config
 from seasons.notices.schemas import (
     SCHEMA_VERSION,
+    NoticeFacts,
     default_notifications,
     disabled_notifications,
 )
 from seasons.services.notifications import notification_catalog
-from seasons.tests.fixtures import make_season
+from seasons.tests.fixtures import make_notice, make_season
 from seasons.tests.test_permissions_matrix import (
     notification_options_url,
     notifications_url,
@@ -150,11 +152,30 @@ class SeasonNotificationsTest(TemplateCase):
         response = self.write(config)
         self.assertEqual(response.status_code, 200, response.content)
         config["messages"][0]["custom_text"] = "Hello {team}"
-        self.assertEqual(response.json(), {"config": config})
+        self.assertEqual(response.json(), {"config": config, "problems": []})
         self.assertEqual(self.read(), config)
         again = self.write(self.read())
-        self.assertEqual(again.json(), {"config": config})
+        self.assertEqual(again.json()["config"], config)
         self.assertEqual(len(self.logs()), 1)
+
+    def test_failed_posts_are_listed(self) -> None:
+        now = timezone.now()
+        notice = make_notice(
+            self.season,
+            "season.match_reminder",
+            NoticeFacts(),
+            now=now,
+            channel_state="uncertain",
+            finished_at=now,
+        )
+        for response in (
+            self.admin().get(notifications_url(self.season)),
+            self.write(CUSTOM),
+        ):
+            data = SeasonNotificationsOut.model_validate(response.json())
+            (problem,) = data.problems
+            self.assertEqual(problem.message_key, notice.message_key)
+            self.assertEqual((problem.reason, problem.at), ("uncertain", now))
 
     def test_put_replaces_the_whole_config(self) -> None:
         self.write(CUSTOM)
