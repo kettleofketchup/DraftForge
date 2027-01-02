@@ -4,6 +4,7 @@ import {
   SeasonCreateSchema,
   SeasonMatchOutSchema,
   SeasonTeamOutSchema,
+  SeasonTemplateWriteSchema,
   SeasonUpdateSchema,
   type EligibleUsersOut,
   type MemberRef,
@@ -11,6 +12,8 @@ import {
   type SeasonCreate,
   type SeasonDetail,
   type SeasonMatchOut,
+  type SeasonTemplateOut,
+  type SeasonTemplateWrite,
   type UserSlimOut,
 } from './api.generated';
 
@@ -52,6 +55,60 @@ export const SEASON_DESCRIPTION_MAX = 10000;
 const optionalInt = (min: number, max: number, message?: string) =>
   z.number().int(message).min(min, message).max(max, message).nullable();
 
+const seasonConfigShape = {
+  roster_min: z
+    .number({ error: 'Roster minimum is required' })
+    .int()
+    .min(1)
+    .max(50),
+  roster_max: z
+    .number({ error: 'Roster maximum is required' })
+    .int()
+    .min(1)
+    .max(50),
+  team_mmr_total_cap: optionalInt(
+    1,
+    500000,
+    'Team MMR total cap must be between 1 and 500000',
+  ),
+  player_mmr_cap: optionalInt(
+    1,
+    20000,
+    'Maximum player MMR must be between 1 and 20000',
+  ),
+  format: SeasonCreateSchema.shape.format,
+  swiss_rounds: optionalInt(1, 31),
+  match_best_of: SeasonCreateSchema.shape.match_best_of,
+  points_model: SeasonCreateSchema.shape.points_model,
+  match_weekday: z.number().int().min(0).max(6),
+  match_time: z.string().regex(/^\d{2}:\d{2}$/, 'Match time is required'),
+  timezone: z.string().min(1, 'Timezone is required'),
+  reschedule_window_days: z.number().int().min(0).max(14),
+  playoff_size: SeasonCreateSchema.shape.playoff_size,
+  playoff_best_of: SeasonCreateSchema.shape.playoff_best_of,
+};
+export type SeasonConfigValues = z.infer<z.ZodObject<typeof seasonConfigShape>>;
+export const SEASON_CONFIG_FIELDS = Object.keys(
+  seasonConfigShape,
+) as (keyof SeasonConfigValues)[];
+
+function refineSeasonConfig(v: SeasonConfigValues, ctx: z.RefinementCtx): void {
+  if (v.format === 'swiss' && v.swiss_rounds === null) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['swiss_rounds'],
+      message: 'Swiss seasons need a number of rounds',
+    });
+  }
+  if (v.roster_min > v.roster_max) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['roster_max'],
+      message: 'Roster maximum must be at least the minimum',
+    });
+  }
+}
+
 /** The season form: dates are datetime-local strings in `timezone`, `match_time` is HH:MM. */
 export const SeasonFormSchema = z
   .object({
@@ -71,53 +128,9 @@ export const SeasonFormSchema = z
     registration_closes_at: z.string(),
     roster_lock_at: z.string(),
     season_starts_at: z.string(),
-    roster_min: z
-      .number({ error: 'Roster minimum is required' })
-      .int()
-      .min(1)
-      .max(50),
-    roster_max: z
-      .number({ error: 'Roster maximum is required' })
-      .int()
-      .min(1)
-      .max(50),
-    team_mmr_total_cap: optionalInt(
-      1,
-      500000,
-      'Team MMR total cap must be between 1 and 500000',
-    ),
-    player_mmr_cap: optionalInt(
-      1,
-      20000,
-      'Maximum player MMR must be between 1 and 20000',
-    ),
-    format: SeasonCreateSchema.shape.format,
-    swiss_rounds: optionalInt(1, 31),
-    match_best_of: SeasonCreateSchema.shape.match_best_of,
-    points_model: SeasonCreateSchema.shape.points_model,
-    match_weekday: z.number().int().min(0).max(6),
-    match_time: z.string().regex(/^\d{2}:\d{2}$/, 'Match time is required'),
-    timezone: z.string().min(1, 'Timezone is required'),
-    reschedule_window_days: z.number().int().min(0).max(14),
-    playoff_size: SeasonCreateSchema.shape.playoff_size,
-    playoff_best_of: SeasonCreateSchema.shape.playoff_best_of,
+    ...seasonConfigShape,
   })
-  .superRefine((v, ctx) => {
-    if (v.format === 'swiss' && v.swiss_rounds === null) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['swiss_rounds'],
-        message: 'Swiss seasons need a number of rounds',
-      });
-    }
-    if (v.roster_min > v.roster_max) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['roster_max'],
-        message: 'Roster maximum must be at least the minimum',
-      });
-    }
-  });
+  .superRefine(refineSeasonConfig);
 export type SeasonFormValues = z.infer<typeof SeasonFormSchema>;
 
 /** A valid IANA zone, else UTC (the server's read fallback). */
@@ -131,14 +144,8 @@ export function safeTimezone(tz: string | null | undefined): string {
   }
 }
 
-export function seasonFormDefaults(timezone: string): SeasonFormValues {
+export function seasonConfigDefaults(timezone: string): SeasonConfigValues {
   return {
-    name: '',
-    description: '',
-    registration_opens_at: '',
-    registration_closes_at: '',
-    roster_lock_at: '',
-    season_starts_at: '',
     roster_min: 5,
     roster_max: 7,
     team_mmr_total_cap: null,
@@ -156,6 +163,45 @@ export function seasonFormDefaults(timezone: string): SeasonFormValues {
   };
 }
 
+export function seasonFormDefaults(timezone: string): SeasonFormValues {
+  return {
+    name: '',
+    description: '',
+    registration_opens_at: '',
+    registration_closes_at: '',
+    roster_lock_at: '',
+    season_starts_at: '',
+    ...seasonConfigDefaults(timezone),
+  };
+}
+
+function configFromStored(
+  stored: Pick<SeasonTemplateOut, keyof SeasonConfigValues>,
+): SeasonConfigValues {
+  return {
+    roster_min: stored.roster_min,
+    roster_max: stored.roster_max,
+    team_mmr_total_cap: stored.team_mmr_total_cap,
+    player_mmr_cap: stored.player_mmr_cap,
+    format: stored.format,
+    swiss_rounds: stored.swiss_rounds,
+    match_best_of: stored.match_best_of,
+    points_model: stored.points_model,
+    match_weekday: stored.match_weekday,
+    match_time: stored.match_time.slice(0, 5),
+    timezone: safeTimezone(stored.timezone),
+    reschedule_window_days: stored.reschedule_window_days,
+    playoff_size: stored.playoff_size,
+    playoff_best_of: stored.playoff_best_of,
+  };
+}
+
+export function seasonConfigFromTemplate(
+  template: SeasonTemplateOut,
+): SeasonConfigValues {
+  return configFromStored(template);
+}
+
 /** Pre-fills the form from a stored season, dates shown in the season timezone. */
 export function seasonFormFromDetail(season: SeasonDetail): SeasonFormValues {
   const tz = safeTimezone(season.timezone);
@@ -166,20 +212,7 @@ export function seasonFormFromDetail(season: SeasonDetail): SeasonFormValues {
     registration_closes_at: utcToLocalInput(season.registration_closes_at, tz),
     roster_lock_at: utcToLocalInput(season.roster_lock_at, tz),
     season_starts_at: utcToLocalInput(season.season_starts_at, tz),
-    roster_min: season.roster_min,
-    roster_max: season.roster_max,
-    team_mmr_total_cap: season.team_mmr_total_cap,
-    player_mmr_cap: season.player_mmr_cap,
-    format: season.format,
-    swiss_rounds: season.swiss_rounds,
-    match_best_of: season.match_best_of,
-    points_model: season.points_model,
-    match_weekday: season.match_weekday,
-    match_time: season.match_time.slice(0, 5),
-    timezone: tz,
-    reschedule_window_days: season.reschedule_window_days,
-    playoff_size: season.playoff_size,
-    playoff_best_of: season.playoff_best_of,
+    ...configFromStored(season),
   };
 }
 
@@ -200,11 +233,73 @@ function formToWire(values: SeasonFormValues) {
   };
 }
 
-export function toSeasonCreate(values: SeasonFormValues): SeasonCreate {
-  return SeasonCreateSchema.parse({
+export type SeasonCreateBody = Omit<
+  SeasonCreate,
+  'tiebreakers' | 'template_id'
+> & { template_id?: number };
+
+/** Leaves out the tiebreakers, so the server takes them from the template or the format. */
+export function toSeasonCreate(
+  values: SeasonFormValues,
+  templateId?: number,
+): SeasonCreateBody {
+  const {
+    tiebreakers: _tiebreakers,
+    template_id,
+    ...body
+  } = SeasonCreateSchema.parse({
     ...formToWire(values),
     tiebreakers: null,
-    template_id: null,
+    template_id: templateId ?? null,
+  });
+  return template_id === null ? body : { ...body, template_id };
+}
+
+export const TEMPLATE_NAME_MAX = 64;
+export const TEMPLATE_DESCRIPTION_MAX = 500;
+
+const templateInfoShape = {
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Name is required')
+    .max(
+      TEMPLATE_NAME_MAX,
+      `Name must be at most ${TEMPLATE_NAME_MAX} characters`,
+    ),
+  description: z
+    .string()
+    .max(
+      TEMPLATE_DESCRIPTION_MAX,
+      `Description must be at most ${TEMPLATE_DESCRIPTION_MAX} characters`,
+    ),
+  is_default: z.boolean(),
+};
+
+export const SaveAsTemplateFormSchema = z.object(templateInfoShape);
+export type TemplateInfoValues = z.infer<typeof SaveAsTemplateFormSchema>;
+
+export const TemplateFormSchema = z
+  .object({ ...templateInfoShape, ...seasonConfigShape })
+  .superRefine(refineSeasonConfig);
+export type TemplateFormValues = z.infer<typeof TemplateFormSchema>;
+
+/**
+ * The form has no tiebreakers field and the PUT replaces everything, so the
+ * stored list is sent back unless the format changed.
+ */
+export function toTemplateWrite(
+  values: TemplateFormValues,
+  template?: SeasonTemplateOut,
+): SeasonTemplateWrite {
+  return SeasonTemplateWriteSchema.parse({
+    ...values,
+    match_time: `${values.match_time}:00`,
+    timezone: safeTimezone(values.timezone),
+    tiebreakers:
+      template && template.format === values.format
+        ? template.tiebreakers
+        : null,
   });
 }
 

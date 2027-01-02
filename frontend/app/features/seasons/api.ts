@@ -10,6 +10,8 @@ import {
   SeasonSettingsOutSchema,
   SeasonTeamListSchema,
   SeasonTeamOutSchema,
+  SeasonTemplateListOutSchema,
+  SeasonTemplateOutSchema,
   StandingsOutSchema,
   type CancelRequest,
   type DivisionAssign,
@@ -25,9 +27,10 @@ import {
   type RescheduleRequest,
   type RescheduleRespond,
   type ResultRequest,
+  type SaveAsTemplate,
   type ScheduleGenerate,
   type ScheduleSet,
-  type SeasonCreate,
+  type SeasonCreateBody,
   type SeasonDetail,
   type SeasonListOut,
   type SeasonMatchFilters,
@@ -35,6 +38,8 @@ import {
   type SeasonSettingsBody,
   type SeasonSettingsOut,
   type SeasonTeamOut,
+  type SeasonTemplateOut,
+  type SeasonTemplateWrite,
   type SeasonUpdatePatch,
   type StandingsOut,
   type TeamDecision,
@@ -91,7 +96,7 @@ export async function getSeasonStandings(
 
 export async function createSeason(
   leagueId: number,
-  body: SeasonCreate,
+  body: SeasonCreateBody,
 ): Promise<SeasonDetail> {
   const response = await api.post(`/leagues/${leagueId}/seasons/`, body);
   return SeasonDetailSchema.parse(response.data);
@@ -389,4 +394,55 @@ export async function updateSeasonSettings(
     body,
   );
   return SeasonSettingsOutSchema.parse(response.data);
+}
+
+export async function getSeasonTemplates(
+  leagueId: number,
+  signal?: AbortSignal,
+): Promise<SeasonTemplateOut[]> {
+  const response = await api.get(`/leagues/${leagueId}/seasons/templates/`, {
+    signal,
+  });
+  return SeasonTemplateListOutSchema.parse(response.data).results;
+}
+
+export async function createSeasonTemplate(
+  leagueId: number,
+  body: SeasonTemplateWrite,
+): Promise<SeasonTemplateOut> {
+  const response = await api.post(
+    `/leagues/${leagueId}/seasons/templates/`,
+    body,
+  );
+  return SeasonTemplateOutSchema.parse(response.data);
+}
+
+export async function updateSeasonTemplate(
+  leagueId: number,
+  templateId: number,
+  body: SeasonTemplateWrite,
+): Promise<SeasonTemplateOut> {
+  const response = await api.put(
+    `/leagues/${leagueId}/seasons/templates/${templateId}/`,
+    body,
+  );
+  return SeasonTemplateOutSchema.parse(response.data);
+}
+
+export async function deleteSeasonTemplate(
+  leagueId: number,
+  templateId: number,
+): Promise<void> {
+  await api.delete(`/leagues/${leagueId}/seasons/templates/${templateId}/`);
+}
+
+export async function saveSeasonAsTemplate(
+  seasonId: number,
+  body: SaveAsTemplate,
+): Promise<SeasonTemplateOut> {
+  const response = await api.post(
+    `/seasons/${seasonId}/save-as-template/`,
+    body,
+  );
+  return SeasonTemplateOutSchema.parse(response.data);
 }

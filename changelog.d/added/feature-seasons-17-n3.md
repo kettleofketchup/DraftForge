@@ -1,0 +1,1 @@
+- League admins can create seasons from templates, and save a season's settings as a template.

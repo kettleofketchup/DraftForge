@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { PrimaryButton } from '~/components/ui/buttons';
+import { useSeasonTemplates } from '../queries';
 import { SeasonFormDialog } from './SeasonFormDialog';
 import { seasonHref } from './SeasonListRow';
 
@@ -14,6 +15,8 @@ interface Props {
 export function NewSeasonButton({ leagueId, leagueTimezone }: Props) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  // Loaded ahead so the default template is there when the form opens.
+  useSeasonTemplates(leagueId);
   return (
     <>
       <PrimaryButton

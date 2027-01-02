@@ -76,6 +76,7 @@ export type SeasonRole =
   | 'substitute'
   | 'roster_locked'
   | 'default_division'
+  | 'default_template'
   | 'withdrawn';
 
 export const ROLE_LABELS: Record<SeasonRole, string> = {
@@ -83,6 +84,7 @@ export const ROLE_LABELS: Record<SeasonRole, string> = {
   substitute: 'Substitute',
   roster_locked: 'Roster locked',
   default_division: 'Default',
+  default_template: 'Default',
   withdrawn: 'Withdrawn',
 };
 
@@ -91,6 +93,7 @@ export const ROLE_TONE: Record<SeasonRole, SeasonTone> = {
   substitute: 'info',
   roster_locked: 'muted',
   default_division: 'muted',
+  default_template: 'primary',
   withdrawn: 'muted',
 };
 

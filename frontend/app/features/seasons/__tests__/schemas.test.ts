@@ -5,11 +5,13 @@ import {
   SeasonMatchListSchema,
   SeasonTeamListSchema,
   StandingsOutSchema,
+  seasonConfigFromTemplate,
   seasonFormDefaults,
   seasonFormFromDetail,
   toDate,
   toSeasonCreate,
   toSeasonUpdate,
+  toTemplateWrite,
 } from '../schemas';
 import {
   member,
@@ -18,6 +20,7 @@ import {
   seasonListItem,
   seasonMatch,
   seasonTeam,
+  seasonTemplate,
   standings,
   standingsRow,
   teamSlim,
@@ -42,10 +45,51 @@ describe('season schemas', () => {
     ).toEqual({ team_mmr_total_cap: null, player_mmr_cap: 6500 });
   });
 
-  it('builds a create body without a template', () => {
+  it('omits tiebreakers and keeps template_id when a template is chosen', () => {
+    const body = toSeasonCreate(seasonFormDefaults('UTC'), 4);
+    expect(body.template_id).toBe(4);
+    expect('tiebreakers' in body).toBe(false);
+  });
+
+  it('sends neither template_id nor tiebreakers without a template', () => {
     const body = toSeasonCreate(seasonFormDefaults('UTC'));
-    expect(body.template_id).toBeNull();
-    expect(body.tiebreakers).toBeNull();
+    expect('template_id' in body).toBe(false);
+    expect('tiebreakers' in body).toBe(false);
+  });
+
+  it('keeps custom tiebreakers when only the template name changes', () => {
+    const template = seasonTemplate(4);
+    const values = {
+      ...seasonConfigFromTemplate(template),
+      name: 'Renamed',
+      description: '',
+      is_default: false,
+    };
+    expect(toTemplateWrite(values, template)).toEqual({
+      name: 'Renamed',
+      description: '',
+      is_default: false,
+      roster_min: 6,
+      roster_max: 9,
+      team_mmr_total_cap: 30000,
+      player_mmr_cap: null,
+      format: 'swiss',
+      swiss_rounds: 5,
+      match_best_of: 2,
+      points_model: 'three_one_zero',
+      tiebreakers: ['coin_flip_seed', 'game_wins'],
+      match_weekday: 6,
+      match_time: '20:30:00',
+      timezone: 'Europe/Berlin',
+      reschedule_window_days: 5,
+      playoff_size: 4,
+      playoff_best_of: 5,
+    });
+    expect(
+      toTemplateWrite({ ...values, format: 'single_round_robin' }, template)
+        .tiebreakers,
+    ).toBeNull();
+    expect(toTemplateWrite(values).tiebreakers).toBeNull();
   });
 
   it('parses a season detail', () => {

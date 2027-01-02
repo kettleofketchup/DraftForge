@@ -6,6 +6,7 @@ import type {
   SeasonListItem,
   SeasonStatus,
   SeasonTeamOut,
+  SeasonTemplateOut,
   Tiebreaker,
 } from './schemas';
 import { toDate } from './schemas';
@@ -70,6 +71,23 @@ export function formatDescription(
       ? `Swiss ${season.swiss_rounds} rounds`
       : FORMAT_LABELS[season.format];
   return `${base}, Bo${season.match_best_of}`;
+}
+
+/** "Swiss, 5 rounds, Bo2, top 4" */
+export function templateSummary(
+  template: Pick<
+    SeasonTemplateOut,
+    'format' | 'swiss_rounds' | 'match_best_of' | 'playoff_size'
+  >,
+): string {
+  const parts = [FORMAT_LABELS[template.format]];
+  if (template.format === 'swiss' && template.swiss_rounds)
+    parts.push(
+      `${template.swiss_rounds} ${template.swiss_rounds === 1 ? 'round' : 'rounds'}`,
+    );
+  parts.push(`Bo${template.match_best_of}`);
+  if (template.playoff_size > 0) parts.push(`top ${template.playoff_size}`);
+  return parts.join(', ');
 }
 
 /** "Sun 19:00 (America/New_York)" from the weekly slot in the season timezone. */

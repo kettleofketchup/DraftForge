@@ -8,7 +8,10 @@ import { SeasonsTab } from '../components/SeasonsTab';
 import { SeasonListOutSchema, type SeasonListOut } from '../schemas';
 import { seasonList, seasonListItem, teamSlim } from './fixtures';
 
-vi.mock('../api', () => ({ getLeagueSeasons: vi.fn() }));
+vi.mock('../api', () => ({
+  getLeagueSeasons: vi.fn(),
+  getSeasonTemplates: vi.fn().mockResolvedValue([]),
+}));
 
 function renderTab(body: SeasonListOut) {
   vi.mocked(getLeagueSeasons).mockResolvedValue(
@@ -68,12 +71,16 @@ describe('SeasonsTab', () => {
     expect(
       screen.getByRole('button', { name: /new season/i }),
     ).toBeInTheDocument();
+    expect(screen.getByTestId('season-templates')).toHaveTextContent(
+      'Templates',
+    );
   });
 
   it('hides New season from viewers who cannot manage', async () => {
     renderTab(seasonList([seasonListItem()], false));
     await screen.findByTestId('season-row-7');
     expect(screen.queryByRole('button', { name: /new season/i })).toBeNull();
+    expect(screen.queryByTestId('season-templates')).toBeNull();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
