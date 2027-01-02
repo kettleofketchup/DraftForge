@@ -14,6 +14,137 @@ Releases made before this file was added are not listed here; see the git tags a
 
 <!-- Do not edit. Unreleased changes live in changelog.d/; `just version::set` assembles them here. -->
 
+## [0.30.0] - 2027-01-02
+
+### Added
+
+- **My events on the home page.** Organization and league staff now see the active events
+  they run at the top of the home page, with the ones that need attention first. Each row
+  has a button for the event's next step, such as Open Signups or Start Roll Call.
+- Organization staff can also edit an event from its row, or create one when nothing is
+  active.
+- The event approval dialog has keyboard shortcuts: it opens with the MMR field focused
+  and the suggestion selected, Enter approves (Enter again confirms), Shift+R rejects and
+  Esc closes. The buttons show their keycaps.
+- **Three new themes: Slate, Aegis and Tidal.** Slate is near-black and flat with a white
+  accent, Aegis is burnished copper on charcoal with hard edges, and Tidal is deep teal with
+  soft, round shapes. The new `/themes` page shows each one on the same buttons,
+  tables, drafts and brackets, and applies the one you pick to the whole site in your
+  browser. Neon stays the default.
+- **Organization theme API.** An organization can store its own theme: one of the built-in
+  themes, with an optional primary colour, accent colour, background tint, corner style and
+  heading font. Anyone can read it at `/api/organizations/{id}/theme/`; organization admins
+  can change or clear it. Pages do not use it yet.
+- Leagues can run **seasons**: long team competitions with registration, a weekly
+  schedule, standings and playoffs. A league admin turns them on with **Enable
+  seasons** in Edit League, which adds a Seasons tab to the league page.
+- League admins create a season with its dates, roster limits, an optional MMR cap,
+  a round robin or Swiss format, the match best-of, a weekly match slot and a playoff
+  size, then open and close registration, approve or reject teams, sort them into
+  divisions and start the regular season, which generates the schedule.
+- Captains register a team with its players and substitutes and edit the roster until
+  the roster lock. Members can leave and captains can withdraw a team.
+- Captains report match results game by game, with optional Steam match ids, and the
+  opponent acknowledges or disputes the report. League staff confirm or reject
+  reports, enter results and forfeits directly and set match times; league admins
+  correct results and cancel matches.
+- Captains propose a new match time inside the season's reschedule window and the
+  other captain accepts or declines it.
+- Standings rank teams by points with ordered tiebreakers. Swiss seasons get a
+  "Generate round" button once a round is finished, and the top teams play a
+  single-elimination playoff that crowns the season champion.
+
+### Changed
+
+- `just dev::release` now removes old DraftForge release images once the new stack is up.
+  It keeps the running version and the one before it (the rollback target), plus
+  `:latest` and content-hash tags. `DF_RELEASE_PRUNE=0` skips it and
+  `DF_RELEASE_KEEP_PREVIOUS=N` keeps more versions. Before this, every release left about
+  2.3G behind and the production disk filled up.
+- **Design values live in theme files.** Colors, gradients, glow, corners, shadows and
+  fonts are now tokens in one CSS file per theme, so a theme can change them without
+  touching components. The site looks the same as before.
+- RSVP wording now separates what a member said from where they were placed. The web
+  and Discord signup buttons read **Sign Up** and **Maybe** (Tentative is now Maybe
+  everywhere: buttons, the Maybe tab, badges, replies and DMs), and "fill list" is
+  called the waitlist everywhere members see it. Maybe is what a member said; the
+  Waitlist is the line for a seat. Waitlist badges read **Awaiting roster**,
+  **Outside skill range**, **Tier N** and **Maybe**, each with a tooltip saying what
+  it means.
+- The roster settings are phrased as the staff decision, with help text and an
+  example: "Where do Maybes go?" (*Under Maybe, not on the waitlist* or *On the
+  waitlist, marked Maybe*), "When a member fits more than one roster", "Who moves up
+  when a seat opens", and gate fields **Tier width** and **Waitlist tiers**. Saved
+  values and the API are unchanged, and the settings search still finds the old names.
+- **One style per button.** The flatter versions of the shared buttons are gone, so the same
+  action looks the same everywhere. The unused yellow button is removed too.
+- The home and about pages are now rendered for each request like every other page, so they open in
+  the visitor's language and show the login button right away. First visits to all pages can now be
+  served from the page cache.
+- Grouped `discordbot`'s flat top-level modules into domain packages, with no change to URLs,
+  payloads, auth, Celery task names or log event names. The structlog `logger` field changes for
+  the modules that log under their own name:
+
+  | Old logger | New logger |
+  |---|---|
+  | `discordbot.live_messages` | `discordbot.live.messages` |
+  | `discordbot.live_worker` | `discordbot.live.worker` |
+  | `discordbot.dm` | `discordbot.dm.send` |
+  | `discordbot.dm_ledger` | `discordbot.dm.ledger` |
+  | `discordbot.gateway_dm` | `discordbot.dm.gateway` |
+  | `discordbot.activity` | `discordbot.activity.session` |
+  | `discordbot.activity_auth` | `discordbot.activity.auth` |
+  | `discordbot.activity_fake` | `discordbot.activity.fake` |
+  | `discordbot.activity_intent` | `discordbot.activity.intent` |
+  | `discordbot.activity_launch` | `discordbot.activity.launch` |
+  | `discordbot.membership_feed` | `discordbot.membership.feed` |
+  | `discordbot.membership_worker` | `discordbot.membership.worker` |
+  | `discordbot.reaction_friend_id` | `discordbot.signups.friend_id` |
+  | `discordbot.bot` | `discordbot.bot.client` |
+  | `discordbot.interaction_router` | `discordbot.bot.router` |
+  | `discordbot.leadership_gateway` | `discordbot.bot.leadership` |
+
+  Update any log query that filters on `logger` with one of the old names; queries on the event
+  name, `system` or `subsystem` need no change.
+
+  The Celery task name `discordbot.membership_tasks.dispatch_membership_sync` is unchanged.
+- Moved the internal API server endpoints out of `app` into the apps that own them (`discordbot`,
+  `events`, `tournament`), and the internal-service auth and request validation into
+  `common/internal_api`, with no change to URLs, payloads, auth or log event names. The structlog
+  `logger` field changes for these events:
+
+  | Event(s) | Old `logger` | New `logger` |
+  |---|---|---|
+  | `internal_auth_rejected`, `internal_auth_failed` | `app.auth` | `common.internal_api.auth` |
+  | `events_signup_deleted_message_cleared`, `events_signup_dedup_cleared` | `app.views.internal` | `discordbot.views.internal.events` |
+  | `events_repeater_generate_failed` | `app.views.internal` | `events.views.internal` |
+  | `discord_leases_swept` | `app.views.internal` | `discordbot.views.internal.message_log` |
+
+  `discordbot`'s views also moved into a `discordbot/views/` package, so their `logger` changes too:
+  `discordbot.views` → `discordbot.views.interactions`, `discordbot.activity_views` →
+  `discordbot.views.activity`, and each `discordbot.internal_<area>_views` →
+  `discordbot.views.internal.<area>` (`signup` becomes `signups`).
+
+  Update any log query that filters on `logger` with `app.auth`, `app.views.internal` or one of
+  these `discordbot` modules; queries on the event name, `system` or `subsystem` need no change.
+
+### Removed
+
+- Removed the `discordbot.signup_responses` re-export shim, deprecated since #512. Import from `notifications.interaction` and `notifications.signup_replies` instead.
+
+### Fixed
+
+- Link previews of a tournament that belongs to an organization through its event, not a
+  league, now show the organization's name and logo. Previews of its hero drafts show the name.
+- An event's Discord tab no longer shows "Unable to load Discord activity" when one of its DMs could not be delivered.
+- Organization and league staff can now cancel a hosted Dota lobby's start countdown with `!cancel` in the lobby chat. New lobbies list the tournament's staff as lobby admins.
+- Cached pages are now kept separately for each host name, so a page rendered for one address is
+  never served on another.
+
+### Documentation
+
+- League seasons docs now include organizer and captain demo videos.
+
 ## [0.29.0] - 2026-12-25
 
 ### Upgrading
