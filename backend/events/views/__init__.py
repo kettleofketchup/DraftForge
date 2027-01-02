@@ -40,6 +40,7 @@ from rest_framework.views import APIView
 from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
 from discordbot.models import (
+    DiscordDM,
     DiscordEvent,
     DiscordEventDM,
     DiscordEventLog,
@@ -1594,6 +1595,7 @@ class EventViewSet(EventSignupActionsMixin, RosterSeatHoldMixin, viewsets.ModelV
             DiscordEventMsgAnnouncement,
             DiscordEventLog,
             DiscordEventDM,
+            DiscordDM,
             DiscordMessageLog,
             CustomUser,
             BaseUserProfile,

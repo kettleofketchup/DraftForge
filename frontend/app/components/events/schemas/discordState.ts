@@ -56,6 +56,8 @@ export const discordEventDMSchema = z.object({
   message_id: z.string().nullable(),
   sent_at: z.string().nullable(),
   delivered: z.boolean(),
+  status: z.string().nullish(),
+  error_code: z.number().nullish(),
   created_at: z.string(),
 });
 

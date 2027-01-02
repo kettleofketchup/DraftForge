@@ -454,6 +454,8 @@ CACHEOPS = {
     "discordbot.discordeventlog": {"ops": "all", "timeout": 60 * 60},
     "discordbot.discordeventdm": {"ops": "all", "timeout": 60 * 60},
     "discordbot.discordmessagelog": {"ops": "all", "timeout": 60 * 60},
+    # Profile only: a @cached_as sample on the event Discord state; rows are not cached.
+    "discordbot.discorddm": {"ops": (), "timeout": 60 * 60},
     # Member notification policy and preferences; MessageDelivery is not cached.
     "notifications.orgnotificationpolicy": {"ops": "all", "timeout": 60 * 60},
     "notifications.notificationpreference": {"ops": "all", "timeout": 60 * 60},

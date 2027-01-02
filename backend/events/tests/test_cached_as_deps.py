@@ -6,12 +6,14 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from discordbot.models import (
+    DiscordDM,
     DiscordEvent,
     DiscordEventDM,
     DiscordEventLog,
     DiscordEventMsgAnnouncement,
     DiscordEventMsgSignup,
     DiscordMessageLog,
+    DMKind,
     DMType,
 )
 from events import views
@@ -76,6 +78,9 @@ class EventsCachedAsDepsTest(TestCase):
             discord_event=discord_event,
             org_user=org_user,
             dm_type=DMType.SIGNUP_REMINDER,
+            ledger_entry=DiscordDM.objects.create(
+                kind=DMKind.SIGNUP_REMINDER, idempotency_key="ecad"
+            ),
         )
         self.client = APIClient()
         self.client.force_authenticate(self.owner)

@@ -140,6 +140,12 @@ class DiscordEventDMSerializer(serializers.ModelSerializer):
     dm_type_display = serializers.CharField(
         source="get_dm_type_display", read_only=True
     )
+    status = serializers.CharField(
+        source="ledger_entry.status", read_only=True, default=None
+    )
+    error_code = serializers.IntegerField(
+        source="ledger_entry.error_code", read_only=True, default=None
+    )
 
     class Meta:
         model = DiscordEventDM
@@ -157,6 +163,8 @@ class DiscordEventDMSerializer(serializers.ModelSerializer):
             "message_id",
             "sent_at",
             "delivered",
+            "status",
+            "error_code",
             "created_at",
         ]
 

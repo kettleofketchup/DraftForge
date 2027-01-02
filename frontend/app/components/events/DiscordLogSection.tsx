@@ -10,14 +10,15 @@ import { SecondaryButton } from '~/components/ui/buttons';
 import { ScrollArea } from '~/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { UserStrip } from '~/components/user';
-import { UserAvatar } from '~/components/user/UserAvatar';
 import { DisplayName } from '~/components/user/avatar';
+import { UserAvatar } from '~/components/user/UserAvatar';
 import {
   DiscordPermissionBadge,
   RecheckPermissionsButton,
   useSavedEventPermissions,
 } from '~/features/discord-permissions';
 import { DiscordLogDetailModal } from './DiscordLogDetailModal';
+import { eventDmOutcome, type EventDmOutcome } from './eventDmOutcome';
 import { TaskScheduleSection } from './TaskScheduleSection';
 
 interface DiscordLogSectionProps {
@@ -86,11 +87,7 @@ export function DiscordLogSection({
         avatar: dm.avatar,
         message_id: dm.message_id || null,
         status_code: null,
-        error_message: dm.delivered
-          ? ''
-          : dm.can_send
-            ? 'Pending delivery'
-            : 'User has no Discord',
+        error_message: eventDmOutcome(dm).reason,
         success: dm.delivered,
         created_at: dm.sent_at || dm.created_at,
       }),
@@ -388,22 +385,7 @@ export function DiscordLogSection({
                           >
                             {dm.dm_type_display}
                           </Badge>
-                          {dm.delivered ? (
-                            <Badge className="bg-success/20 text-success border-success/30 text-[10px] px-1.5 py-0">
-                              Delivered
-                            </Badge>
-                          ) : dm.can_send ? (
-                            <Badge className="bg-warning/20 text-warning border-warning/30 text-[10px] px-1.5 py-0">
-                              Pending
-                            </Badge>
-                          ) : (
-                            <Badge
-                              variant="destructive"
-                              className="text-[10px] px-1.5 py-0"
-                            >
-                              No Discord
-                            </Badge>
-                          )}
+                          <DmOutcomeBadge outcome={eventDmOutcome(dm)} />
                         </div>
                       }
                       actionSlot={
@@ -424,10 +406,7 @@ export function DiscordLogSection({
                               nickname: dm.nickname,
                               username: dm.username,
                               avatar: dm.avatar,
-                              error_message:
-                                !dm.delivered && !dm.can_send
-                                  ? 'User has no Discord ID'
-                                  : '',
+                              error_message: eventDmOutcome(dm).reason,
                               created_at: dm.sent_at || dm.created_at,
                               category: LogCategory.NOTIFICATION,
                               category_display: 'Notification',
@@ -458,6 +437,33 @@ export function DiscordLogSection({
         onOpenChange={(open) => !open && setSelectedLog(null)}
       />
     </div>
+  );
+}
+
+function DmOutcomeBadge({ outcome }: { outcome: EventDmOutcome }) {
+  const testId = `discord-dm-outcome-${outcome.state}`;
+  if (outcome.state === 'failed' || outcome.state === 'no_discord') {
+    return (
+      <Badge
+        variant="destructive"
+        className="text-[10px] px-1.5 py-0"
+        data-testid={testId}
+      >
+        {outcome.label}
+      </Badge>
+    );
+  }
+  return (
+    <Badge
+      className={
+        outcome.state === 'delivered'
+          ? 'bg-success/20 text-success border-success/30 text-[10px] px-1.5 py-0'
+          : 'bg-warning/20 text-warning border-warning/30 text-[10px] px-1.5 py-0'
+      }
+      data-testid={testId}
+    >
+      {outcome.label}
+    </Badge>
   );
 }
 
