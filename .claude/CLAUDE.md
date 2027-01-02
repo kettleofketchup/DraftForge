@@ -414,7 +414,7 @@ See `docs/development/test-stack-slots.md`.
 
 **IMPORTANT**: Always use `just demo::*` commands to record demo videos (or `just test::demo::*` when in test environment).
 
-After editing UI components in `frontend/app/components/herodraft/`, `draft/`, or `bracket/`, run the appropriate demo recording command:
+After editing UI components in `frontend/app/components/herodraft/`, `draft/`, or `bracket/`, or in `frontend/app/features/seasons/`, run the appropriate demo recording command:
 
 ```bash
 # Record all demos
@@ -424,6 +424,7 @@ just demo::all
 just demo::snake         # Snake draft demo
 just demo::shuffle       # Shuffle draft demo
 just demo::herodraft     # HeroDraft with bracket demo
+just demo::seasons       # Season organizer + captains demos
 just demo::snapshots     # Site screenshots
 
 # Post-processing

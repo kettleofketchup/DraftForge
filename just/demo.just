@@ -41,6 +41,21 @@ event-creation:
 roll-call:
     {{demo}} roll-call
 
+# Season organizer demo (admin runs a Bo3 season end to end)
+[group('demo')]
+season-organizer:
+    {{demo}} season-organizer
+
+# Season captains demo (two captains side by side)
+[group('demo')]
+season-captains:
+    {{demo}} season-captains
+
+# Both seasons demos in one run
+[group('demo')]
+seasons:
+    {{demo}} seasons
+
 # Site screenshots for the docs
 [group('demo')]
 snapshots:
@@ -56,7 +71,7 @@ gifs *args:
 clips *args:
     {{demo}} clips "$@"
 
-# Trim the loading screen from demo videos (--trim-start S, --no-auto)
+# Trim the loading screen from demo videos (--trim-start S, --no-auto, --metadata-only)
 [group('demo')]
 trim *args:
     {{demo}} trim "$@"

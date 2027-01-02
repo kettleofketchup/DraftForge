@@ -19,6 +19,26 @@ Each season page has five tabs:
 Everything on these tabs is public. Draft seasons are visible only to league
 admins.
 
+## Demo
+
+<figure markdown="span">
+  ![Season Organizer Demo](https://assets.kettle.sh/draftforge/gifs/season_organizer.gif){ width="400" }
+  <figcaption>A league admin enables seasons, runs registration, confirms and corrects Bo3 results, and generates playoffs</figcaption>
+</figure>
+
+[:material-play-circle: Watch full demo video](https://assets.kettle.sh/draftforge/videos/season_organizer.webm)
+
+Two captains side by side: captain A registers a team, proposes a new match time
+that captain B accepts, then reports a 2-1 Bo3 result game by game, and captain B
+acknowledges it.
+
+| Captain A | Captain B |
+|-----------|-----------|
+| ![Season Captain A](https://assets.kettle.sh/draftforge/gifs/season_captain_a.gif) | ![Season Captain B](https://assets.kettle.sh/draftforge/gifs/season_captain_b.gif) |
+| [:material-play-circle: Full Video](https://assets.kettle.sh/draftforge/videos/season_captain_a.webm) | [:material-play-circle: Full Video](https://assets.kettle.sh/draftforge/videos/season_captain_b.webm) |
+
+The Steam match ids entered in these videos are made up.
+
 ## Words used here
 
 | Word | Meaning |

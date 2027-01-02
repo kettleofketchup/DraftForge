@@ -37,16 +37,23 @@ _REAL_CONNECT = socket.socket.connect
 
 
 def _counts() -> dict[str, int]:
+    org_pks = [o.pk for o in SEASON_ORGS.values()]
     return {
-        "orgs": Organization.objects.filter(
-            pk__in=[o.pk for o in SEASON_ORGS.values()]
-        ).count(),
+        "orgs": Organization.objects.filter(pk__in=org_pks).count(),
         "users": CustomUser.objects.filter(pk__gte=13000, pk__lt=13150).count(),
-        "seasons": Season.objects.count(),
-        "teams": SeasonTeam.objects.count(),
-        "members": SeasonTeamMember.objects.count(),
-        "matches": SeasonMatch.objects.count(),
-        "proposals": RescheduleProposal.objects.count(),
+        "seasons": Season.objects.filter(league__organization_id__in=org_pks).count(),
+        "teams": SeasonTeam.objects.filter(
+            season__league__organization_id__in=org_pks
+        ).count(),
+        "members": SeasonTeamMember.objects.filter(
+            season__league__organization_id__in=org_pks
+        ).count(),
+        "matches": SeasonMatch.objects.filter(
+            season__league__organization_id__in=org_pks
+        ).count(),
+        "proposals": RescheduleProposal.objects.filter(
+            match__season__league__organization_id__in=org_pks
+        ).count(),
         "league_users": LeagueUser.objects.filter(
             league__pk__gte=1300, league__pk__lte=1305
         ).count(),

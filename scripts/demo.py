@@ -32,11 +32,15 @@ DEMO_VIDEO_NAMES = [
     "csv_import.webm",
     "event_creation.webm",
     "roll_call.webm",
+    "season_organizer.webm",
+    "season_captain_a.webm",
+    "season_captain_b.webm",
 ]
 
 # Per-video GIF start time overrides (seconds). Overrides start_from_middle.
 GIF_START_OVERRIDES: dict[str, float] = {
     "csv_import.webm": 22,
+    "season_organizer.webm": 80,
 }
 
 DEMO_RESET_KEYS = {
@@ -230,6 +234,9 @@ SINGLE_DEMOS: dict[str, Callable[[], int]] = {
     "csv": _single("CSV Import Demo", "CSV Import", "csv"),
     "event-creation": _single("Event Creation Demo", "event creation"),
     "roll-call": _single("Roll Call Demo", "roll call"),
+    "season-organizer": _single("Season Organizer Demo", "season organizer demo"),
+    "season-captains": _single("Season Captains Demo", "season captains demo"),
+    "seasons": _single("Seasons Demos", "season (organizer|captains) demo"),
 }
 
 
@@ -498,13 +505,15 @@ def load_trim_metadata() -> dict[str, float]:
     return trim_times
 
 
-def trim(trim_start: float | None = None, auto: bool = True) -> int:
+def trim(
+    trim_start: float | None = None, auto: bool = True, metadata_only: bool = False
+) -> int:
     if not shutil.which("ffmpeg"):
         print(FFMPEG_MISSING)
         return 1
 
     metadata: dict[str, float] = {}
-    if auto and trim_start is None:
+    if metadata_only or (auto and trim_start is None):
         metadata = load_trim_metadata()
         if metadata:
             print(f"Found trim metadata for {len(metadata)} videos:")
@@ -520,6 +529,9 @@ def trim(trim_start: float | None = None, auto: bool = True) -> int:
     print(f"Trimming {len(videos)} videos...\n")
     failed = 0
     for video in videos:
+        if metadata_only and video.name not in metadata:
+            print(f"  SKIPPED: {video.name} (no trim metadata)")
+            continue
         video_trim = metadata.get(video.name, default_trim)
         total = video_duration(video)
         if not total:
@@ -541,8 +553,19 @@ def trim(trim_start: float | None = None, auto: bool = True) -> int:
                 str(video_trim),
                 "-i",
                 str(video),
-                "-c",
-                "copy",
+                "-c:v",
+                "libvpx-vp9",
+                "-crf",
+                "30",
+                "-b:v",
+                "0",
+                "-deadline",
+                "realtime",
+                "-cpu-used",
+                "8",
+                "-row-mt",
+                "1",
+                "-an",
                 str(temp_path),
             ],
             capture_output=True,
@@ -713,6 +736,12 @@ def _parser() -> argparse.ArgumentParser:
     trim_p = sub.add_parser("trim", help="trim the loading screen from demo videos")
     trim_p.add_argument("--trim-start", type=float, default=None)
     trim_p.add_argument("--no-auto", dest="auto", action="store_false")
+    trim_p.add_argument(
+        "--metadata-only",
+        dest="metadata_only",
+        action="store_true",
+        help="only trim videos with spec trim metadata",
+    )
     return p
 
 
@@ -736,7 +765,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif ns.cmd == "clips":
             return clips(ns.fps, ns.width, ns.duration, ns.quality)
         elif ns.cmd == "trim":
-            return trim(ns.trim_start, ns.auto)
+            return trim(ns.trim_start, ns.auto, ns.metadata_only)
         elif ns.cmd == "quick":
             return quick(ns.duration, ns.fps, ns.width)
     except SlotError as exc:

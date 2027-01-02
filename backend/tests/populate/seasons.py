@@ -1,8 +1,8 @@
 from collections.abc import Callable
 from datetime import datetime, time, timedelta
-from typing import Any
+from typing import Any, Final, NoReturn
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from app.cache_utils import invalidate_obj
@@ -18,14 +18,23 @@ from seasons.api_schemas import (
     TeamDecision,
     TeamRegistration,
 )
+from seasons.errors import season_error
 from seasons.models import LeagueSeasonSettings, Season, SeasonMatch, SeasonTeam
+from seasons.models.choices import MatchStatus, SeasonStatus
 from seasons.services.lifecycle import create_season, transition
 from seasons.services.registration import decide, register_team
 from seasons.services.reschedule import propose, staff_set_time
-from seasons.services.results import enter_result, report
+from seasons.services.results import confirm, enter_result, report, respond_report
 from seasons.services.schedule import generate_next_swiss_round
-from tests.data.models import TestLeague
+from tests.data.models import TestLeague, TestOrganization, TestUser
 from tests.data.seasons import (
+    DEMO_SCENARIOS,
+    DEMO_SEASON_DISABLED_LEAGUES,
+    DEMO_SEASON_LEAGUES,
+    DEMO_SEASON_ORGS,
+    DEMO_SEASON_USERS,
+    DEMO_TEAM_NAMES,
+    DEMO_USER_PK_LAST,
     SCENARIOS,
     SEASON_DISABLED_LEAGUES,
     SEASON_LEAGUES,
@@ -50,12 +59,44 @@ PUBLIC_KEYS: tuple[str, ...] = (
 )
 
 
-def _guard(scenario: str) -> int:
+DEMO_PUBLIC_KEYS: dict[str, tuple[str, ...]] = {
+    "demo_organizer": (
+        "admin",
+        "staff",
+        "team1_captain",
+        "team2_captain",
+        "team3_captain",
+        "team4_captain",
+    ),
+    "demo_captains": ("admin", "staff", "captainA", "captainB", "free_player"),
+}
+WINTER_CUP = "Winter Cup"
+SPRING_CUP = "Spring Cup"
+
+
+def _guard(scenario: str) -> None:
     if not isTestEnvironment():
         raise ValueError("test_environment_required")
-    if scenario not in SCENARIOS:
+    if scenario not in SCENARIOS + DEMO_SCENARIOS:
         raise ValueError("unknown_season_scenario")
-    return SCENARIOS.index(scenario)
+
+
+def _is_demo(scenario: str) -> bool:
+    return scenario in DEMO_SCENARIOS
+
+
+def _org_fixture(scenario: str) -> TestOrganization:
+    return DEMO_SEASON_ORGS[scenario] if _is_demo(scenario) else SEASON_ORGS[scenario]
+
+
+def _league_fixtures(scenario: str) -> tuple[TestLeague, TestLeague]:
+    if _is_demo(scenario):
+        return DEMO_SEASON_LEAGUES[scenario], DEMO_SEASON_DISABLED_LEAGUES[scenario]
+    return SEASON_LEAGUES[scenario], SEASON_DISABLED_LEAGUES[scenario]
+
+
+def _user_fixtures(scenario: str) -> dict[str, TestUser]:
+    return DEMO_SEASON_USERS[scenario] if _is_demo(scenario) else SEASON_USERS[scenario]
 
 
 def _clear(org: Organization) -> None:
@@ -65,7 +106,7 @@ def _clear(org: Organization) -> None:
 
 def _users(scenario: str) -> Users:
     users: Users = {}
-    for role, fixture in SEASON_USERS[scenario].items():
+    for role, fixture in _user_fixtures(scenario).items():
         if (
             CustomUser.objects.filter(pk=fixture.pk)
             .exclude(username=fixture.username)
@@ -84,6 +125,8 @@ def _users(scenario: str) -> Users:
         )
         user.set_unusable_password()
         user.save(update_fields=["password"])
+        if fixture.nickname is not None and user.nickname != fixture.nickname:
+            user.nickname = fixture.nickname
         users[role] = user
     return users
 
@@ -108,7 +151,7 @@ def _league(fixture: TestLeague, org: Organization, enabled: bool) -> League:
 
 
 def _org(scenario: str, users: Users) -> tuple[Organization, League, League]:
-    fixture = SEASON_ORGS[scenario]
+    fixture = _org_fixture(scenario)
     if Organization.objects.filter(pk=fixture.pk).exclude(name=fixture.name).exists():
         raise ValueError("season_fixture_org_collision")
     org, _ = Organization.objects.update_or_create(
@@ -132,8 +175,9 @@ def _org(scenario: str, users: Users) -> tuple[Organization, League, League]:
         if not member.is_active:
             member.is_active = True
             member.save(update_fields=["is_active"])
-    league = _league(SEASON_LEAGUES[scenario], org, enabled=True)
-    disabled = _league(SEASON_DISABLED_LEAGUES[scenario], org, enabled=False)
+    main_fixture, disabled_fixture = _league_fixtures(scenario)
+    league = _league(main_fixture, org, enabled=scenario != "demo_organizer")
+    disabled = _league(disabled_fixture, org, enabled=False)
     league.admins.clear()
     league.staff.set([users["staff"]])
     disabled.admins.clear()
@@ -184,9 +228,14 @@ def _team_season(
     scenario: str,
     name: str,
     slot: datetime,
+    *,
+    team_names: list[str] | None = None,
+    extra_members: dict[int, list[str]] | None = None,
     **config: Any,
 ) -> Season:
     admin = users["admin"]
+    extras = extra_members or {}
+    count = len(team_names) if team_names is not None else TEAM_COUNTS[scenario]
     registered_at = slot - timedelta(hours=3)
     season = create_season(
         league,
@@ -197,12 +246,12 @@ def _team_season(
         ),
     )
     season = transition(season, "registration_open", admin, now=registered_at)
-    for n in range(1, TEAM_COUNTS[scenario] + 1):
+    for n in range(1, count + 1):
         team = _register(
             season,
             users[f"team{n}_captain"],
-            f"{name} Team {n}",
-            [users[f"team{n}_p2"]],
+            team_names[n - 1] if team_names is not None else f"{name} Team {n}",
+            [users[f"team{n}_p2"]] + [users[role] for role in extras.get(n, [])],
             registered_at,
         )
         _approve(team, admin, registered_at)
@@ -326,6 +375,89 @@ BUILDERS: dict[str, Callable[[League, Users, datetime], Season]] = {
 }
 
 
+def _build_demo_organizer(league: League, users: Users, now: datetime) -> None:
+    return None
+
+
+def _captains_matches(
+    season: Season, captain: CustomUser
+) -> tuple[SeasonMatch | None, SeasonMatch | None]:
+    team_id = SeasonTeam.objects.get(season=season, captain=captain).pk
+    first = next(
+        (m for m in _round(season, 1) if team_id in (m.team_a_id, m.team_b_id)),
+        None,
+    )
+    if first is None:
+        return None, None
+    pair = {first.team_a_id, first.team_b_id}
+    rematch = (
+        SeasonMatch.objects.filter(season=season, stage="regular", round__gt=1)
+        .filter(team_a_id__in=pair, team_b_id__in=pair)
+        .order_by("round")
+        .first()
+    )
+    return first, rematch
+
+
+def _build_demo_captains(league: League, users: Users, now: datetime) -> Season:
+    admin = users["admin"]
+    slot = now - timedelta(days=2)
+    winter = _team_season(
+        league,
+        users,
+        "demo_captains",
+        WINTER_CUP,
+        slot,
+        team_names=list(DEMO_TEAM_NAMES),
+        extra_members={1: ["team1_p3"]},
+        format="double_round_robin",
+        match_best_of=3,
+    )
+    first, rematch = _captains_matches(winter, users["team1_captain"])
+    if (
+        first is None
+        or rematch is None
+        or first.status != "scheduled"
+        or first.scheduled_at is None
+        or first.scheduled_at > now
+        or rematch.scheduled_at is None
+        or rematch.scheduled_at <= now + timedelta(hours=1)
+    ):
+        raise ValueError("season_demo_match_missing")
+    for match in _round(winter, 1):
+        if match.pk == first.pk or match.team_b_id is None:
+            continue
+        assert match.team_a_id is not None
+        enter_result(
+            match,
+            users["staff"],
+            ResultRequest(games=_games(match.team_a_id, 2)),
+            now=slot + timedelta(hours=3),
+        )
+    spring = create_season(
+        league,
+        admin,
+        SeasonCreate(
+            name=SPRING_CUP,
+            roster_min=2,
+            roster_max=3,
+            registration_opens_at=now - timedelta(days=1),
+            registration_closes_at=now + timedelta(days=14),
+            roster_lock_at=now + timedelta(days=14),
+            season_starts_at=now + timedelta(days=21),
+            timezone="UTC",
+        ),
+    )
+    transition(spring, "registration_open", admin, now=now)
+    return winter
+
+
+DEMO_BUILDERS: dict[str, Callable[[League, Users, datetime], Season | None]] = {
+    "demo_organizer": _build_demo_organizer,
+    "demo_captains": _build_demo_captains,
+}
+
+
 def _captain(team_id: int | None) -> CustomUser:
     return SeasonTeam.objects.select_related("captain").get(pk=team_id).captain
 
@@ -386,18 +518,221 @@ def season_scenario_data(scenario: str) -> dict[str, Any]:
     }
 
 
+def _demo_users(scenario: str) -> Users:
+    return {
+        role: CustomUser.objects.get(pk=fixture.pk)
+        for role, fixture in _user_fixtures(scenario).items()
+    }
+
+
+def _public_users(scenario: str, users: Users) -> dict[str, dict[str, Any]]:
+    return {
+        key: {
+            "pk": users[key].pk,
+            "username": users[key].username,
+            "nickname": users[key].nickname,
+        }
+        for key in DEMO_PUBLIC_KEYS[scenario]
+    }
+
+
+def _captains_data(league: League, users: Users) -> dict[str, Any]:
+    winter = Season.objects.get(league=league, name=WINTER_CUP)
+    spring = Season.objects.get(league=league, name=SPRING_CUP)
+    captain_a = users["team1_captain"]
+    first, rematch = _captains_matches(winter, captain_a)
+    if first is None or rematch is None or rematch.default_slot_at is None:
+        raise ValueError("season_demo_match_missing")
+    team_a = SeasonTeam.objects.get(season=winter, captain=captain_a)
+    opponent_id = first.team_b_id if first.team_a_id == team_a.pk else first.team_a_id
+    team_b = SeasonTeam.objects.select_related("captain").get(pk=opponent_id)
+    roles = users | {"captainA": captain_a, "captainB": team_b.captain}
+    return {
+        "season_pk": winter.pk,
+        "registration_season_pk": spring.pk,
+        "match_pks": {"report": first.pk, "reschedule": rematch.pk},
+        "reschedule_default_slot_at": rematch.default_slot_at.isoformat(),
+        "teams": {"captainA": team_a.name, "captainB": team_b.name},
+        "users": _public_users("demo_captains", roles),
+    }
+
+
+def demo_scenario_data(scenario: str) -> dict[str, Any]:
+    _guard(scenario)
+    if not _is_demo(scenario):
+        raise ValueError("unknown_season_scenario")
+    main_fixture, disabled_fixture = _league_fixtures(scenario)
+    league = League.objects.get(pk=main_fixture.pk)
+    disabled = League.objects.get(pk=disabled_fixture.pk)
+    users = _demo_users(scenario)
+    base: dict[str, Any] = {
+        "league_pk": league.pk,
+        "disabled_league_pk": disabled.pk,
+    }
+    if scenario == "demo_captains":
+        return base | _captains_data(league, users)
+    season = Season.objects.filter(league=league).order_by("-number").first()
+    return base | {
+        "season_pk": season.pk if season is not None else None,
+        "users": _public_users(scenario, users),
+    }
+
+
 @transaction.atomic
 def reset_season_scenario(scenario: str, *, force: bool = True) -> dict[str, Any]:
     _guard(scenario)
     users = _users(scenario)
     org, league, _ = _org(scenario, users)
+    demo = _is_demo(scenario)
     if force or not Season.objects.filter(league=league).exists():
         _clear(org)
-        BUILDERS[scenario](league, users, _now())
-    return season_scenario_data(scenario)
+        if demo:
+            DEMO_BUILDERS[scenario](league, users, _now())
+        else:
+            BUILDERS[scenario](league, users, _now())
+    return demo_scenario_data(scenario) if demo else season_scenario_data(scenario)
+
+
+SEASON_DEMO_SEASON_MISSING: Final = "season_demo_season_missing"
+SEASON_DEMO_WRONG_STATUS: Final = "season_demo_wrong_status"
+DISPUTE_REASON: Final = "We won game 2 - Steam match 7712345681"
+
+
+def _wrong_status(detail: str) -> NoReturn:
+    raise season_error(SEASON_DEMO_WRONG_STATUS, detail)
+
+
+def _demo_season(scenario: str) -> Season:
+    seasons = Season.objects.filter(league_id=DEMO_SEASON_LEAGUES[scenario].pk)
+    if scenario == "demo_captains":
+        seasons = seasons.filter(name=WINTER_CUP)
+    season = seasons.order_by("-number").first()
+    if season is None:
+        raise season_error(SEASON_DEMO_SEASON_MISSING, "The demo season is missing.")
+    return season
+
+
+def _require_status(season: Season, status: str) -> None:
+    if season.status != status:
+        _wrong_status(f"The demo season must be in {status}, not {season.status}.")
+
+
+def _register_teams() -> dict[str, Any]:
+    season = _demo_season("demo_organizer")
+    _require_status(season, SeasonStatus.REGISTRATION_OPEN)
+    if season.teams.exists():
+        _wrong_status("The demo teams are already registered.")
+    users = _demo_users("demo_organizer")
+    now = timezone.now()
+    team_pks = [
+        _register(
+            season, users[f"team{n}_captain"], name, [users[f"team{n}_p2"]], now
+        ).pk
+        for n, name in enumerate(DEMO_TEAM_NAMES, start=1)
+    ]
+    return {"team_pks": team_pks}
+
+
+def _report_round_one() -> dict[str, Any]:
+    season = _demo_season("demo_organizer")
+    _require_status(season, SeasonStatus.REGULAR_SEASON)
+    matches = [m for m in _round(season, 1) if m.status == MatchStatus.SCHEDULED]
+    if len(matches) < 2:
+        _wrong_status("Round 1 needs two scheduled matches.")
+    played, disputed = matches[0], matches[1]
+    for match in (played, disputed):
+        assert match.team_a_id is not None and match.team_b_id is not None
+    a, b = played.team_a_id, played.team_b_id
+    report(
+        played,
+        _captain(a),
+        [
+            ReportedGame(winner_team_id=a, steam_match_id=7712345678),
+            ReportedGame(winner_team_id=b, steam_match_id=7712345679),
+            ReportedGame(winner_team_id=a, steam_match_id=7712345680),
+        ],
+    )
+    respond_report(played, _captain(b), agree=True)
+    c, d = disputed.team_a_id, disputed.team_b_id
+    report(
+        disputed,
+        _captain(c),
+        [
+            ReportedGame(winner_team_id=c, steam_match_id=7712345683),
+            ReportedGame(winner_team_id=c, steam_match_id=7712345684),
+        ],
+    )
+    respond_report(disputed, _captain(d), agree=False, reason=DISPUTE_REASON)
+    names = dict(season.teams.values_list("pk", "name"))
+    return {
+        "confirm_pk": played.pk,
+        "dispute_pk": disputed.pk,
+        "matches": {
+            str(m.pk): {"team_a": names[m.team_a_id], "team_b": names[m.team_b_id]}
+            for m in (played, disputed)
+        },
+    }
+
+
+def _finish_regular() -> dict[str, Any]:
+    season = _demo_season("demo_organizer")
+    _require_status(season, SeasonStatus.REGULAR_SEASON)
+    staff = _demo_users("demo_organizer")["staff"]
+    open_matches = SeasonMatch.objects.filter(
+        season=season,
+        stage="regular",
+        status__in=[MatchStatus.SCHEDULED, MatchStatus.REPORTED],
+        team_a__isnull=False,
+        team_b__isnull=False,
+    ).order_by("round", "position")
+    for match in open_matches:
+        assert match.team_a_id is not None and match.team_b_id is not None
+        assert match.scheduled_at is not None
+        enter_result(
+            match,
+            staff,
+            ResultRequest(games=_games(min(match.team_a_id, match.team_b_id), 2)),
+            now=match.scheduled_at + timedelta(hours=3),
+        )
+    return {"ok": True}
+
+
+def _confirm_report() -> dict[str, Any]:
+    season = _demo_season("demo_captains")
+    users = _demo_users("demo_captains")
+    match, _ = _captains_matches(season, users["team1_captain"])
+    if match is None or match.status != MatchStatus.REPORTED:
+        _wrong_status("The captains' match has no report to confirm.")
+    confirm(match, users["staff"])
+    return {"ok": True}
+
+
+DEMO_STEPS: Final[dict[tuple[str, str], Callable[[], dict[str, Any]]]] = {
+    ("demo_organizer", "register_teams"): _register_teams,
+    ("demo_organizer", "report_round_one"): _report_round_one,
+    ("demo_organizer", "finish_regular"): _finish_regular,
+    ("demo_captains", "confirm_report"): _confirm_report,
+}
+
+
+@transaction.atomic
+def apply_demo_step(scenario: str, step: str) -> dict[str, Any]:
+    _guard(scenario)
+    return DEMO_STEPS[(scenario, step)]()
+
+
+def _reserve_demo_user_range() -> None:
+    if connection.vendor != "sqlite":
+        return
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE sqlite_sequence SET seq = MAX(seq, %s) WHERE name = %s",
+            [DEMO_USER_PK_LAST, CustomUser._meta.db_table],
+        )
 
 
 def populate_seasons_data(force: bool = False) -> None:
     _guard(SCENARIOS[0])
-    for scenario in SCENARIOS:
+    for scenario in SCENARIOS + DEMO_SCENARIOS:
         reset_season_scenario(scenario, force=force)
+    _reserve_demo_user_range()
