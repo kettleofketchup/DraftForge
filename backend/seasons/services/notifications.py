@@ -2,6 +2,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from app.models import CustomUser
+from league.models import League
 from notifications.models import NotificationPreference, group_scope
 from notifications.policy import effective_catalog, set_preference
 from notifications.registry import Channel, GroupKey
@@ -38,6 +39,13 @@ def notification_catalog(
         )
         for spec in CATALOG
     ]
+
+
+def discord_organization(league: League) -> Organization | None:
+    organization = league.organization
+    if organization is None or not organization.discord_server_id:
+        return None
+    return organization
 
 
 def update_notifications(

@@ -30,8 +30,8 @@ import {
 } from '../api';
 import { seasonConfigFromTemplate, toTemplateWrite } from '../schemas';
 import {
-  CATALOG,
   notificationConfig,
+  notificationOptions,
   seasonDetail,
   seasonList,
   seasonListItem,
@@ -133,7 +133,7 @@ describe('seasons api', () => {
 
   it('calls the notification routes and unwraps the config', async () => {
     const config = notificationConfig();
-    const options = { catalog: CATALOG, defaults: config };
+    const options = notificationOptions();
     get.mockResolvedValue({ data: options });
     expect(await getSeasonNotificationOptions(3)).toEqual(options);
     expect(get).toHaveBeenCalledWith(

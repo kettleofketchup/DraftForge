@@ -27,8 +27,8 @@ import {
 } from '../queries';
 import { invalidateSeason, seasonKeys } from '../queryKeys';
 import {
-  CATALOG,
   notificationConfig,
+  notificationOptions,
   seasonDetail,
   seasonList,
   seasonMatch,
@@ -64,10 +64,9 @@ beforeEach(() => {
   vi.mocked(getSeasonMatches).mockResolvedValue([seasonMatch(1)]);
   vi.mocked(getSeasonStandings).mockResolvedValue(standings([]));
   vi.mocked(getSeasonTemplates).mockResolvedValue([seasonTemplate(4)]);
-  vi.mocked(getSeasonNotificationOptions).mockResolvedValue({
-    catalog: CATALOG,
-    defaults: notificationConfig(),
-  });
+  vi.mocked(getSeasonNotificationOptions).mockResolvedValue(
+    notificationOptions(),
+  );
   vi.mocked(getSeasonNotifications).mockResolvedValue(notificationConfig());
   useUserStore.setState({ currentUser: { pk: 5 } as never });
 });

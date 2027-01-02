@@ -220,6 +220,7 @@ export const NotificationOptionsOutSchema = z
   .object({
     catalog: z.array(NotificationCatalogItemSchema),
     defaults: NotificationConfigSchema,
+    discord_linked: z.boolean(),
   })
   .strict();
 export type NotificationOptionsOut = z.infer<

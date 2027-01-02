@@ -15,6 +15,7 @@ from seasons.notices.config import resolve_config
 from seasons.notices.schemas import NotificationConfig, default_notifications
 from seasons.permissions import require_manage
 from seasons.services.notifications import (
+    discord_organization,
     my_notification_state,
     notification_catalog,
     set_updates_muted,
@@ -29,6 +30,7 @@ def league_notification_options(request: Request, league_id: int) -> Response:
     options = NotificationOptionsOut(
         catalog=notification_catalog(league.organization),
         defaults=resolve_config(default_notifications()),
+        discord_linked=discord_organization(league) is not None,
     )
     return Response(options.model_dump(mode="json"))
 

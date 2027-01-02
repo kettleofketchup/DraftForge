@@ -302,6 +302,7 @@ class NotificationCatalogItem(SeasonSchema):
 class NotificationOptionsOut(SeasonSchema):
     catalog: list[NotificationCatalogItem]
     defaults: NotificationConfig
+    discord_linked: bool
 
 
 class SeasonNotificationsOut(SeasonSchema):

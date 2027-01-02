@@ -3,6 +3,7 @@ import type {
   MemberOut,
   NotificationCatalogItem,
   NotificationConfig,
+  NotificationOptionsOut,
   SeasonDetail,
   SeasonListItem,
   SeasonListOut,
@@ -291,6 +292,17 @@ export function notificationConfig(
       recipients: OPTIONS[key]?.includes('recipients') ? 'roster' : null,
       lead_minutes: OPTIONS[key]?.includes('lead_minutes') ? [1440] : null,
     })),
+    ...over,
+  };
+}
+
+export function notificationOptions(
+  over: Partial<NotificationOptionsOut> = {},
+): NotificationOptionsOut {
+  return {
+    catalog: CATALOG,
+    defaults: notificationConfig(),
+    discord_linked: true,
     ...over,
   };
 }

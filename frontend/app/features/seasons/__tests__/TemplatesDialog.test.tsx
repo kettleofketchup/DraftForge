@@ -8,7 +8,11 @@ import {
 } from '../api';
 import { TemplatesDialog } from '../components/TemplatesDialog';
 import type { SeasonTemplateOut } from '../schemas';
-import { CATALOG, notificationConfig, seasonTemplate } from './fixtures';
+import {
+  notificationConfig,
+  notificationOptions,
+  seasonTemplate,
+} from './fixtures';
 import { renderWithClient } from './renderWithClient';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
@@ -41,10 +45,9 @@ function renderDialog(templates: SeasonTemplateOut[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(deleteSeasonTemplate).mockResolvedValue();
-  vi.mocked(getSeasonNotificationOptions).mockResolvedValue({
-    catalog: CATALOG,
-    defaults: notificationConfig(),
-  });
+  vi.mocked(getSeasonNotificationOptions).mockResolvedValue(
+    notificationOptions(),
+  );
 });
 afterEach(cleanup);
 

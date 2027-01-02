@@ -56,8 +56,12 @@ def invalidate_guild_channels(guild_id: str) -> None:
     cache.delete_many([_cache_key(guild_id, k) for k in CHANNEL_KINDS])
 
 
-def _get_channels_cached(guild_id: str, kind: str) -> list[dict[str, Any]]:
-    """Get channels with Redis cache."""
+def guild_channels(
+    guild_id: str, kind: str, *, refresh: bool = False
+) -> list[dict[str, Any]]:
+    """Get channels with Redis cache. Raises when Discord cannot be read."""
+    if refresh:
+        invalidate_guild_channels(guild_id)
     cache_key = _cache_key(guild_id, kind)
     cached = cache.get(cache_key)
     if cached is not None:
@@ -94,8 +98,8 @@ def get_discord_channels(request: Request, pk: int) -> Response:
             {"error": "Organization has no Discord server configured"}, status=400
         )
 
-    if request.query_params.get("refresh") == "true":
-        invalidate_guild_channels(org.discord_server_id)
+    refresh = request.query_params.get("refresh") == "true"
+    if refresh:
         log.info(
             "channels_cache_refreshed",
             system="discord",
@@ -105,7 +109,7 @@ def get_discord_channels(request: Request, pk: int) -> Response:
         )
 
     try:
-        channels = _get_channels_cached(org.discord_server_id, kind)
+        channels = guild_channels(org.discord_server_id, kind, refresh=refresh)
     except Exception as e:
         log.error(
             "channels_fetch_failed",

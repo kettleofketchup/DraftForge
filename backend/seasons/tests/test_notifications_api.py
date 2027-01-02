@@ -77,6 +77,7 @@ class NotificationOptionsTest(TemplateCase):
         )
         self.assertEqual(data["catalog"][0]["group"], "season_actions")
         self.assertEqual(data["defaults"], resolved(default_notifications()))
+        self.assertFalse(data["discord_linked"])
 
     def test_organization_policy_decides_what_is_mutable(self) -> None:
         self.assertEqual(self.mutable_groups(), {"season_updates"})
