@@ -1,21 +1,31 @@
 import { ChevronRight } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { SecondaryButton } from '~/components/ui/buttons';
-import { MyEventRow } from './MyEventRow';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
+import { ARIA_DISABLED, MyEventRow } from './MyEventRow';
+import {
+  PendingConfirmation,
+  type PendingConfirm,
+} from './PendingConfirmation';
 import { useManagedEvents } from './queries';
-import type { ManagedEvents } from './schemas';
+import type { ManagedEvent, ManagedEvents } from './schemas';
+import { useRowFocusFallback } from './useRowFocusFallback';
 
-function MyEventsList({ data }: { data: ManagedEvents }) {
+function MyEventsList({
+  data,
+  renderRow,
+}: {
+  data: ManagedEvents;
+  renderRow: (event: ManagedEvent) => ReactNode;
+}) {
   const { events, has_more: hasMore, list_organization: organization } = data;
 
   return (
     <>
       {events.length > 0 && (
         <ul className="divide-y divide-border/50 rounded-lg border border-border/50 bg-muted/25">
-          {events.map((event) => (
-            <MyEventRow key={event.id} event={event} />
-          ))}
+          {events.map(renderRow)}
         </ul>
       )}
       {events.length === 0 && !hasMore && (
@@ -51,22 +61,22 @@ function MyEventsList({ data }: { data: ManagedEvents }) {
 export function MyEventsPanel(): React.JSX.Element | null {
   const view = useManagedEvents();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const retryPressed = useRef(false);
-  const { status } = view;
-
-  useEffect(() => {
-    if (status === 'error') return;
-    const pressed = retryPressed.current;
-    retryPressed.current = false;
-    if (pressed && document.activeElement === document.body) {
-      headingRef.current?.focus();
-    }
-  }, [status]);
+  const sectionRef = useRef<HTMLElement>(null);
+  const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const confirmOpener = useDialogOpener(confirmOpen);
+  useRowFocusFallback(
+    sectionRef,
+    headingRef,
+    view.status === 'ready' ? view.data.events : undefined,
+    confirmOpen,
+  );
 
   if (view.status === 'hidden') return null;
 
   return (
     <section
+      ref={sectionRef}
       aria-labelledby="my-events-heading"
       className="px-4 py-6"
       data-testid="my-events-panel"
@@ -88,11 +98,9 @@ export function MyEventsPanel(): React.JSX.Element | null {
             </p>
             <SecondaryButton
               aria-disabled={view.retrying}
-              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-(--disabled-opacity)"
+              className={ARIA_DISABLED}
               onClick={() => {
-                if (view.retrying) return;
-                retryPressed.current = true;
-                view.retry();
+                if (!view.retrying) view.retry();
               }}
               data-testid="my-events-retry"
             >
@@ -100,9 +108,34 @@ export function MyEventsPanel(): React.JSX.Element | null {
             </SecondaryButton>
           </div>
         ) : (
-          <MyEventsList data={view.data} />
+          <MyEventsList
+            data={view.data}
+            renderRow={(event) => (
+              <MyEventRow
+                key={event.id}
+                event={event}
+                viewerPk={view.viewerPk}
+                confirmOpener={confirmOpener(
+                  confirmOpen && confirm?.event.id === event.id,
+                )}
+                onConfirm={(next) => {
+                  setConfirm(next);
+                  setConfirmOpen(true);
+                }}
+              />
+            )}
+          />
         )}
       </div>
+      {view.status === 'ready' && confirm && (
+        <PendingConfirmation
+          key={`${confirm.kind}-${confirm.event.id}`}
+          pending={confirm}
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          viewerPk={view.viewerPk}
+        />
+      )}
     </section>
   );
 }

@@ -1,8 +1,17 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, Clock, UserCheck } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useRef } from 'react';
 import { Link } from 'react-router';
+import { toast } from 'sonner';
+import { eventNextAction } from '~/components/events/eventNextAction';
 import { EventStateBadge } from '~/components/events/EventStateBadge';
 import { EventState } from '~/components/events/schemas';
+import { PrimaryButton } from '~/components/ui/buttons';
+import type { DialogOpenerProps } from '~/hooks/useDialogOpener';
+import { invalidateEventLists, useEventActionMutation } from '~/hooks/useEvent';
+import { extractApiError } from '~/lib/apiError';
+import type { PendingConfirm } from './PendingConfirmation';
+import { applyEventToManagedList } from './queries';
 import type { ManagedEvent } from './schemas';
 
 function formatWhen(iso: string): string {
@@ -23,18 +32,89 @@ function upcomingOpening(event: ManagedEvent): string | null {
 
 const CUE = 'inline-flex items-center gap-1 font-medium text-warning';
 
+// Native `disabled` would drop keyboard focus.
+export const ARIA_DISABLED =
+  'aria-disabled:cursor-not-allowed aria-disabled:opacity-(--disabled-opacity)';
+
+interface RowActions {
+  viewerPk: number;
+  confirmOpener: DialogOpenerProps;
+  onConfirm: (pending: PendingConfirm) => void;
+}
+
+function NextStep({
+  event,
+  describedBy,
+  viewerPk,
+  confirmOpener,
+  onConfirm,
+}: RowActions & { event: ManagedEvent; describedBy?: string }) {
+  const queryClient = useQueryClient();
+  const { openSignups } = useEventActionMutation(event.id);
+  const inFlight = useRef(false);
+  const action = eventNextAction(event);
+  if (!action) return null;
+
+  const shared = {
+    className: `flex-1 sm:flex-none ${ARIA_DISABLED}`,
+    'aria-label': `${action.label} for ${event.name}`,
+    'data-next-step': '',
+    'data-testid': `my-events-next-${event.id}`,
+  };
+
+  if ('to' in action) {
+    return (
+      <PrimaryButton asChild {...shared}>
+        <Link to={action.to}>{action.label}</Link>
+      </PrimaryButton>
+    );
+  }
+
+  const { kind, label } = action;
+
+  const open = async () => {
+    inFlight.current = true;
+    try {
+      const opened = await openSignups.mutateAsync();
+      toast.success('Signups opened');
+      applyEventToManagedList(queryClient, viewerPk, opened);
+    } catch (err: unknown) {
+      toast.error(extractApiError(err) ?? 'Failed to open signups');
+      void invalidateEventLists(queryClient);
+    } finally {
+      inFlight.current = false;
+    }
+  };
+
+  return (
+    <PrimaryButton
+      {...shared}
+      {...(kind === 'open-signups'
+        ? { 'aria-describedby': describedBy }
+        : confirmOpener)}
+      aria-disabled={openSignups.isPending}
+      onClick={() => {
+        if (inFlight.current) return;
+        if (kind === 'open-signups') void open();
+        else onConfirm({ kind, event });
+      }}
+    >
+      {label}
+    </PrimaryButton>
+  );
+}
+
 export function MyEventRow({
   event,
-  children,
-}: {
-  event: ManagedEvent;
-  children?: ReactNode;
-}) {
+  ...actions
+}: RowActions & { event: ManagedEvent }) {
   const opensAt = upcomingOpening(event);
+  const openingId = `my-events-opening-${event.id}`;
 
   return (
     <li
       className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+      data-row-id={event.id}
       data-testid={`my-events-row-${event.id}`}
     >
       <div className="min-w-0 space-y-1 text-sm text-muted-foreground sm:flex-1">
@@ -76,17 +156,20 @@ export function MyEventRow({
             </span>
           )}
           {opensAt && (
-            <span
-              id={`my-events-opening-${event.id}`}
-              className="inline-flex items-center gap-1"
-            >
+            <span id={openingId} className="inline-flex items-center gap-1">
               <Clock className="size-4 shrink-0" aria-hidden="true" />
               Signups open automatically {formatWhen(opensAt)}
             </span>
           )}
         </div>
       </div>
-      {children && <div className="flex gap-2 sm:shrink-0">{children}</div>}
+      <div className="flex gap-2 empty:hidden sm:shrink-0">
+        <NextStep
+          event={event}
+          describedBy={opensAt ? openingId : undefined}
+          {...actions}
+        />
+      </div>
     </li>
   );
 }

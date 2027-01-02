@@ -8,6 +8,7 @@ interface StartRollCallDialogProps {
   event: Pick<EventType, 'id' | 'name'>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  isLoading?: boolean;
   startRollCall: { mutateAsync: () => Promise<EventType> };
   /** Runs before navigation. */
   onStarted?: (event: EventType) => void;
@@ -18,6 +19,7 @@ export function StartRollCallDialog({
   event,
   open,
   onOpenChange,
+  isLoading,
   startRollCall,
   onStarted,
   onFailed,
@@ -31,6 +33,7 @@ export function StartRollCallDialog({
       title="Start Roll Call"
       description={`Freeze signups and begin roll call for "${event.name}"? Players will need to be confirmed before the tournament can start.`}
       confirmLabel="Start Roll Call"
+      isLoading={isLoading}
       onConfirm={async () => {
         try {
           const started = await startRollCall.mutateAsync();
