@@ -32,6 +32,7 @@ import {
   transitionSeason,
   updateDivision,
   updateSeason,
+  updateSeasonNotifications,
   updateSeasonSettings,
   updateSeasonTemplate,
   withdrawReschedule,
@@ -62,6 +63,7 @@ import {
   useTemplateMutations,
   useTransitionSeason,
   useUpdateSeason,
+  useUpdateSeasonNotifications,
   useUpdateSeasonSettings,
   useWithdrawReschedule,
   useWithdrawTeam,
@@ -69,6 +71,7 @@ import {
 import { seasonKeys } from '../queryKeys';
 import { seasonConfigFromTemplate, toTemplateWrite } from '../schemas';
 import {
+  notificationConfig,
   seasonDetail,
   seasonMatch,
   seasonTeam,
@@ -104,6 +107,7 @@ vi.mock('../api', () => ({
   updateSeasonSettings: vi.fn(),
   createSeasonTemplate: vi.fn(),
   updateSeasonTemplate: vi.fn(),
+  updateSeasonNotifications: vi.fn(),
   deleteSeasonTemplate: vi.fn(),
   saveSeasonAsTemplate: vi.fn(),
 }));
@@ -551,6 +555,20 @@ describe('season match mutations', () => {
   });
 });
 
+describe('useUpdateSeasonNotifications', () => {
+  it('saves the config and refreshes only the notifications', async () => {
+    const config = notificationConfig({ enabled: false });
+    vi.mocked(updateSeasonNotifications).mockResolvedValue(config);
+    const run = setup();
+    const { result } = renderHook(() => useUpdateSeasonNotifications(7), {
+      wrapper: run.wrapper,
+    });
+    await act(() => result.current.mutateAsync(config));
+    expect(updateSeasonNotifications).toHaveBeenCalledWith(7, config);
+    expect(run.invalidated()).toEqual([seasonKeys.notifications(V, 7)]);
+  });
+});
+
 describe('season template mutations', () => {
   it('every template write refreshes the league templates', async () => {
     const template = seasonTemplate(4);
@@ -563,12 +581,16 @@ describe('season template mutations', () => {
       () => ({ t: useTemplateMutations(3), save: useSaveAsTemplate(season) }),
       { wrapper: run.wrapper },
     );
-    const body = toTemplateWrite({
-      ...seasonConfigFromTemplate(template),
-      name: 'Main',
-      description: '',
-      is_default: false,
-    });
+    const body = toTemplateWrite(
+      {
+        ...seasonConfigFromTemplate(template),
+        name: 'Main',
+        description: '',
+        is_default: false,
+      },
+      undefined,
+      null,
+    );
     const saveBody = {
       name: 'Main',
       description: '',

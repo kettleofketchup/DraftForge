@@ -5,6 +5,7 @@ import { FormDialog } from '~/components/ui/dialogs';
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -15,6 +16,7 @@ import {
   toastSeasonError,
   useSaveAsTemplate,
 } from '../mutations';
+import { useSeasonNotifications } from '../queries';
 import {
   SaveAsTemplateFormSchema,
   type SaveAsTemplateFormValues,
@@ -40,6 +42,7 @@ export function SaveAsTemplateDialog({ open, onOpenChange, season }: Props) {
     },
   });
   const save = useSaveAsTemplate(season);
+  const { data: notifications } = useSeasonNotifications(season.pk);
 
   async function onSubmit(values: SaveAsTemplateFormValues) {
     if (save.isPending) return;
@@ -78,9 +81,16 @@ export function SaveAsTemplateDialog({ open, onOpenChange, season }: Props) {
           name="notifications_enabled"
           render={({ field }) => (
             <FormItem className="flex items-center justify-between gap-4 sm:col-span-2">
-              <FormLabel>
-                Send Discord messages in seasons created from this template
-              </FormLabel>
+              <div className="flex flex-col gap-1">
+                <FormLabel>
+                  Send Discord messages in seasons created from this template
+                </FormLabel>
+                {notifications?.enabled === false && (
+                  <FormDescription>
+                    They are off in this season.
+                  </FormDescription>
+                )}
+              </div>
               <FormControl>
                 <Switch
                   type="button"

@@ -17,7 +17,12 @@ import { seasonDetail } from './fixtures';
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }));
-vi.mock('../api', () => ({ createSeason: vi.fn(), updateSeason: vi.fn() }));
+vi.mock('../api', () => ({
+  createSeason: vi.fn(),
+  updateSeason: vi.fn(),
+  getSeasonTemplates: vi.fn().mockResolvedValue([]),
+  getSeasonNotificationOptions: vi.fn().mockRejectedValue(new Error('off')),
+}));
 
 class ResizeObserverStub {
   observe() {}
@@ -53,8 +58,10 @@ function change(testId: string, value: string) {
   fireEvent.change(screen.getByTestId(testId), { target: { value } });
 }
 
-function submit() {
-  fireEvent.click(screen.getByTestId('season-form-submit'));
+async function submit() {
+  const button = screen.getByTestId('season-form-submit');
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
 }
 
 beforeEach(() => {
@@ -68,7 +75,7 @@ describe('SeasonFormDialog', () => {
   it('converts a datetime-local value in the league timezone to an instant', async () => {
     const onSaved = renderForm(CREATE);
     change('season-form-season_starts_at', '2027-01-10T19:00');
-    submit();
+    await submit();
     await waitFor(() => expect(createSeason).toHaveBeenCalled());
     const [leagueId, body] = vi.mocked(createSeason).mock.calls[0];
     expect(leagueId).toBe(3);
@@ -108,7 +115,7 @@ describe('SeasonFormDialog', () => {
     renderForm(CREATE);
     change('season-form-roster_min', '');
     change('season-form-match_time', '');
-    submit();
+    await submit();
     expect(
       await screen.findByText('Roster minimum is required'),
     ).toBeInTheDocument();
@@ -119,7 +126,7 @@ describe('SeasonFormDialog', () => {
   it('refuses a roster minimum above the maximum', async () => {
     renderForm(CREATE);
     change('season-form-roster_min', '8');
-    submit();
+    await submit();
     expect(
       await screen.findByText('Roster maximum must be at least the minimum'),
     ).toBeInTheDocument();
@@ -128,7 +135,7 @@ describe('SeasonFormDialog', () => {
   it('shows the max-length error for a long name', async () => {
     renderForm(CREATE);
     change('season-form-name', 'x'.repeat(101));
-    submit();
+    await submit();
     expect(
       await screen.findByText('Name must be at most 100 characters'),
     ).toBeInTheDocument();
@@ -144,7 +151,7 @@ describe('SeasonFormDialog', () => {
         swiss_rounds: null,
       }),
     });
-    submit();
+    await submit();
     expect(
       await screen.findByText('Swiss seasons need a number of rounds'),
     ).toBeInTheDocument();
@@ -164,7 +171,7 @@ describe('SeasonFormDialog', () => {
       '2026-11-30T19:00',
     );
     change('season-form-name', 'Winter');
-    submit();
+    await submit();
     await waitFor(() => expect(updateSeason).toHaveBeenCalled());
     expect(vi.mocked(updateSeason).mock.calls[0]).toEqual([
       7,
@@ -229,7 +236,7 @@ describe('SeasonFormDialog', () => {
     renderForm(CREATE);
     expect(screen.getByLabelText('Team MMR total cap')).toHaveValue(null);
     expect(screen.getByLabelText('Maximum player MMR')).toHaveValue(null);
-    submit();
+    await submit();
     await waitFor(() => expect(createSeason).toHaveBeenCalled());
     const [, body] = vi.mocked(createSeason).mock.calls[0];
     expect(body.team_mmr_total_cap).toBeNull();
@@ -240,7 +247,7 @@ describe('SeasonFormDialog', () => {
     renderForm(CREATE);
     change('season-form-team_mmr_total_cap', '5000');
     change('season-form-player_mmr_cap', '6500');
-    submit();
+    await submit();
     await waitFor(() => expect(createSeason).toHaveBeenCalled());
     const [, body] = vi.mocked(createSeason).mock.calls[0];
     expect(body.team_mmr_total_cap).toBe(5000);
@@ -251,7 +258,7 @@ describe('SeasonFormDialog', () => {
     renderForm(CREATE);
     change('season-form-team_mmr_total_cap', '500001');
     change('season-form-player_mmr_cap', '20001');
-    submit();
+    await submit();
     expect(
       await screen.findByText(
         'Team MMR total cap must be between 1 and 500000',
@@ -277,7 +284,7 @@ describe('SeasonFormDialog', () => {
       response: { data: { detail: 'Bad dates.', code: 'invalid_dates' } },
     });
     renderForm(CREATE);
-    submit();
+    await submit();
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith('Bad dates. (invalid_dates)'),
     );

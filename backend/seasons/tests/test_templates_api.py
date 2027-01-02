@@ -10,6 +10,8 @@ from league.models import League
 from seasons import types
 from seasons.api_schemas import SeasonConfigIn
 from seasons.models import LeagueSeasonSettings, Season, SeasonLog, SeasonTemplate
+from seasons.notices.config import resolve_config
+from seasons.notices.schemas import default_notifications
 from seasons.services import templates
 from seasons.tests.fixtures import make_org_league, make_season
 from seasons.tests.test_permissions_matrix import (
@@ -37,6 +39,22 @@ CONFIG: dict[str, Any] = {
     "playoff_size": 4,
     "playoff_best_of": 5,
 }
+
+NOTIFICATIONS: dict[str, Any] = {
+    "schema_version": 1,
+    "enabled": False,
+    "messages": [
+        {
+            "key": "season.team_approved",
+            "enabled": False,
+            "custom_text": "{team} is in",
+        }
+    ],
+}
+
+
+def resolved(config: object) -> dict[str, Any]:
+    return resolve_config(config).model_dump(mode="json")
 
 
 class TemplateCase(MatrixCase):
@@ -252,6 +270,53 @@ class TemplateCrudTest(TemplateCase):
         self.assertEqual(
             list(SeasonTemplate.objects.values_list("name", flat=True)), ["Standard"]
         )
+
+
+class TemplateNotificationsWriteTest(TemplateCase):
+    def stored(self, pk: int) -> dict[str, Any]:
+        return SeasonTemplate.objects.get(pk=pk).notifications
+
+    def test_post_stores_the_sent_config(self) -> None:
+        created = self.create(notifications=NOTIFICATIONS)
+        self.assertEqual(self.stored(created["pk"]), NOTIFICATIONS)
+        self.assertEqual(created["notifications"], resolved(NOTIFICATIONS))
+
+    def test_post_without_a_config_stores_the_defaults(self) -> None:
+        omitted = self.create(name="Omitted")
+        null = self.create(name="Null", notifications=None)
+        for created in (omitted, null):
+            self.assertEqual(self.stored(created["pk"]), default_notifications())
+
+    def test_put_stores_the_sent_config(self) -> None:
+        pk = self.create()["pk"]
+        response = self.put(pk, notifications=NOTIFICATIONS)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.stored(pk), NOTIFICATIONS)
+        self.assertEqual(response.json()["notifications"], resolved(NOTIFICATIONS))
+
+    def test_put_without_a_config_keeps_it(self) -> None:
+        pk = self.create(notifications=NOTIFICATIONS)["pk"]
+        for body in ({}, {"notifications": None}):
+            with self.subTest(body=body):
+                response = self.put(pk, **body)
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertEqual(self.stored(pk), NOTIFICATIONS)
+
+    def test_invalid_text_is_refused_and_not_stored(self) -> None:
+        pk = self.create(notifications=NOTIFICATIONS)["pk"]
+        bad = {
+            **NOTIFICATIONS,
+            "messages": [{"key": "season.team_approved", "custom_text": "{match}"}],
+        }
+        self.assert_code(self.put(pk, notifications=bad), "invalid_request")
+        self.assertEqual(self.stored(pk), NOTIFICATIONS)
+        response = self.admin().post(
+            templates_url(self.league),
+            {"name": "Bad", "notifications": bad},
+            format="json",
+        )
+        self.assert_code(response, "invalid_request")
+        self.assertEqual(SeasonTemplate.objects.count(), 1)
 
 
 class SaveAsTemplateTest(TemplateCase):

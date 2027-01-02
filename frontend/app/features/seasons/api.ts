@@ -1,12 +1,16 @@
+import { isAxiosError } from 'axios';
 import api from '~/components/api/axios';
 import {
   DivisionOutSchema,
   EligibleUsersOutSchema,
+  MyNotificationsOutSchema,
+  NotificationOptionsOutSchema,
   ProposalOutSchema,
   SeasonDetailSchema,
   SeasonListOutSchema,
   SeasonMatchListSchema,
   SeasonMatchOutSchema,
+  SeasonNotificationsOutSchema,
   SeasonSettingsOutSchema,
   SeasonTeamListSchema,
   SeasonTeamOutSchema,
@@ -21,6 +25,10 @@ import {
   type EligibleUsersOut,
   type MemberAdd,
   type MemberRoleChange,
+  type MyNotificationsBody,
+  type MyNotificationsOut,
+  type NotificationConfig,
+  type NotificationOptionsOut,
   type ProposalOut,
   type ReportRequest,
   type ReportResponseRequest,
@@ -445,4 +453,60 @@ export async function saveSeasonAsTemplate(
     body,
   );
   return SeasonTemplateOutSchema.parse(response.data);
+}
+
+export async function getSeasonNotificationOptions(
+  leagueId: number,
+  signal?: AbortSignal,
+): Promise<NotificationOptionsOut> {
+  const response = await api.get(
+    `/leagues/${leagueId}/seasons/notification-options/`,
+    { signal },
+  );
+  return NotificationOptionsOutSchema.parse(response.data);
+}
+
+export async function getSeasonNotifications(
+  seasonId: number,
+  signal?: AbortSignal,
+): Promise<NotificationConfig> {
+  const response = await api.get(`/seasons/${seasonId}/notifications/`, {
+    signal,
+  });
+  return SeasonNotificationsOutSchema.parse(response.data).config;
+}
+
+export async function updateSeasonNotifications(
+  seasonId: number,
+  body: NotificationConfig,
+): Promise<NotificationConfig> {
+  const response = await api.put(`/seasons/${seasonId}/notifications/`, body);
+  return SeasonNotificationsOutSchema.parse(response.data).config;
+}
+
+/** Null when the league has no organization to mute. */
+export async function getMySeasonNotifications(
+  seasonId: number,
+  signal?: AbortSignal,
+): Promise<MyNotificationsOut | null> {
+  try {
+    const response = await api.get(`/seasons/${seasonId}/my-notifications/`, {
+      signal,
+    });
+    return MyNotificationsOutSchema.parse(response.data);
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function updateMySeasonNotifications(
+  seasonId: number,
+  body: MyNotificationsBody,
+): Promise<MyNotificationsOut> {
+  const response = await api.put(
+    `/seasons/${seasonId}/my-notifications/`,
+    body,
+  );
+  return MyNotificationsOutSchema.parse(response.data);
 }

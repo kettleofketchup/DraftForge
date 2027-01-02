@@ -9,6 +9,7 @@ import {
   type EligibleUsersOut,
   type MemberRef,
   type MemberRefWithRole,
+  type NotificationConfig,
   type SeasonCreate,
   type SeasonDetail,
   type SeasonMatchOut,
@@ -291,11 +292,13 @@ export type TemplateFormValues = z.infer<typeof TemplateFormSchema>;
 
 /**
  * The form has no tiebreakers field and the PUT replaces everything, so the
- * stored list is sent back unless the format changed.
+ * stored list is sent back unless the format changed. Null `notifications`
+ * keep the stored ones, or mean the defaults for a new template.
  */
 export function toTemplateWrite(
   values: TemplateFormValues,
-  template?: SeasonTemplateOut,
+  template: SeasonTemplateOut | undefined,
+  notifications: NotificationConfig | null,
 ): SeasonTemplateWrite {
   return SeasonTemplateWriteSchema.parse({
     ...values,
@@ -305,6 +308,7 @@ export function toTemplateWrite(
       template && template.format === values.format
         ? template.tiebreakers
         : null,
+    notifications,
   });
 }
 

@@ -145,6 +145,8 @@ class SeasonTemplateWrite(SeasonConfigIn):
     name: TemplateName
     description: TemplateDescription = ""
     is_default: StrictBool = False
+    # None keeps the stored config on PUT and means the defaults on POST.
+    notifications: NotificationConfig | None = None
 
 
 class SaveAsTemplate(SeasonSchema):
@@ -304,6 +306,16 @@ class NotificationOptionsOut(SeasonSchema):
 
 class SeasonNotificationsOut(SeasonSchema):
     config: NotificationConfig
+
+
+class MyNotificationsBody(SeasonSchema):
+    updates_muted: StrictBool
+
+
+class MyNotificationsOut(SeasonSchema):
+    updates_muted: bool
+    can_mute: bool
+    always_sent: list[str]
 
 
 class SeasonDetail(SeasonConfigOut):
@@ -661,6 +673,8 @@ class SeasonApi(SeasonSchema):
     template_list: SeasonTemplateListOut
     notification_options: NotificationOptionsOut
     season_notifications: SeasonNotificationsOut
+    my_notifications_body: MyNotificationsBody
+    my_notifications: MyNotificationsOut
     member_ref: MemberRef
     team_registration: TeamRegistration
     member_add: MemberAdd

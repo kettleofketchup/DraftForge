@@ -9,6 +9,7 @@ import { GenerateRoundButton } from './GenerateRoundButton';
 import { LifecycleBar } from './LifecycleBar';
 import { SaveAsTemplateDialog } from './SaveAsTemplateDialog';
 import { SeasonFormDialog } from './SeasonFormDialog';
+import { SeasonNotificationsDialog } from './SeasonNotificationsDialog';
 
 interface Props {
   season: SeasonDetail;
@@ -18,6 +19,7 @@ interface Props {
 export function ManageTab({ season }: Props) {
   const [editing, setEditing] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
+  const [editingMessages, setEditingMessages] = useState(false);
   const { data: teams, isLoading, isError } = useSeasonTeams(season.pk);
   return (
     <div className="flex flex-col gap-6" data-testid="season-manage">
@@ -38,6 +40,13 @@ export function ManageTab({ season }: Props) {
         >
           Save as template
         </SecondaryButton>
+        <SecondaryButton
+          size="sm"
+          onClick={() => setEditingMessages(true)}
+          data-testid="season-notifications-open"
+        >
+          Discord messages
+        </SecondaryButton>
       </div>
       {isLoading ? (
         <div className="flex justify-center py-4">
@@ -57,6 +66,13 @@ export function ManageTab({ season }: Props) {
         <SaveAsTemplateDialog
           open
           onOpenChange={setSavingTemplate}
+          season={season}
+        />
+      )}
+      {editingMessages && (
+        <SeasonNotificationsDialog
+          open
+          onOpenChange={setEditingMessages}
           season={season}
         />
       )}
