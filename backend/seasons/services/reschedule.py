@@ -9,7 +9,8 @@ from seasons import errors
 from seasons.log_actions import SeasonLogAction
 from seasons.models import RescheduleProposal, Season, SeasonMatch
 from seasons.models.choices import MatchStatus, ProposalStatus
-from seasons.notices.emit import NoticeItem, emit, time_changed_item
+from seasons.notices.emit import NoticeItem, emit, emit_many, time_changed_item
+from seasons.notices.reminders import catch_up_items
 from seasons.notices.schemas import NoticeFacts
 from seasons.permissions import MatchViewer, build_match_viewer
 from seasons.services.audit import Actor, actor_id, log_season
@@ -199,10 +200,14 @@ def _announce_move(
     *,
     by_staff: bool,
 ) -> None:
-    """A first time, or the same time again, is not a move."""
-    if before is not None and before != match.scheduled_at:
-        item = time_changed_item(match, before, actor, now, by_staff=by_staff)
-        emit(match.season, item)
+    """A first time is not a move, but may still need a late reminder."""
+    if before == match.scheduled_at:
+        return
+    items: list[NoticeItem] = []
+    if before is not None:
+        items.append(time_changed_item(match, before, actor, now, by_staff=by_staff))
+    items += catch_up_items(match.season, [match], now, moved=before is not None)
+    emit_many(match.season, items)
 
 
 def propose(

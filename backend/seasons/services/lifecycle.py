@@ -473,7 +473,8 @@ def transition(
         _check_transition(locked, to, now)
         details: dict[str, Any] = {"from": previous, "to": to, "at": now.isoformat()}
         if to == SeasonStatus.REGULAR_SEASON:
-            details["matches"] = len(schedule.generate_regular_schedule(locked, actor))
+            scheduled = schedule.generate_regular_schedule(locked, actor, now=now)
+            details["matches"] = len(scheduled)
         elif to == SeasonStatus.PLAYOFFS:
             created = playoffs.generate_playoffs(locked, actor, now=now)
             details["playoff_matches"] = len(created)

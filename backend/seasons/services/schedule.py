@@ -18,6 +18,8 @@ from seasons.models.choices import (
     SeasonStatus,
     TeamStatus,
 )
+from seasons.notices.emit import emit_many
+from seasons.notices.reminders import catch_up_items
 from seasons.services.audit import Actor, actor_id, log_season
 from seasons.services.rounds import (
     division_current_round,
@@ -132,7 +134,10 @@ def create_round(
         ) from exc
 
 
-def generate_regular_schedule(season: Season, actor: Actor) -> list[SeasonMatch]:
+def generate_regular_schedule(
+    season: Season, actor: Actor, *, now: datetime | None = None
+) -> list[SeasonMatch]:
+    now = now or timezone.now()
     created: list[SeasonMatch] = []
     for division, teams in divisions_with_teams(season):
         if season.format == SeasonFormat.SWISS:
@@ -148,6 +153,7 @@ def generate_regular_schedule(season: Season, actor: Actor) -> list[SeasonMatch]
                 season, division, round_n, pairs, round_slot(season, round_n)
             )
     _log_generated(season, actor, created)
+    emit_many(season, catch_up_items(season, created, now))
     return created
 
 
@@ -232,6 +238,7 @@ def _next_swiss_round(
             )
         created += create_round(season, division, target, pairs, slot)
     _log_generated(season, actor, created)
+    emit_many(season, catch_up_items(season, created, now))
     return created
 
 
@@ -276,4 +283,4 @@ def generate(
                 errors.ALREADY_GENERATED,
                 "The round-robin schedule has already been generated.",
             )
-        return generate_regular_schedule(locked, actor)
+        return generate_regular_schedule(locked, actor, now=now)

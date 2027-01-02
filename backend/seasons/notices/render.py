@@ -120,6 +120,8 @@ def _default_sentence(key: str, situation: Situation, values: dict[str, str]) ->
         return f"You were removed from {team} in {season}."
     if key == "season.match_time_changed":
         return f"Your match {values['match']} moved to a new time."
+    if key == "season.match_reminder":
+        return f"Your match {values['match']} is coming up."
     assert match is not None and match.team_a is not None and match.team_b is not None
     other = match.team_b if match.team_a_id == situation.team.pk else match.team_a
     name = plain_text(other.name)
@@ -169,6 +171,8 @@ def _facts(key: str, situation: Situation, values: dict[str, str]) -> list[str]:
             f"New time: {values['new_time']}",
             decided,
         ]
+    if key == "season.match_reminder":
+        return [*lines, values["match"], f"Match time: {values['match_time']}"]
     lines += [values["match"], f"Current time: {values['old_time']}"]
     if key == "season.reschedule_declined":
         return [*lines, f"Declined time: {values['new_time']}"]
@@ -188,6 +192,7 @@ _BUTTONS: dict[str, str] = {
     "season.match_time_changed": "View match",
     "season.roster_added": "View team",
     "season.roster_removed": "View teams",
+    "season.match_reminder": "View match",
 }
 
 

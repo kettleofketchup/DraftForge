@@ -15,12 +15,25 @@ from seasons.types import SeasonMessageKeyLiteral
 
 SCHEMA_VERSION = 1
 CUSTOM_TEXT_MAX = 500
-OptionLiteral = Literal["recipients", "text"]
+OptionLiteral = Literal["recipients", "lead_minutes", "text"]
 RecipientsLiteral = Literal["captains", "roster"]
 
 CustomText = Annotated[
     str,
     StringConstraints(strict=True, strip_whitespace=True, max_length=CUSTOM_TEXT_MAX),
+]
+
+
+def _longest_first(value: list[int]) -> list[int]:
+    if len(set(value)) != len(value):
+        raise PydanticCustomError("invalid_request", "Each lead time can appear once.")
+    return sorted(value, reverse=True)
+
+
+LeadMinutes = Annotated[
+    list[Annotated[int, Field(strict=True, ge=15, le=10080, multiple_of=5)]],
+    Field(min_length=1, max_length=3),
+    AfterValidator(_longest_first),
 ]
 
 
@@ -34,6 +47,7 @@ class MessageConfig(NoticeSchema):
     custom_text: CustomText = ""
     # None: the type's default, or not applicable when it lacks the option.
     recipients: RecipientsLiteral | None = None
+    lead_minutes: LeadMinutes | None = None
 
 
 def _unique_keys(value: list[MessageConfig]) -> list[MessageConfig]:
@@ -73,6 +87,10 @@ class NoticeFacts(NoticeSchema):
     old_time: AwareDatetime | None = None
     new_time: AwareDatetime | None = None
     by_staff: bool | None = None
+    round: int | None = None
+    team_a_id: int | None = None
+    team_b_id: int | None = None
+    lead: int | Literal["late"] | None = None
 
 
 class DmPart(NoticeSchema):

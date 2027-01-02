@@ -65,6 +65,7 @@ export const MessageKeySchema = z.enum([
   'season.match_time_changed',
   'season.roster_added',
   'season.roster_removed',
+  'season.match_reminder',
 ]);
 export type MessageKey = z.infer<typeof MessageKeySchema>;
 
@@ -434,6 +435,17 @@ export const MESSAGE_REGISTRY: MessageRegistry = {
       group: 'season_updates',
       label: 'Removed from a roster',
       description: 'You were removed from a season team.',
+      audience: 'season_member',
+      channels: ['dm'],
+      essentialDefault: false,
+      essentialLocked: false,
+      urgent: false,
+    },
+    {
+      key: 'season.match_reminder',
+      group: 'season_updates',
+      label: 'Match reminder',
+      description: 'Your season match is coming up.',
       audience: 'season_member',
       channels: ['dm'],
       essentialDefault: false,

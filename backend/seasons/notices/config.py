@@ -4,13 +4,23 @@ from pydantic import ValidationError as PydanticValidationError
 
 from seasons import errors
 from seasons.notices.catalog import CATALOG, MessageSpec, spec_for
-from seasons.notices.schemas import SCHEMA_VERSION, MessageConfig, NotificationConfig
+from seasons.notices.schemas import (
+    SCHEMA_VERSION,
+    MessageConfig,
+    NotificationConfig,
+    OptionLiteral,
+)
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
 
 PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")
 _CATALOG_KEYS: frozenset[str] = frozenset(spec.key for spec in CATALOG)
+# Options stored in a field of the same name, where None means "use the default".
+_CHOICES: dict[OptionLiteral, str] = {
+    "recipients": "recipients",
+    "lead_minutes": "lead times",
+}
 
 
 def _everything_off(reason: str) -> NotificationConfig:
@@ -37,11 +47,14 @@ def _message_off(spec: MessageSpec, reason: str) -> MessageConfig:
 
 
 def _with_defaults(spec: MessageSpec, message: MessageConfig) -> MessageConfig:
-    if "recipients" not in spec.options:
-        recipients = None
-    else:
-        recipients = message.recipients or spec.default.recipients
-    return message.model_copy(update={"recipients": recipients})
+    return message.model_copy(
+        update={
+            name: (getattr(message, name) or getattr(spec.default, name))
+            if name in spec.options
+            else None
+            for name in _CHOICES
+        }
+    )
 
 
 def resolve_config(stored: object) -> NotificationConfig:
@@ -96,11 +109,12 @@ def _check_custom_text(spec: MessageSpec, text: str) -> None:
 
 
 def _check_options(spec: MessageSpec, message: MessageConfig) -> None:
-    if message.recipients is not None and "recipients" not in spec.options:
-        raise errors.season_error(
-            errors.INVALID_REQUEST,
-            f"{spec.key}: this message has no choice of recipients.",
-        )
+    for name, label in _CHOICES.items():
+        if getattr(message, name) is not None and name not in spec.options:
+            raise errors.season_error(
+                errors.INVALID_REQUEST,
+                f"{spec.key}: this message has no choice of {label}.",
+            )
 
 
 def normalize_config(data: NotificationConfig) -> NotificationConfig:

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   configHasProblems,
+  leadChoices,
+  leadLabel,
   messagesOffCount,
   messagesSummary,
   messageStatus,
@@ -31,6 +33,7 @@ describe('messageStatus', () => {
       'DM to both rosters',
       'DM to the player',
       'DM to the player',
+      'DM to both rosters, 24 hours before',
     ]);
   });
 
@@ -41,9 +44,39 @@ describe('messageStatus', () => {
     expect(at(config, index)).toBe('DM to both captains');
   });
 
+  it('lists every lead time of a reminder', () => {
+    const config = notificationConfig();
+    const index = MESSAGE_KEYS.indexOf('season.match_reminder');
+    config.messages![index].recipients = 'captains';
+    config.messages![index].lead_minutes = [1440, 60, 15];
+    expect(at(config, index)).toBe(
+      'DM to both captains, 24 hours, 1 hour and 15 minutes before',
+    );
+  });
+
   it('is off when the message or the whole season is off', () => {
     expect(at(notificationConfig({}, ['season.team_approved']), 0)).toBe('Off');
     expect(at(notificationConfig({ enabled: false }), 1)).toBe('Off');
+  });
+});
+
+describe('lead times', () => {
+  it('reads in the largest units', () => {
+    expect([15, 60, 90, 180, 1440, 1500, 2880, 10080].map(leadLabel)).toEqual([
+      '15 minutes',
+      '1 hour',
+      '1 hour 30 minutes',
+      '3 hours',
+      '24 hours',
+      '1 day 1 hour',
+      '2 days',
+      '7 days',
+    ]);
+  });
+
+  it('offers the presets and keeps a stored time that is not one', () => {
+    expect(leadChoices([1440])).toEqual([1440, 180, 60, 15]);
+    expect(leadChoices([2880, 60, 45])).toEqual([2880, 1440, 180, 60, 45, 15]);
   });
 });
 

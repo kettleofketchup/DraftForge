@@ -30,6 +30,7 @@ class DMKindMapTests(SimpleTestCase):
                 "season.match_time_changed": DMKind.SEASON_NOTICE,
                 "season.roster_added": DMKind.SEASON_NOTICE,
                 "season.roster_removed": DMKind.SEASON_NOTICE,
+                "season.match_reminder": DMKind.SEASON_NOTICE,
             },
         )
 

@@ -1,0 +1,1 @@
+- Rosters get a Discord reminder before each match, a day ahead unless an admin picks other times. Seasons already running keep this off until an admin turns it on.

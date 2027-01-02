@@ -2,9 +2,15 @@ import { useId } from 'react';
 import { Label } from '~/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '~/components/ui/radio-group';
 import { Textarea } from '~/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '~/components/ui/toggle-group';
 import {
+  leadChoices,
+  leadLabel,
+  LEADS_MAX,
+  leadsOf,
   recipientsOf,
   textProblem,
+  toggleLead,
   visibleOptions,
   type Recipients,
 } from '../notificationRules';
@@ -61,6 +67,9 @@ export function MessageOptions({
           </RadioGroup>
         </div>
       )}
+      {options.includes('lead_minutes') && (
+        <LeadTimes message={message} onChange={onChange} readOnly={readOnly} />
+      )}
       {options.includes('text') && (
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-text`}>Your text</Label>
@@ -99,6 +108,56 @@ export function MessageOptions({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function LeadTimes({
+  message,
+  onChange,
+  readOnly,
+}: Required<Pick<Props, 'message' | 'onChange' | 'readOnly'>>) {
+  const id = useId();
+  const leads = leadsOf(message);
+  return (
+    <div className="flex flex-col gap-2">
+      <Label id={`${id}-leads`}>When</Label>
+      <ToggleGroup
+        type="multiple"
+        variant="outline"
+        className="flex-wrap"
+        aria-labelledby={`${id}-leads`}
+        aria-describedby={`${id}-leads-hint`}
+        value={leads.map(String)}
+      >
+        {leadChoices(leads).map((minutes) => {
+          const chosen = leads.includes(minutes);
+          const locked = chosen
+            ? leads.length === 1
+            : leads.length >= LEADS_MAX;
+          return (
+            <ToggleGroupItem
+              key={minutes}
+              type="button"
+              value={String(minutes)}
+              className="data-[state=on]:disabled:opacity-100"
+              onClick={() =>
+                onChange({
+                  ...message,
+                  lead_minutes: toggleLead(leads, minutes),
+                })
+              }
+              disabled={readOnly || locked}
+              data-testid={`notification-${message.key}-lead-${minutes}`}
+            >
+              {leadLabel(minutes)}
+            </ToggleGroupItem>
+          );
+        })}
+      </ToggleGroup>
+      <p id={`${id}-leads-hint`} className="text-sm text-muted-foreground">
+        Before the match. Choose 1 to {LEADS_MAX}.
+      </p>
     </div>
   );
 }

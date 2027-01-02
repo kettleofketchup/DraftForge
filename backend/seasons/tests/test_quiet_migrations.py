@@ -141,6 +141,22 @@ class MatchTimeChangedReverseTest(ReverseCase, MigratorTestCase):
     keys = MOVED_KEYS
 
 
+REMINDER_NEW = ("seasons", "0007_quiet_match_reminder")
+REMINDER_KEYS = ("season.match_reminder",)
+
+
+class MatchReminderForwardTest(ForwardCase, MigratorTestCase):
+    migrate_from = MOVED_NEW
+    migrate_to = REMINDER_NEW
+    keys = REMINDER_KEYS
+
+
+class MatchReminderReverseTest(ReverseCase, MigratorTestCase):
+    migrate_from = REMINDER_NEW
+    migrate_to = MOVED_NEW
+    keys = REMINDER_KEYS
+
+
 class QuietGuardTest(SimpleTestCase):
     def test_every_later_dm_type_is_off_in_running_seasons(self) -> None:
         quiet: set[str] = set()

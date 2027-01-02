@@ -17,6 +17,7 @@ function renderOptions(custom_text = '', options: OptionKey[] = ['text']) {
     enabled: true,
     custom_text,
     recipients: null,
+    lead_minutes: null,
   } as const;
   render(
     <MessageOptions
@@ -75,5 +76,77 @@ describe('MessageOptions', () => {
       ...message,
       recipients: 'captains',
     });
+  });
+
+  it('has no lead times unless the message supports them', () => {
+    renderOptions('', ['recipients', 'text']);
+    expect(screen.queryByText('When')).toBeNull();
+  });
+});
+
+describe('lead times', () => {
+  const REMINDER = 'season.match_reminder';
+  const lead = (minutes: number) =>
+    screen.getByTestId(`notification-${REMINDER}-lead-${minutes}`);
+
+  function renderLeads(lead_minutes: number[] | null, readOnly = false) {
+    const onChange = vi.fn();
+    const message = {
+      key: REMINDER,
+      enabled: true,
+      custom_text: '',
+      recipients: 'roster',
+      lead_minutes,
+    } as const;
+    render(
+      <MessageOptions
+        message={{ ...message, lead_minutes }}
+        spec={catalogItem(REMINDER)}
+        onChange={onChange}
+        readOnly={readOnly}
+      />,
+    );
+    return (leads: number[]) =>
+      expect(onChange).toHaveBeenLastCalledWith({
+        ...message,
+        lead_minutes: leads,
+      });
+  }
+
+  it('adds and removes a time, longest first', () => {
+    const expectLeads = renderLeads([1440, 60]);
+    expect(screen.getByRole('group', { name: 'When' })).toBeInTheDocument();
+    expect(lead(1440)).toHaveAttribute('aria-pressed', 'true');
+    expect(lead(180)).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(lead(180));
+    expectLeads([1440, 180, 60]);
+    fireEvent.click(lead(1440));
+    expectLeads([60]);
+  });
+
+  it('offers no fourth time', () => {
+    renderLeads([1440, 180, 60]);
+    expect(lead(15)).toBeDisabled();
+    expect(lead(60)).toBeEnabled();
+  });
+
+  it('keeps the last time, so a reminder always has one', () => {
+    renderLeads([1440]);
+    expect(lead(1440)).toBeDisabled();
+    expect(lead(60)).toBeEnabled();
+  });
+
+  it('shows and keeps a stored time that is not a preset', () => {
+    const expectLeads = renderLeads([2880]);
+    expect(lead(2880)).toHaveTextContent('2 days');
+    expect(lead(2880)).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(lead(60));
+    expectLeads([2880, 60]);
+  });
+
+  it('cannot be changed when read-only', () => {
+    renderLeads([1440, 60], true);
+    for (const minutes of [1440, 180, 60, 15])
+      expect(lead(minutes)).toBeDisabled();
   });
 });

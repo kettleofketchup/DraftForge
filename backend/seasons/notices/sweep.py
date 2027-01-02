@@ -5,6 +5,10 @@ from django.db.models import Q
 
 from seasons.models import SeasonNotice
 from seasons.models.choices import NoticeStatus
+from seasons.notices.reminders import create_due_reminders
+from telemetry.logging import get_logger
+
+log = get_logger(__name__)
 
 REQUEUE_AFTER = timedelta(minutes=2)
 
@@ -25,3 +29,12 @@ def claim_due(now: datetime, limit: int = 200) -> list[int]:
         )
         SeasonNotice.objects.filter(pk__in=ids).update(enqueued_at=now)
     return ids
+
+
+def run_sweep(now: datetime) -> list[int]:
+    """Record due reminders, then return the notices that need a task."""
+    try:
+        create_due_reminders(now)
+    except Exception:
+        log.exception("season_reminders_failed", system="seasons", subsystem="notices")
+    return claim_due(now)
