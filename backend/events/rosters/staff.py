@@ -363,7 +363,7 @@ def plan_staff_placement(
     require_open_seat: bool,
     approving: bool = False,
 ) -> PlacementPlan:
-    """Where the row ends up (spec 6.3) and the seating rules that breaks.
+    """Where the row ends up and the seating rules it breaks.
 
     Approving a row that holds any seat on its roster changes only its status."""
     roster = _resolve_roster(event, signup, target, rosters)
