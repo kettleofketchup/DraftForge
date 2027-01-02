@@ -1,0 +1,1 @@
+- Upgraded Django to 5.2.20, which fixes a critical SQL injection in `range` and `in` lookups involving percent signs (CVE-2026-132092) and six lower-severity advisories, including an XSS in `truncatechars_html` and a cache-poisoning issue with dot-segment request paths.
