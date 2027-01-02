@@ -39,6 +39,14 @@ test.describe('Season Discord messages (@cicd)', () => {
       .getByTestId(`${REMINDER}-channel-option-${data.channel_id}`)
       .click();
     await dialog.getByTestId(`${REMINDER}-lead-60`).click();
+    const sideSpace = await dialog
+      .getByTestId(`${REMINDER}-lead-15`)
+      .evaluate((button) => {
+        const text = document.createRange();
+        text.selectNodeContents(button);
+        return button.clientWidth - text.getBoundingClientRect().width;
+      });
+    expect(sideSpace).toBeGreaterThanOrEqual(16);
     await expect(dialog.getByTestId(`${REMINDER}-check`)).toContainText(
       'Permissions verified',
     );

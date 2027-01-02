@@ -249,7 +249,7 @@ function LeadTimes({
               key={minutes}
               type="button"
               value={String(minutes)}
-              className="data-[state=on]:disabled:opacity-100"
+              className="flex-none px-3 data-[state=on]:disabled:opacity-100"
               onClick={() =>
                 onChange({
                   ...message,
