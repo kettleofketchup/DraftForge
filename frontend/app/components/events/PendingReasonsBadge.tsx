@@ -36,34 +36,44 @@ function checkedText(checkedAt: string | null | undefined): string | null {
   return `Updated ${formatRelative(at, new Date(), 'en')}`;
 }
 
+/** Trigger text of `PendingReasonsBadge`, or null when the signup is not held. */
+export function pendingReasonsLabel(
+  signup: HeldSignup,
+  autoApprove: boolean,
+): string | null {
+  if (!isHeldForApproval(signup, autoApprove)) return null;
+  const summary = signupHoldReason(signup, autoApprove);
+  return summary ? `At last check: ${summary}` : 'No unmet rules';
+}
+
 /** Staff view of why a signup is held, with a re-check of the stored reasons. */
 export function PendingReasonsBadge({
   signup,
   autoApprove,
   onRecheck,
   rechecking,
+  className,
 }: {
   signup: HeldSignup;
   autoApprove: boolean;
   onRecheck: () => void;
   rechecking: boolean;
+  className?: string;
 }) {
-  if (!isHeldForApproval(signup, autoApprove)) return null;
+  const label = pendingReasonsLabel(signup, autoApprove);
+  if (label === null) return null;
   const reasons = signup.eligibility_reasons ?? [];
-  const summary = signupHoldReason(signup, autoApprove);
   const checked = checkedText(signup.eligibility_checked_at);
   return (
     <Popover>
       <PopoverTrigger asChild>
         <SecondaryButton
           size="sm"
-          className="max-w-full min-w-0 text-xs"
+          className={cn('max-w-full min-w-0 text-xs', className)}
           data-testid={`signup-hold-reason-${signup.id}`}
         >
           <ShieldAlert className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate">
-            {summary ? `At last check: ${summary}` : 'No unmet rules'}
-          </span>
+          <span className="truncate">{label}</span>
         </SecondaryButton>
       </PopoverTrigger>
       <PopoverContent

@@ -1,24 +1,18 @@
 import { Users } from 'lucide-react';
-import { useCallback, useMemo } from 'react';
-import { toast } from 'sonner';
+import { useMemo } from 'react';
 import { EventStateBadge } from '~/components/events';
-import { PendingReasonsBadge } from '~/components/events/PendingReasonsBadge';
-import { SignupFriendIdBadge } from '~/components/events/SignupFriendIdBadge';
 import { SignupInLineSince } from '~/components/events/SignupInLineSince';
 import type { EventSignupType } from '~/components/events/schemas';
-import { ConductBadge, type ConductMemberLookup } from '~/features/conduct';
-import {
-  RsvpRestrictionBadge,
-  type ActiveRestriction,
-} from '~/features/rsvp-restrictions';
+import type { ConductMemberLookup } from '~/features/conduct';
+import type { ActiveRestriction } from '~/features/rsvp-restrictions';
 import { useResolvedUsers } from '~/hooks/useResolvedUsers';
-import { extractApiError } from '~/lib/apiError';
 
 import {
   useSignupActionsContext,
   useSignupRowActions,
 } from './SignupActionsProvider';
 import { SignupRow } from './SignupRow';
+import { SignupStaffBadges, useSignupRecheck } from './SignupStaffBadges';
 
 /** The Maybe and Removed tabs: a plain list of signup rows with staff actions. */
 export function EventSignupsTab({
@@ -40,7 +34,7 @@ export function EventSignupsTab({
   autoApprove?: boolean;
   isAdmin: boolean;
 }) {
-  const { signupActions, event } = useSignupActionsContext();
+  const { event } = useSignupActionsContext();
   const rowActions = useSignupRowActions(surface);
 
   const userPks = useMemo(() => signups.map((s) => s.user), [signups]);
@@ -50,22 +44,10 @@ export function EventSignupsTab({
     [resolvedUsers],
   );
 
-  const { mutateAsync: recheck } = signupActions.recheck;
-  const handleRecheck = useCallback(
-    async (signupId: number) => {
-      try {
-        const updated = await recheck({ id: signupId });
-        const count = updated.eligibility_reasons?.length ?? 0;
-        toast.success(
-          count
-            ? `Re-checked: ${count} unmet rule${count === 1 ? '' : 's'}. The status is unchanged.`
-            : 'Re-checked: no unmet rules. Approve when ready.',
-        );
-      } catch (error) {
-        toast.error(extractApiError(error) ?? 'Could not re-check this signup');
-      }
-    },
-    [recheck],
+  const { recheck, recheckingId } = useSignupRecheck();
+  const badgeSources = useMemo(
+    () => ({ isAdmin, autoApprove, conductMemberFor, restrictionFor }),
+    [isAdmin, autoApprove, conductMemberFor, restrictionFor],
   );
 
   return (
@@ -94,22 +76,12 @@ export function EventSignupsTab({
                 signup={signup}
                 eventTimezone={eventTimezone}
               />
-              <ConductBadge member={conductMemberFor?.(signup.user)} />
-              <RsvpRestrictionBadge
-                restriction={restrictionFor?.(signup.user)}
+              <SignupStaffBadges
+                signup={signup}
+                sources={badgeSources}
+                onRecheck={(id) => void recheck(id)}
+                rechecking={recheckingId === signup.id}
               />
-              {isAdmin && <SignupFriendIdBadge signup={signup} />}
-              {isAdmin && (
-                <PendingReasonsBadge
-                  signup={signup}
-                  autoApprove={autoApprove}
-                  onRecheck={() => void handleRecheck(signup.id)}
-                  rechecking={
-                    signupActions.recheck.isPending &&
-                    signupActions.recheck.variables?.id === signup.id
-                  }
-                />
-              )}
             </>
           );
 

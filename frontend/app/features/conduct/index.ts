@@ -1,4 +1,4 @@
-export { ConductBadge } from './ConductBadge';
+export { ConductBadge, conductBadgeLabels } from './ConductBadge';
 export { ConductDetail, type ConductDetailProps } from './ConductPanels';
 export { ConductRateExplainer } from './ConductRateExplainer';
 export {

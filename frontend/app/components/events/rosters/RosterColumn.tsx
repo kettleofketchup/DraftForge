@@ -73,19 +73,25 @@ export function EntryRows({
   }
   return (
     <ul className="flex flex-col gap-1.5">
-      {entries.map((entry) => (
-        <li key={entry.signup}>
-          <BoardRow
-            entry={entry}
-            signup={rows.signupOf(entry)}
-            context={context}
-            rank={rankOf?.(entry)}
-            isAdmin={rows.isAdmin}
-            seat={seatOf?.(entry)}
-            place={rows.placeFor(entry, context, rosterKey)}
-          />
-        </li>
-      ))}
+      {entries.map((entry) => {
+        const signup = rows.signupOf(entry);
+        const extras = signup ? rows.extrasFor(signup) : undefined;
+        return (
+          <li key={entry.signup}>
+            <BoardRow
+              entry={entry}
+              signup={signup}
+              context={context}
+              rank={rankOf?.(entry)}
+              isAdmin={rows.isAdmin}
+              seat={seatOf?.(entry)}
+              extraBadges={extras?.badges}
+              extraBadgeLabels={extras?.labels}
+              place={rows.placeFor(entry, context, rosterKey)}
+            />
+          </li>
+        );
+      })}
     </ul>
   );
 }

@@ -22,6 +22,8 @@ import type {
 } from '~/components/events/rosters.generated';
 import type { EventSignupType, EventType } from '~/components/events/schemas';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import type { ConductMemberLookup, ForecastMember } from '~/features/conduct';
+import type { ActiveRestriction } from '~/features/rsvp-restrictions';
 import type { useSignupActionMutations } from '~/hooks/useEvent';
 import { resetGameType } from '~/test-utils/gameType';
 
@@ -91,6 +93,8 @@ function renderBoard(
     placeOptions,
     event = baseEvent,
     headerActions,
+    conductMemberFor,
+    restrictionFor,
   }: {
     isAdmin?: boolean;
     signups?: EventSignupType[];
@@ -98,6 +102,8 @@ function renderBoard(
     placeOptions?: PlaceOptionsFn;
     event?: EventType;
     headerActions?: ReactNode;
+    conductMemberFor?: ConductMemberLookup;
+    restrictionFor?: (userId: number) => ActiveRestriction | undefined;
   } = {},
 ) {
   if (view instanceof Error) getView.mockRejectedValue(view);
@@ -127,6 +133,8 @@ function renderBoard(
               onPlace={onPlace}
               placeOptions={placeOptions}
               headerActions={headerActions}
+              conductMemberFor={conductMemberFor}
+              restrictionFor={restrictionFor}
             />
           </SignupActionsProvider>
         </MemoryRouter>
@@ -625,6 +633,71 @@ describe('RosterBoard', () => {
     );
     expect(rows).toHaveLength(3);
     for (const row of rows) expect(row.className).toContain('h-14');
+  });
+
+  it('puts staff badges on seated and waitlisted rows and in the row title', async () => {
+    const held = makeEntry({ status: 'pending_approval' });
+    const waiting = makeEntry({ status: 'waitlisted' });
+    const signups = [
+      makeSignup(held, {
+        unmet_requirements: ['profile_incomplete'],
+        friend_id_status: 'unconfirmed',
+      }),
+      makeSignup(waiting),
+    ];
+    const member = {
+      show_rate: 0.8,
+      status: 'ranked',
+      tier: 'require_approval',
+    } as unknown as ForecastMember;
+    renderBoard(
+      makeView({
+        rosters: [makeRoster({ key: 'main', main: [held], fill: [waiting] })],
+      }),
+      {
+        signups,
+        conductMemberFor: () => member,
+        restrictionFor: (pk) =>
+          pk === waiting.user
+            ? ({ expires_at: null } as ActiveRestriction)
+            : undefined,
+      },
+    );
+    await board();
+    const heldRow = screen.getByTestId(`board-row-${held.signup}`);
+    expect(
+      within(heldRow).getByTestId(`signup-hold-reason-${held.signup}`),
+    ).toHaveTextContent('At last check: Profile incomplete');
+    expect(
+      within(heldRow).getByTestId(
+        `signup-friend-id-unconfirmed-${held.signup}`,
+      ),
+    ).toBeTruthy();
+    expect(within(heldRow).getByTestId('conduct-badge')).toBeTruthy();
+    expect(heldRow.title).toContain('At last check: Profile incomplete');
+    expect(heldRow.title).toContain('Needs approval');
+    const waitRow = screen.getByTestId(`board-row-${waiting.signup}`);
+    expect(within(waitRow).getByTestId('rsvp-restriction-badge')).toBeTruthy();
+    expect(waitRow.title).toContain('RSVP restricted');
+    expect(waitRow.className).toContain('h-14');
+  });
+
+  it('keeps Friend ID and held-reason badges off rows for non-staff', async () => {
+    const held = makeEntry({ status: 'pending_approval' });
+    renderBoard(
+      makeView({ rosters: [makeRoster({ key: 'main', main: [held] })] }),
+      {
+        isAdmin: false,
+        signups: [makeSignup(held, { friend_id_status: 'unconfirmed' })],
+      },
+    );
+    await board();
+    expect(
+      screen.queryByTestId(`signup-hold-reason-${held.signup}`),
+    ).toBeNull();
+    expect(
+      screen.queryByTestId(`signup-friend-id-unconfirmed-${held.signup}`),
+    ).toBeNull();
   });
 });
 

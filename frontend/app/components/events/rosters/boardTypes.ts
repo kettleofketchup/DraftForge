@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import type {
   RosterEntry,
   RosterListView,
@@ -20,10 +22,14 @@ export type BoardSeatActions = {
   onHold: (roster: RosterListView) => void;
 };
 
+/** Staff badges of one row and their text for the row tooltip. */
+export type BoardRowExtras = { badges: ReactNode; labels: string[] };
+
 /** What a column needs to render its rows. */
 export type BoardRows = {
   isAdmin: boolean;
   signupOf: (entry: RosterEntry) => EventSignupType | undefined;
+  extrasFor: (signup: EventSignupType) => BoardRowExtras | undefined;
   placeFor: (
     entry: RosterEntry,
     context: BoardRowContext,

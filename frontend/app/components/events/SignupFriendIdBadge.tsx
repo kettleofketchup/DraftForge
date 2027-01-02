@@ -24,6 +24,14 @@ const FRIEND_ID_STATUS = {
   },
 } as const;
 
+export function signupFriendIdLabel(
+  signup: Pick<EventSignupType, 'friend_id_status'>,
+): string | null {
+  return signup.friend_id_status
+    ? FRIEND_ID_STATUS[signup.friend_id_status].label
+    : null;
+}
+
 export function SignupFriendIdBadge({
   signup,
 }: {

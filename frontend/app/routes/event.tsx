@@ -768,6 +768,8 @@ export default function EventPage() {
                 event={event}
                 signups={signups ?? []}
                 isAdmin={isAdmin}
+                conductMemberFor={conductMemberFor}
+                restrictionFor={restrictionFor}
                 headerActions={
                   isAdmin &&
                   staffCanPlace(event.state, event.signup_close_mode) ? (

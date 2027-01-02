@@ -5,7 +5,7 @@ import {
   SignupHistoryButton,
 } from '~/components/events/SignupHistorySheet';
 import type { EventSignupType } from '~/components/events/schemas';
-import { signupRowMmr } from '~/components/events/signupRowMmr';
+import { signupStripProfile } from '~/components/events/signupRowMmr';
 import {
   DestructiveButton,
   PrimaryButton,
@@ -16,7 +16,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '~/components/ui/tooltip';
-import type { DotaProfileData } from '~/components/user';
 import { UserEventStrip } from '~/components/user';
 import { DisplayName } from '~/components/user/avatar';
 import type { UserType } from '~/components/user/types';
@@ -90,33 +89,6 @@ function ActionButton({
   );
 }
 
-function stripProfileFor(
-  signup: EventSignupType,
-  user: UserType,
-  orgId: number | undefined,
-  gameType: ReturnType<typeof useContextGameType>,
-): DotaProfileData | null {
-  const baseProfile = signup.dota_profile as DotaProfileData | null;
-  const orgMmr = signupRowMmr(user, signup, orgId, gameType);
-  if (baseProfile) return { ...baseProfile, mmr: orgMmr };
-  if (orgMmr == null) return null;
-  return {
-    positions: {
-      pos_1: false,
-      pos_2: false,
-      pos_3: false,
-      pos_4: false,
-      pos_5: false,
-    },
-    rank_status: 'never',
-    rank_medal: null,
-    mmr: orgMmr,
-    rank_screenshot: null,
-    battlecup_screenshot: null,
-    battle_cup_tier: null,
-  } as DotaProfileData;
-}
-
 /** One signup as a strip: status badges, then staff actions from descriptors. */
 export function SignupRow({
   signup,
@@ -176,7 +148,7 @@ export function SignupRow({
         data-testid={`event-signup-row-${signup.id}`}
         className={ROW_BADGES}
         user={user}
-        dotaProfile={stripProfileFor(signup, user, orgId, gameType)}
+        dotaProfile={signupStripProfile(signup, user, orgId, gameType)}
         selfReportedRank={signup.self_reported_rank}
         contextSlot={statusSlot}
         actionSlot={actionSlot}

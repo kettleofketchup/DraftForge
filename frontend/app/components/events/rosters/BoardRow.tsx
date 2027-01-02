@@ -313,7 +313,7 @@ export function BoardRow({
             )}
             <EventStateBadge state={status} className="shrink-0" />
             {extraBadges && (
-              <span className="hidden items-center gap-1 @md:inline-flex">
+              <span className="hidden min-w-0 items-center gap-1 @sm:inline-flex">
                 {extraBadges}
               </span>
             )}

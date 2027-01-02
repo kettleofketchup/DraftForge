@@ -3,6 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useSignupRowActions } from '~/components/events/page/SignupActionsProvider';
+import {
+  SignupStaffBadges,
+  signupStaffBadgeLabels,
+  useSignupRecheck,
+} from '~/components/events/page/SignupStaffBadges';
 import type {
   RosterEntry,
   RosterListView,
@@ -10,11 +15,19 @@ import type {
   RosterView,
 } from '~/components/events/rosters.generated';
 import type { EventSignupType, EventType } from '~/components/events/schemas';
+import { signupStripProfile } from '~/components/events/signupRowMmr';
 import { staffCanPlace } from '~/components/events/useStaffPlacement';
 import { SecondaryButton } from '~/components/ui/buttons';
 import { Skeleton } from '~/components/ui/skeleton';
 import { DisplayName } from '~/components/user/avatar';
 import type { UserType } from '~/components/user/types';
+import {
+  EventStripRankBadges,
+  eventStripRankLabels,
+} from '~/components/user/UserEventStrip';
+import type { ConductMemberLookup } from '~/features/conduct';
+import type { ActiveRestriction } from '~/features/rsvp-restrictions';
+import { useContextGameType } from '~/hooks/useGameType';
 import { useResolvedUsers } from '~/hooks/useResolvedUsers';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
@@ -201,7 +214,7 @@ function useBoardSeats(
     </>
   );
 
-  return { seatActions, openGrant, dialogs };
+  return { seatActions, openGrant, dialogs, userByPk };
 }
 
 function BoardLoading() {
@@ -230,6 +243,8 @@ export function RosterBoard({
   onPlace = defaultPlace,
   placeOptions = defaultPlaceOptions,
   headerActions,
+  conductMemberFor,
+  restrictionFor,
 }: {
   event: EventType;
   /** Every signup of the event; board entries join to them by id. */
@@ -238,12 +253,26 @@ export function RosterBoard({
   onPlace?: PlaceHandler;
   placeOptions?: PlaceOptionsFn;
   headerActions?: ReactNode;
+  conductMemberFor?: ConductMemberLookup;
+  /** Org staff only: a member's active RSVP restriction. */
+  restrictionFor?: (userId: number) => ActiveRestriction | undefined;
 }) {
   const query = useRosterBoard(event.id);
   const view = query.data;
   const canPlace = staffCanPlace(event.state, event.signup_close_mode);
   const rowActions = useSignupRowActions('board');
-  const { seatActions, openGrant, dialogs } = useBoardSeats(
+  const { recheck, recheckingId } = useSignupRecheck();
+  const badgeSources = useMemo(
+    () => ({
+      isAdmin,
+      autoApprove: event.auto_approve,
+      conductMemberFor,
+      restrictionFor,
+    }),
+    [isAdmin, event.auto_approve, conductMemberFor, restrictionFor],
+  );
+  const gameType = useContextGameType();
+  const { seatActions, openGrant, dialogs, userByPk } = useBoardSeats(
     event,
     view,
     signups,
@@ -278,6 +307,38 @@ export function RosterBoard({
     return {
       isAdmin,
       signupOf: (entry: RosterEntry) => joined.get(entry.signup),
+      extrasFor: (signup: EventSignupType) => {
+        const profile = signupStripProfile(
+          signup,
+          userByPk.get(signup.user),
+          event.organization ?? undefined,
+          gameType,
+        );
+        const rank = signup.self_reported_rank;
+        const labels = [
+          ...eventStripRankLabels(profile, rank),
+          ...signupStaffBadgeLabels(signup, badgeSources),
+        ];
+        if (labels.length === 0) return undefined;
+        return {
+          labels,
+          badges: (
+            <>
+              <EventStripRankBadges
+                dotaProfile={profile}
+                selfReportedRank={rank}
+              />
+              <SignupStaffBadges
+                signup={signup}
+                sources={badgeSources}
+                onRecheck={(id) => void recheck(id)}
+                rechecking={recheckingId === signup.id}
+                compact
+              />
+            </>
+          ),
+        };
+      },
       placeFor: (
         entry: RosterEntry,
         context: BoardRowContext,
@@ -317,6 +378,12 @@ export function RosterBoard({
     openGrant,
     rowActions,
     onPlace,
+    badgeSources,
+    recheck,
+    recheckingId,
+    userByPk,
+    event.organization,
+    gameType,
   ]);
 
   if (query.isPending) return <BoardLoading />;
