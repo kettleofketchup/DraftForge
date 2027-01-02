@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { organizationQueryKey } from '~/components/organization/hooks/useOrganization';
@@ -8,6 +9,7 @@ import { SecondaryButton } from '~/components/ui/buttons';
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -29,7 +31,7 @@ import {
 
 const log = getLogger('LockedFeaturesPanel');
 
-const FEATURE_LABELS: Record<FeatureKey, string> = {
+const FEATURE_LABELS: Record<Exclude<FeatureKey, 'subdomain'>, string> = {
   conduct: 'Conduct',
   contributions: 'Contributions',
   leadership: 'Leadership',
@@ -97,7 +99,11 @@ interface LockedFeatureRowProps {
 
 function LockedFeatureRow({ orgId, row }: LockedFeatureRowProps) {
   const queryClient = useQueryClient();
-  const label = FEATURE_LABELS[row.feature];
+  const { t } = useTranslation('orgSite');
+  const label =
+    row.feature === 'subdomain'
+      ? t('feature.label')
+      : FEATURE_LABELS[row.feature];
   const form = useForm<OrgFeatureFormValues>({
     resolver: zodResolver(OrgFeatureFormSchema),
     defaultValues: { enabled: row.enabled, notes: row.notes },
@@ -147,7 +153,12 @@ function LockedFeatureRow({ orgId, row }: LockedFeatureRowProps) {
                   data-testid={`locked-feature-switch-${row.feature}`}
                 />
               </FormControl>
-              <FormLabel className="font-medium">{label}</FormLabel>
+              <div className="flex flex-col gap-1">
+                <FormLabel className="font-medium">{label}</FormLabel>
+                {row.feature === 'subdomain' && (
+                  <FormDescription>{t('feature.description')}</FormDescription>
+                )}
+              </div>
             </FormItem>
           )}
         />

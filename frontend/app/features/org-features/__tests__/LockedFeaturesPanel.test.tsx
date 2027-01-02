@@ -2,9 +2,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { I18nextProvider } from 'react-i18next';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserType } from '~/components/user/types';
+import { createI18nInstance } from '~/i18n/config';
 import { useUserStore } from '~/store/userStore';
 import { getOrgFeatures, setOrgFeature } from '../api';
 import { LockedFeaturesPanel } from '../LockedFeaturesPanel';
@@ -48,9 +50,13 @@ function renderPanel(
   qc: QueryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   }),
+  locale = 'en',
 ) {
+  const i18n = createI18nInstance(locale);
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    </I18nextProvider>
   );
   return { qc, ...render(<LockedFeaturesPanel orgId={7} />, { wrapper }) };
 }
@@ -185,6 +191,32 @@ describe('LockedFeaturesPanel', () => {
       expect(toast.success).toHaveBeenCalledWith('Conduct unlocked'),
     );
   });
+
+  it.each([
+    ['en', 'Subdomain', /its own address/],
+    ['es', 'Subdominio', /su propia dirección/],
+  ])(
+    'renders the subdomain row with a label and description in %s',
+    async (locale, label, description) => {
+      setViewer({ pk: 1, username: 'admin', is_superuser: true });
+      vi.mocked(getOrgFeatures).mockResolvedValue([
+        {
+          feature: 'subdomain',
+          enabled: false,
+          notes: '',
+          enabled_by: null,
+          enabled_at: null,
+        },
+      ]);
+      renderPanel(undefined, locale);
+      expect(
+        await screen.findByTestId('locked-feature-row-subdomain'),
+      ).toHaveTextContent(label);
+      expect(
+        screen.getByTestId('locked-feature-switch-subdomain'),
+      ).toHaveAccessibleDescription(description);
+    },
+  );
 
   it('shows an inline error when the features fetch fails', async () => {
     setViewer({ pk: 1, username: 'admin', is_superuser: true });

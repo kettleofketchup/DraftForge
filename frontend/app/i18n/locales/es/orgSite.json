@@ -1,0 +1,6 @@
+{
+  "feature": {
+    "description": "Da a la organización su propia dirección, donde solo se muestra su contenido. El propietario y los administradores eligen el nombre.",
+    "label": "Subdominio"
+  }
+}

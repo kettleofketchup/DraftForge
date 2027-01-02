@@ -1,0 +1,6 @@
+{
+  "feature": {
+    "description": "Gives the organization its own address, where only its content is shown. Its owner and admins choose the name.",
+    "label": "Subdomain"
+  }
+}
