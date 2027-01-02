@@ -92,6 +92,7 @@ export {
   useDeleteEventRepeaterMutation,
   useEventRepeater,
   useEventRepeaters,
+  useRepeaterStaffMutation,
   useRepeaterSubscriptionMutation,
   useUpdateEventRepeaterMutation,
 } from './useEventRepeaters';
@@ -130,6 +131,7 @@ export function forViewer(
   if (
     !event.user_can_manage &&
     !event.user_can_manage_event_staff &&
+    !event.user_is_series_admin_only &&
     !event.can_manage_discord_channels
   )
     return event;
@@ -137,6 +139,7 @@ export function forViewer(
     ...event,
     user_can_manage: false,
     user_can_manage_event_staff: false,
+    user_is_series_admin_only: false,
     can_manage_discord_channels: false,
   };
 }

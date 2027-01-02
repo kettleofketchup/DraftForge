@@ -3,7 +3,11 @@ import { Crown, UserPlus, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
-import type { AddMemberPayload } from '~/components/api/api';
+import type {
+  AddMemberPayload,
+  EventRepeaterType,
+  EventStaffPayload,
+} from '~/components/api/api';
 import type { EventStaffUser, EventType } from '~/components/events/schemas';
 import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
 import { Card, CardContent, CardHeader } from '~/components/ui/card';
@@ -14,7 +18,10 @@ import { UserAvatar } from '~/components/user/UserAvatar';
 import { usePointValues } from '~/features/contributions';
 import type { OrgFeatureAccess } from '~/features/org-features';
 import { useDialogOpener } from '~/hooks/useDialogOpener';
-import { useEventActionMutation } from '~/hooks/useEvent';
+import {
+  useEventActionMutation,
+  useRepeaterStaffMutation,
+} from '~/hooks/useEvent';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
 
@@ -33,9 +40,16 @@ export interface EventStaffCardProps {
   hasDiscordServer?: boolean;
 }
 
-interface StaffState {
-  host: EventStaffUser | null;
-  helpers: EventStaffUser[];
+type StaffState = Pick<EventType, 'host' | 'helpers'>;
+type StaffScope = 'event' | 'series';
+
+interface StaffCardProps extends Omit<EventStaffCardProps, 'event'> {
+  scope: StaffScope;
+  source: Pick<EventType, 'id' | 'organization' | 'host' | 'helpers'>;
+  mutation: {
+    mutateAsync: (payload: EventStaffPayload) => Promise<unknown>;
+    isPending: boolean;
+  };
 }
 
 type PickerMode = 'host' | 'helper';
@@ -47,9 +61,13 @@ function staffKey(state: StaffState): string {
   ]);
 }
 
-function logSaveFailure(eventId: number, err: unknown): void {
+function logSaveFailure(scope: StaffScope, id: number, err: unknown): void {
   const status = (err as { response?: { status?: number } })?.response?.status;
-  const context = { eventId, status, error: extractApiError(err) };
+  const context = {
+    ...(scope === 'event' ? { eventId: id } : { repeaterId: id }),
+    status,
+    error: extractApiError(err),
+  };
   if (status != null && status >= 400 && status < 500) {
     log.warn('event_staff_save_failed', context);
   } else {
@@ -98,18 +116,57 @@ function StaffRow({
   );
 }
 
-export function EventStaffCard({
-  event,
+export function EventStaffCard({ event, ...props }: EventStaffCardProps) {
+  const { setEventStaff } = useEventActionMutation(event.id);
+  return (
+    <StaffCard
+      {...props}
+      scope="event"
+      source={event}
+      mutation={setEventStaff}
+    />
+  );
+}
+
+export function SeriesStaffCard({
+  repeater,
+  isOrgAdmin,
+  hasDiscordServer,
+}: {
+  repeater: EventRepeaterType;
+  isOrgAdmin: boolean;
+  hasDiscordServer: boolean;
+}) {
+  const mutation = useRepeaterStaffMutation(repeater.id);
+  const canEdit = isOrgAdmin && repeater.user_can_manage_event_staff;
+  if (!canEdit && !repeater.host && !repeater.helpers.length) return null;
+  return (
+    <StaffCard
+      key={`${repeater.id}-${canEdit}`}
+      scope="series"
+      source={repeater}
+      mutation={mutation}
+      canEdit={canEdit}
+      hasDiscordServer={hasDiscordServer}
+      showPoints={false}
+    />
+  );
+}
+
+function StaffCard({
+  scope,
+  source,
+  mutation,
   canEdit,
   showPoints,
   pointValues,
   hasDiscordServer = false,
-}: EventStaffCardProps) {
+}: StaffCardProps) {
   const queryClient = useQueryClient();
-  const { setEventStaff } = useEventActionMutation(event.id);
+  const label = scope === 'event' ? 'Event' : 'Series';
   const server = useMemo<StaffState>(
-    () => ({ host: event.host, helpers: event.helpers }),
-    [event.host, event.helpers],
+    () => ({ host: source.host, helpers: source.helpers }),
+    [source.host, source.helpers],
   );
   const serverKey = staffKey(server);
   const [pending, setPending] = useState<StaffState>(server);
@@ -203,20 +260,23 @@ export function EventStaffCard({
       helper_ids: pending.helpers.map((h) => h.pk),
     };
     try {
-      await setEventStaff.mutateAsync(payload);
+      await mutation.mutateAsync(payload);
       setDraftConflict(false);
-      toast.success('Event staff saved');
+      toast.success(`${label} staff saved`);
     } catch (err: unknown) {
-      logSaveFailure(event.id, err);
-      toast.error(extractApiError(err) || 'Failed to save event staff');
+      logSaveFailure(scope, source.id, err);
+      toast.error(extractApiError(err) || `Failed to save ${scope} staff`);
     }
   };
 
   const empty = !pending.host && pending.helpers.length === 0;
 
   return (
-    <Card data-testid="event-staff-card">
-      <CardHeader className="flex flex-row items-center justify-between gap-2">
+    <Card
+      data-testid={`${scope}-staff-card`}
+      className={scope === 'series' ? 'mb-6' : undefined}
+    >
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">Host &amp; Helpers</h3>
         {canEdit && (
           <div className="flex flex-wrap items-center gap-2">
@@ -244,6 +304,13 @@ export function EventStaffCard({
         )}
       </CardHeader>
       <CardContent className="space-y-1">
+        {scope === 'series' && (
+          <p className="text-sm text-muted-foreground pb-2">
+            The host and helpers can manage each new scheduled or one-off event
+            in this series. Existing events and organization roles stay
+            unchanged.
+          </p>
+        )}
         {empty && (
           <p className="text-sm text-muted-foreground">
             No host or helpers assigned.
@@ -295,7 +362,7 @@ export function EventStaffCard({
               type="button"
               size="sm"
               onClick={discard}
-              disabled={setEventStaff.isPending}
+              disabled={mutation.isPending}
               data-testid="event-staff-reset-btn"
             >
               Discard
@@ -304,7 +371,7 @@ export function EventStaffCard({
               type="button"
               size="sm"
               onClick={() => void save()}
-              disabled={setEventStaff.isPending}
+              disabled={mutation.isPending}
               data-testid="event-staff-save-btn"
             >
               Save
@@ -319,8 +386,10 @@ export function EventStaffCard({
           onOpenChange={(open) => {
             if (!open) setPicker(null);
           }}
-          title={picker === 'host' ? 'Choose Event Host' : 'Add Event Helper'}
-          entityContext={{ orgId: event.organization }}
+          title={
+            picker === 'host' ? `Choose ${label} Host` : `Add ${label} Helper`
+          }
+          entityContext={{ orgId: source.organization }}
           onAdd={handlePick}
           isAdded={isPicked}
           hasDiscordServer={hasDiscordServer}

@@ -143,6 +143,7 @@ const ROW_BADGES = '[&_[data-slot=badge]]:h-5 [&_[data-slot=badge]]:py-0';
 export function EventSignupsTab({
   signups,
   isAdmin,
+  eventOnly = false,
   signupActions,
   eventId,
   orgId,
@@ -180,6 +181,7 @@ export function EventSignupsTab({
   signups: EventSignupType[];
   autoApprove?: boolean;
   isAdmin: boolean;
+  eventOnly?: boolean;
   signupActions: ReturnType<typeof useSignupActionMutations>;
   eventId?: number;
   orgId?: number;
@@ -727,6 +729,7 @@ export function EventSignupsTab({
                 />
               )}
               {isAdmin &&
+                !eventOnly &&
                 eventId != null &&
                 signup.user !== currentUserId &&
                 needsFriendId(signup, autoApprove) && (
@@ -803,7 +806,8 @@ export function EventSignupsTab({
       </div>
       <MmrApprovalModal
         signup={liveApprovalSignup}
-        open={!!approvalSignup}
+        eventOnly={eventOnly}
+        open={isAdmin && !!approvalSignup}
         onOpenChange={(open) => {
           if (!open) setApprovalSignup(null);
         }}
@@ -819,13 +823,17 @@ export function EventSignupsTab({
             (r) =>
               signupActions.approve.mutateAsync({
                 id: signupId,
-                mmr,
+                ...(mmr === undefined ? {} : { mmr }),
                 reason: r,
               }),
             { reason },
           );
           if (!success) return false;
           setApprovalSignup(null);
+          if (mmr === undefined) {
+            toast.success(`Approved ${playerName}`);
+            return true;
+          }
           if (orgId) {
             void queryClient.invalidateQueries({
               queryKey: orgUsersQueryKey(orgId),
@@ -913,7 +921,7 @@ export function EventSignupsTab({
         />
       )}
       <FriendIdDialog
-        open={!!friendIdSignup}
+        open={isAdmin && !eventOnly && !!friendIdSignup}
         onOpenChange={(open) => {
           if (!open) setFriendIdSignup(null);
         }}

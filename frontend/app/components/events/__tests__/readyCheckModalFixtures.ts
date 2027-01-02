@@ -224,6 +224,9 @@ export const baseRepeater = {
   next_event_date: null,
   subscriber_count: 0,
   is_subscribed: false,
+  host: null,
+  helpers: [],
+  user_can_manage_event_staff: false,
 } satisfies EventRepeaterType;
 
 export const baseOrgDefaults: OrgEventDefaultsType = {

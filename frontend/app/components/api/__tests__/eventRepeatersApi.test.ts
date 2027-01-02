@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
 
-vi.mock('~/components/api/axios', () => ({ default: { get } }));
+vi.mock('~/components/api/axios', () => ({ default: { get, put } }));
 
-import { getEventRepeaters } from '../eventsAPI';
+import { getEventRepeaters, setRepeaterStaff } from '../eventsAPI';
 
 const row = {
   id: 7,
@@ -25,6 +25,14 @@ const row = {
 
 beforeEach(() => {
   get.mockReset();
+});
+
+it('clears the series defaults via the dedicated staff endpoint', async () => {
+  const updated = { ...row, host: null, helpers: [] };
+  const staff = { host_id: null, helper_ids: [] };
+  put.mockResolvedValueOnce({ data: updated });
+  await expect(setRepeaterStaff(row.id, staff)).resolves.toEqual(updated);
+  expect(put).toHaveBeenCalledWith('/events/repeaters/7/staff/', staff);
 });
 
 describe('getEventRepeaters', () => {

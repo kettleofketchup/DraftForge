@@ -19,6 +19,7 @@ import { EventStateBadge } from '~/components/events';
 import { CreateSeriesEventModal } from '~/components/events/CreateSeriesEventModal';
 import { DeleteSeriesDialog } from '~/components/events/DeleteSeriesDialog';
 import { EditRepeaterModal } from '~/components/events/EditRepeaterModal';
+import { SeriesStaffCard } from '~/components/events/EventStaffCard';
 import { SubscriberList } from '~/components/events/SubscriberList';
 import {
   DAY_LABELS,
@@ -43,7 +44,10 @@ import {
   useEvents,
   useRepeaterSubscriptionMutation,
 } from '~/hooks/useEvent';
-import { useIsOrganizationStaff } from '~/hooks/usePermissions';
+import {
+  useIsOrganizationAdmin,
+  useIsOrganizationStaff,
+} from '~/hooks/usePermissions';
 import { generateMeta } from '~/lib/seo';
 import { useUserStore } from '~/store/userStore';
 import type { Route } from './+types/series';
@@ -142,6 +146,7 @@ export default function SeriesPage() {
 
   const { organization } = useOrganization(repeater?.organization);
   const isStaff = useIsOrganizationStaff(organization);
+  const isOrgAdmin = useIsOrganizationAdmin(organization);
 
   const { subscribe: subscribeMutation, unsubscribe: unsubscribeMutation } =
     useRepeaterSubscriptionMutation();
@@ -384,6 +389,12 @@ export default function SeriesPage() {
           </p>
         </div>
       )}
+
+      <SeriesStaffCard
+        repeater={repeater}
+        isOrgAdmin={isOrgAdmin}
+        hasDiscordServer={!!organization?.discord_server_id}
+      />
 
       {/* Subscriber list (staff only) */}
       {isStaff && (

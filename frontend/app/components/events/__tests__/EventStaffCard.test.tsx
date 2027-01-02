@@ -8,9 +8,15 @@ import type { OrgFeatureAccess } from '~/features/org-features';
 import { makeOrgFeatureAccess } from '~/features/org-features/__tests__/makeOrgFeatureAccess';
 import { setDisplayOrgQueryClient } from '~/lib/displayOrg';
 import type { EventType } from '../schemas';
+import { baseRepeater } from './readyCheckModalFixtures';
 
 const mutateAsync = vi.hoisted(() => vi.fn());
+const saveSeries = vi.hoisted(() => vi.fn());
 vi.mock('~/hooks/useEvent', () => ({
+  useRepeaterStaffMutation: () => ({
+    mutateAsync: saveSeries,
+    isPending: false,
+  }),
   useEventActionMutation: () => ({
     setEventStaff: { mutateAsync, isPending: false },
   }),
@@ -68,7 +74,11 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 
-import { EventStaffCard, EventStaffSection } from '../EventStaffCard';
+import {
+  EventStaffCard,
+  EventStaffSection,
+  SeriesStaffCard,
+} from '../EventStaffCard';
 
 const alice = { pk: 2, username: 'alice', nickname: null, avatarUrl: null };
 const bob = { pk: 3, username: 'bob', nickname: 'Bobby', avatarUrl: null };
@@ -99,8 +109,72 @@ function wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
   mutateAsync.mockReset();
+  saveSeries.mockReset();
   mutateAsync.mockResolvedValue(event);
   vi.mocked(getPointValues).mockClear();
+});
+
+describe('SeriesStaffCard', () => {
+  const series = { ...baseRepeater, user_can_manage_event_staff: true };
+
+  it('saves the selected host and helpers only on the series', async () => {
+    render(
+      <SeriesStaffCard repeater={series} isOrgAdmin hasDiscordServer={false} />,
+      { wrapper },
+    );
+    expect(screen.getByTestId('series-staff-card')).toHaveTextContent(
+      /new scheduled or one-off event.*existing events and organization roles stay unchanged/i,
+    );
+    fireEvent.click(screen.getByTestId('event-host-edit-btn'));
+    fireEvent.click(await screen.findByTestId('stub-pick-2'));
+    fireEvent.click(screen.getByTestId('event-helper-add-btn'));
+    fireEvent.click(await screen.findByTestId('stub-pick-9'));
+    fireEvent.click(screen.getByTestId('event-staff-save-btn'));
+    await waitFor(() =>
+      expect(saveSeries).toHaveBeenCalledWith({ host_id: 2, helper_ids: [9] }),
+    );
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])(
+    'renders assigned staff read-only if org admin is %s and the API permission is %s',
+    (admin, allowed) => {
+      render(
+        <SeriesStaffCard
+          repeater={{
+            ...series,
+            host: alice,
+            helpers: [bob],
+            user_can_manage_event_staff: allowed,
+          }}
+          isOrgAdmin={admin}
+          hasDiscordServer={false}
+        />,
+        { wrapper },
+      );
+      expect(screen.getByTestId('series-staff-card')).toHaveTextContent(
+        'alice',
+      );
+      expect(screen.queryByTestId('event-host-edit-btn')).toBeNull();
+      expect(screen.queryByTestId('event-helper-add-btn')).toBeNull();
+      expect(screen.queryByTestId('event-helper-remove-3')).toBeNull();
+    },
+  );
+
+  it('hides empty series staff from non-editors', () => {
+    render(
+      <SeriesStaffCard
+        repeater={baseRepeater}
+        isOrgAdmin={false}
+        hasDiscordServer={false}
+      />,
+      { wrapper },
+    );
+    expect(screen.queryByTestId('series-staff-card')).toBeNull();
+  });
 });
 
 describe('EventStaffCard', () => {

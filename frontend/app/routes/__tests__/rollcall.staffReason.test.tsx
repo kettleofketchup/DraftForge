@@ -248,6 +248,26 @@ it.each(['optional', 'all_staff_changes'] as const)(
   },
 );
 
+it('event-only approval keeps the reason and advances without changing MMR', async () => {
+  renderRollCall({
+    event: {
+      staff_reason_policy: 'placements',
+      user_is_series_admin_only: true,
+    },
+    signups: [signup(101, 'waitlisted'), signup(102, 'waitlisted')],
+  });
+  key('1');
+  expect(screen.queryByTestId('mmr-modal-approve')).toBeNull();
+  expect(screen.getByTestId('staff-reason-confirm')).toBeDisabled();
+  type('seat correction');
+  key('Enter', input());
+  await waitFor(() => focused(102));
+  expect(h.actions.approve.mutateAsync).toHaveBeenCalledExactlyOnceWith({
+    id: 101,
+    reason: 'seat correction',
+  });
+});
+
 it('waitlist approval recap requires and sends a placement reason', async () => {
   renderRollCall({
     event: { staff_reason_policy: 'placements' },

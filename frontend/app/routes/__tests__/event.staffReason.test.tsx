@@ -25,6 +25,7 @@ import { useUserStore } from '~/store/userStore';
 const h = vi.hoisted(() => ({
   policy: 'optional' as StaffReasonPolicy,
   manage: true,
+  eventOnly: false,
   status: 'rsvp',
   allowTransfer: false,
   state: 'signups_open',
@@ -68,6 +69,7 @@ vi.mock('~/hooks/useEvent', async (importOriginal) => ({
       state: h.state,
       allow_spot_transfer: h.allowTransfer,
       user_can_manage: h.manage,
+      user_is_series_admin_only: h.eventOnly,
       staff_reason_policy: h.policy,
     },
     isLoading: false,
@@ -84,6 +86,8 @@ vi.mock('~/hooks/useEvent', async (importOriginal) => ({
         user_data: null,
         dota_profile: null,
         status: h.status,
+        unmet_requirements:
+          h.status === 'pending_approval' ? ['steam_id_missing'] : [],
         can_void_withdrawal: h.canVoid,
         holds_seat: true,
         org_user_mmr: null,
@@ -181,11 +185,18 @@ vi.mock('~/components/user', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/components/user')>()),
   UserEventStrip: ({
     actionSlot,
+    contextSlot,
     ...rest
   }: {
     actionSlot?: ReactNode;
+    contextSlot?: ReactNode;
     'data-testid'?: string;
-  }) => <div data-testid={rest['data-testid']}>{actionSlot}</div>,
+  }) => (
+    <div data-testid={rest['data-testid']}>
+      {contextSlot}
+      {actionSlot}
+    </div>
+  ),
 }));
 vi.mock('~/components/user/AddUserModal', () => ({
   AddUserModal: ({
@@ -297,6 +308,7 @@ beforeEach(() => {
     action.mutateAsync.mockReset().mockResolvedValue({ user_data: null });
   h.policy = 'optional';
   h.manage = true;
+  h.eventOnly = false;
   h.status = 'rsvp';
   h.allowTransfer = false;
   h.state = 'signups_open';
@@ -369,6 +381,37 @@ describe('event signup staff reasons', () => {
       }),
     );
   });
+
+  it('approves an event-only placement without player profile tools or an MMR write', async () => {
+    h.eventOnly = true;
+    h.status = 'waitlisted';
+    h.policy = 'placements';
+    renderPage();
+    fireEvent.click(screen.getByTestId('approve-signup-101'));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Approve player');
+    expect(screen.queryByTestId('mmr-modal-approve')).toBeNull();
+    expect(screen.queryByTestId('proof-panel')).toBeNull();
+    expect(screen.getByTestId('staff-reason-confirm')).toBeDisabled();
+    await sendReason('seat correction');
+    await waitFor(() =>
+      expect(h.actions.approve.mutateAsync).toHaveBeenCalledExactlyOnceWith({
+        id: 101,
+        reason: 'seat correction',
+      }),
+    );
+  });
+
+  it.each([true, false])(
+    'gates setting a player’s Friend ID when event-only access is %s',
+    (eventOnly) => {
+      h.eventOnly = eventOnly;
+      h.status = 'pending_approval';
+      renderPage();
+      expect(!!screen.queryByTestId('signup-set-friend-id-101')).toBe(
+        !eventOnly,
+      );
+    },
+  );
 
   it.each(['placements', 'optional'] as const)(
     'waitlist approval recap follows %s policy',

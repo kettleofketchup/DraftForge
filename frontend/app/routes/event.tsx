@@ -180,7 +180,7 @@ export default function EventPage() {
   const { organization: eventOrg, refetch: refetchEventOrg } = useOrganization(
     event?.organization ?? undefined,
   );
-  // Permission check uses backend-derived flag (covers org staff AND league staff).
+  // Running an event does not grant organization or series permissions.
   const isAdmin = event?.user_can_manage ?? false;
   const canManageChannels = event?.can_manage_discord_channels ?? false;
   const eventOrgAccess = useOrgFeatureAccess(eventOrg ?? undefined);
@@ -729,11 +729,13 @@ export default function EventPage() {
                 />
               }
             />
-            {isAdmin && event.event_repeater && (
-              <div className="mt-4">
-                <SubscriberList repeaterId={event.event_repeater} />
-              </div>
-            )}
+            {isAdmin &&
+              !event.user_is_series_admin_only &&
+              event.event_repeater && (
+                <div className="mt-4">
+                  <SubscriberList repeaterId={event.event_repeater} />
+                </div>
+              )}
           </TabsContent>
 
           <TabsContent value="signups">
@@ -744,6 +746,7 @@ export default function EventPage() {
               spotTransfer={spotTransfer}
               autoApprove={event.auto_approve}
               isAdmin={isAdmin}
+              eventOnly={event.user_is_series_admin_only}
               signupActions={signupActions}
               organization={eventOrg}
               currentUserId={currentUser?.pk}
@@ -765,6 +768,7 @@ export default function EventPage() {
               signups={tentativeSignups}
               spotTransfer={spotTransfer}
               isAdmin={isAdmin}
+              eventOnly={event.user_is_series_admin_only}
               signupActions={signupActions}
               organization={eventOrg}
               currentUserId={currentUser?.pk}
@@ -784,6 +788,7 @@ export default function EventPage() {
               rosters={event.rosters ?? []}
               spotTransfer={spotTransfer}
               isAdmin={isAdmin}
+              eventOnly={event.user_is_series_admin_only}
               signupActions={signupActions}
               organization={eventOrg}
               currentUserId={currentUser?.pk}
@@ -801,6 +806,7 @@ export default function EventPage() {
             <EventSignupsTab
               signups={removedSignups}
               isAdmin={isAdmin}
+              eventOnly={event.user_is_series_admin_only}
               signupActions={signupActions}
               organization={eventOrg}
               currentUserId={currentUser?.pk}
@@ -847,11 +853,13 @@ export default function EventPage() {
         }}
       />
 
-      <EditEventModal
-        event={event}
-        open={showEditModal}
-        onOpenChange={setShowEditModal}
-      />
+      {isAdmin && !event.user_is_series_admin_only && (
+        <EditEventModal
+          event={event}
+          open={showEditModal}
+          onOpenChange={setShowEditModal}
+        />
+      )}
 
       <ConfirmDialog
         open={showRollCallConfirm}

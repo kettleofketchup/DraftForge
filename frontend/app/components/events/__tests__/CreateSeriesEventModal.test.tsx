@@ -181,6 +181,9 @@ const repeater = {
   next_event_date: null,
   subscriber_count: 3,
   is_subscribed: false,
+  host: null,
+  helpers: [],
+  user_can_manage_event_staff: false,
 } satisfies EventRepeaterType;
 
 function renderModal() {

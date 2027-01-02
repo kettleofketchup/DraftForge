@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   createEvent: vi.fn(),
   createEventRepeater: vi.fn(),
   deleteEventRepeater: vi.fn(),
+  setRepeaterStaff: vi.fn(),
   subscribeToRepeater: vi.fn(),
   unsubscribeFromRepeater: vi.fn(),
   updateEventRepeater: vi.fn(),
@@ -24,6 +25,7 @@ import {
   useCreateEventMutation,
   useCreateEventRepeaterMutation,
   useDeleteEventRepeaterMutation,
+  useRepeaterStaffMutation,
   useRepeaterSubscriptionMutation,
   useUpdateEventRepeaterMutation,
 } from '../useEvent';
@@ -64,6 +66,21 @@ beforeEach(() => {
 });
 
 describe('repeater mutations', () => {
+  it('updates only this series detail when the host and helpers change', async () => {
+    const { client, wrapper } = setup();
+    const updated = { id: REPEATER, host: { pk: 4 }, helpers: [] };
+    api.setRepeaterStaff.mockResolvedValue(updated);
+    const { result } = renderHook(() => useRepeaterStaffMutation(REPEATER), {
+      wrapper,
+    });
+    const staff = { host_id: 4, helper_ids: [] };
+    await act(() => result.current.mutateAsync(staff));
+    expect(api.setRepeaterStaff).toHaveBeenCalledWith(REPEATER, staff);
+    expect(client.getQueryData(KEYS.detail)).toEqual(updated);
+    expect(client.getQueryData(KEYS.otherDetail)).toEqual({});
+    expect(isStale(client, KEYS.seriesEvents)).toBe(false);
+  });
+
   it('subscribe refreshes every series view for that repeater', async () => {
     const { client, wrapper } = setup();
     const { result } = renderHook(() => useRepeaterSubscriptionMutation(), {
