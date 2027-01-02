@@ -28,9 +28,9 @@ class MovedSlice:
     # None when no models moved or the 0.24.0 squash removed the move migration.
     move_migration: tuple[str, str] | None
     cached_labels: frozenset[str]
-    # None: every import of new_app is a back-edge. A non-empty set: only these
-    # modules. frozenset(): no back-edge accounting (package-only targets only);
-    # re-exporting a moved name through source_app is then a violation.
+    # None: every import of new_app is a back-edge. Otherwise (package-only
+    # targets only) just imports of these modules are; frozenset() means none,
+    # and re-exporting a moved name through source_app is a violation.
     back_edge_modules: frozenset[str] | None = None
 
 
