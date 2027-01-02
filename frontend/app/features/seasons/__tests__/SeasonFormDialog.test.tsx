@@ -178,6 +178,16 @@ describe('SeasonFormDialog', () => {
     expect(screen.getByTestId('season-form-format')).toBeEnabled();
   });
 
+  it('renders the form pickers with the brand select trigger', () => {
+    renderForm({ kind: 'edit', season: seasonDetail({ status: 'draft' }) });
+    expect(screen.getByTestId('season-form-format')).toHaveClass(
+      'bg-brand-control',
+    );
+    expect(screen.getByTestId('season-form-timezone')).toHaveClass(
+      'bg-brand-control',
+    );
+  });
+
   it('locks the format during registration once teams are approved', () => {
     renderForm({
       kind: 'edit',

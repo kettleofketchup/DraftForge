@@ -20,33 +20,11 @@ export const SEASON_STATUS_LABELS: Record<SeasonStatus, string> = {
   cancelled: 'Cancelled',
 };
 
-export type BadgeVariant = 'default' | 'secondary' | 'destructive' | 'outline';
-
-export const SEASON_STATUS_VARIANT: Record<SeasonStatus, BadgeVariant> = {
-  draft: 'outline',
-  registration_open: 'default',
-  registration_closed: 'secondary',
-  regular_season: 'default',
-  playoffs: 'default',
-  completed: 'secondary',
-  cancelled: 'destructive',
-};
-
 export const TEAM_STATUS_LABELS: Record<SeasonTeamOut['status'], string> = {
   pending: 'Pending',
   approved: 'Approved',
   rejected: 'Rejected',
   withdrawn: 'Withdrawn',
-};
-
-export const TEAM_STATUS_VARIANT: Record<
-  SeasonTeamOut['status'],
-  BadgeVariant
-> = {
-  pending: 'outline',
-  approved: 'secondary',
-  rejected: 'destructive',
-  withdrawn: 'outline',
 };
 
 export const MATCH_STATUS_LABELS: Record<MatchStatus, string> = {

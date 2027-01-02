@@ -1,7 +1,7 @@
 import { Lock } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Badge } from '~/components/ui/badge';
+import { RosterStatusBadge } from '~/components/team/manage/RosterStatusBadge';
 import { RemoveIconButton, SecondaryButton } from '~/components/ui/buttons';
 import { ConfirmDialog, FormDialog } from '~/components/ui/dialogs';
 import { Input } from '~/components/ui/input';
@@ -28,6 +28,7 @@ import { EligibleUserPicker } from './EligibleUserPicker';
 import { MmrCapSummary } from './MmrCapSummary';
 import { RoleSelect } from './RoleSelect';
 import { DELETED_USER, MemberMmr, RosterList } from './RosterList';
+import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 export const REAPPROVAL_WARNING =
   'The team is approved. Changing it sends it back to a league admin for approval.';
@@ -65,14 +66,14 @@ export function RosterEditor({ season, team }: Props) {
   if (locked) {
     return (
       <div className="flex flex-col gap-2" data-testid="season-roster-editor">
-        <Badge
-          variant="outline"
+        <SeasonStatusBadge
+          kind="role"
+          status="roster_locked"
           className="w-fit gap-1"
           data-testid="season-roster-lock"
         >
-          <Lock className="h-3 w-3" />
-          Roster locked
-        </Badge>
+          <Lock className="size-3" aria-hidden />
+        </SeasonStatusBadge>
         <p className="text-sm text-muted-foreground">
           Ask a league admin for roster changes.
         </p>
@@ -193,7 +194,7 @@ export function RosterEditor({ season, team }: Props) {
                   fallbackName={user ? undefined : DELETED_USER}
                 />
                 <span className="min-w-0 truncate">{label}</span>
-                {isCaptain && <Badge variant="secondary">Captain</Badge>}
+                {isCaptain && <RosterStatusBadge status="captain" />}
                 <MemberMmr
                   member={member}
                   playerCap={team.player_mmr_cap}
@@ -307,7 +308,7 @@ export function RosterEditor({ season, team }: Props) {
               data-testid="season-team-rename-name"
             />
             {nameError && (
-              <p className="text-sm text-destructive" role="alert">
+              <p className="text-sm text-error" role="alert">
                 {nameError}
               </p>
             )}

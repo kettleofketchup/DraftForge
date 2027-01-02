@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { MmrRequestsTab, useMmrPendingCount } from '~/features/mmr-requests';
 import { SeasonsTab } from '~/features/seasons';
 import { memberCountDisplay } from '~/lib/memberCountDisplay';
+import { cn } from '~/lib/utils';
 import { useLeagueStore } from '~/store/leagueStore';
 import type { LeagueType } from './schemas';
 import { InfoTab } from './tabs/InfoTab';
@@ -73,7 +74,7 @@ export const LeagueTabs: React.FC<Props> = ({
 
   return (
     <Tabs value={activeTab} onValueChange={onTabChange} className="w-full">
-      <TabsList className={`hidden md:grid w-full ${GRID_COLS[tabCount]}`}>
+      <TabsList className={cn('hidden w-full md:grid', GRID_COLS[tabCount])}>
         <TabsTrigger value="info" data-testid="league-tab-info">
           Info
         </TabsTrigger>
@@ -82,7 +83,7 @@ export const LeagueTabs: React.FC<Props> = ({
         </TabsTrigger>
         {canViewMembers && (
           <TabsTrigger value="users" data-testid="league-tab-users">
-            <Users className="w-4 h-4 mr-2" />
+            <Users className="mr-2 size-4" aria-hidden />
             Users ({userCountDisplay})
           </TabsTrigger>
         )}
@@ -99,7 +100,7 @@ export const LeagueTabs: React.FC<Props> = ({
             value="mmr-requests"
             data-testid="league-tab-mmr-requests"
           >
-            <BadgeCheck className="w-4 h-4 mr-2" />
+            <BadgeCheck className="mr-2 size-4" aria-hidden />
             MMR requests
             {mmrPendingCount > 0 && (
               <Badge

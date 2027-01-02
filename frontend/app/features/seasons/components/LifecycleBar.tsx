@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Badge } from '~/components/ui/badge';
-import { DestructiveButton, PrimaryButton } from '~/components/ui/buttons';
+import {
+  DestructiveButton,
+  PrimaryButton,
+  SecondaryButton,
+} from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs';
-import { SEASON_STATUS_LABELS, SEASON_STATUS_VARIANT } from '../format';
+import { SEASON_STATUS_LABELS } from '../format';
 import { toastSeasonError, useTransitionSeason } from '../mutations';
 import { allowedTransitions } from '../permissions';
 import type { SeasonDetail, SeasonStatus } from '../schemas';
+import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 interface TransitionCopy {
   label: string;
@@ -56,6 +60,34 @@ export const TRANSITION_COPY: Record<SeasonStatus, TransitionCopy> = {
   },
 };
 
+export const LIFECYCLE_ORDER: readonly SeasonStatus[] = [
+  'draft',
+  'registration_open',
+  'registration_closed',
+  'regular_season',
+  'playoffs',
+  'completed',
+];
+
+export type TransitionButtonKind = 'primary' | 'secondary' | 'destructive';
+
+export function transitionButton(
+  from: SeasonStatus,
+  to: SeasonStatus,
+): TransitionButtonKind {
+  if (to === 'cancelled') return 'destructive';
+  if (LIFECYCLE_ORDER.indexOf(to) < LIFECYCLE_ORDER.indexOf(from)) {
+    return 'secondary';
+  }
+  return 'primary';
+}
+
+const TRANSITION_BUTTONS = {
+  primary: PrimaryButton,
+  secondary: SecondaryButton,
+  destructive: DestructiveButton,
+} as const;
+
 interface Props {
   season: SeasonDetail;
 }
@@ -87,28 +119,26 @@ export function LifecycleBar({ season }: Props) {
     >
       <div className="flex items-center gap-2">
         <span className="text-sm text-muted-foreground">Status</span>
-        <Badge
-          variant={SEASON_STATUS_VARIANT[season.status]}
+        <SeasonStatusBadge
+          kind="season"
+          status={season.status}
           data-testid="season-lifecycle-status"
-        >
-          {SEASON_STATUS_LABELS[season.status]}
-        </Badge>
+        />
       </div>
       {next.length > 0 && (
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {next.map((to) => {
-            const Button = TRANSITION_COPY[to].destructive
-              ? DestructiveButton
-              : PrimaryButton;
+            const ActionButton =
+              TRANSITION_BUTTONS[transitionButton(season.status, to)];
             return (
-              <Button
+              <ActionButton
                 key={to}
                 size="sm"
                 onClick={() => setTarget(to)}
                 data-testid={`season-transition-${to}`}
               >
                 {TRANSITION_COPY[to].label}
-              </Button>
+              </ActionButton>
             );
           })}
         </div>

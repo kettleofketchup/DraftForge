@@ -39,6 +39,23 @@ describe('SeasonHeader', () => {
       'Sun 19:00 (America/New_York)',
     );
   });
+  it('renders the lifecycle pill with the brand tone', () => {
+    render(
+      <MemoryRouter>
+        <SeasonHeader
+          season={seasonDetail({ status: 'regular_season' })}
+          league={{
+            pk: 3,
+            name: 'Weekend League',
+            organization: { pk: 2, name: 'Dota Org' },
+          }}
+        />
+      </MemoryRouter>,
+    );
+    const pill = screen.getByTestId('season-status');
+    expect(pill).toHaveTextContent('Regular season');
+    expect(pill).toHaveClass('text-primary');
+  });
 });
 
 describe('seasonPermissions', () => {

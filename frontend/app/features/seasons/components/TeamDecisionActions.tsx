@@ -123,6 +123,7 @@ export function useTeamDecisionActions(
     {
       key: 'approve',
       label: 'Approve',
+      tone: 'confirm',
       visible: (t) => canDecide && t.status === 'pending',
       onSelect: (t) => {
         setOverrideCap(null);

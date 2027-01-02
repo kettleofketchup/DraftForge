@@ -1,8 +1,12 @@
+import { RosterStatusBadge } from '~/components/team/manage/RosterStatusBadge';
 import { Badge } from '~/components/ui/badge';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import { cn } from '~/lib/utils';
 import type { MemberOut, SeasonTeamOut } from '../schemas';
+import { TONE_CLASS } from '../statusTone';
 import { MmrCapSummary } from './MmrCapSummary';
+import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 interface Props {
   members: MemberOut[] | null;
@@ -32,7 +36,8 @@ export function MemberMmr({
       <span className="ml-auto flex shrink-0 items-center gap-2">
         {playerCap !== null && mmr > playerCap && (
           <Badge
-            variant="destructive"
+            variant="outline"
+            className={TONE_CLASS.error}
             data-testid={`roster-member-over-cap-${pk}`}
           >
             Above cap
@@ -51,7 +56,7 @@ export function MemberMmr({
   return (
     <Badge
       variant="outline"
-      className="ml-auto text-muted-foreground"
+      className={cn('ml-auto', TONE_CLASS.muted)}
       data-testid={`${testIdPrefix}-member-no-mmr-${pk}`}
     >
       No MMR
@@ -98,9 +103,9 @@ export function RosterList({
             <span className="min-w-0 truncate">
               {user ? DisplayName(user) : DELETED_USER}
             </span>
-            {isCaptain && <Badge variant="secondary">Captain</Badge>}
+            {isCaptain && <RosterStatusBadge status="captain" />}
             {member.role === 'substitute' && (
-              <Badge variant="outline">Substitute</Badge>
+              <SeasonStatusBadge kind="role" status="substitute" />
             )}
             <MemberMmr
               member={member}

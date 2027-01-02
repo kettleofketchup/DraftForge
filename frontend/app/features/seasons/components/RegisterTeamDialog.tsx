@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Badge } from '~/components/ui/badge';
+import { RosterStatusBadge } from '~/components/team/manage/RosterStatusBadge';
 import { RemoveIconButton } from '~/components/ui/buttons';
 import { FormDialog } from '~/components/ui/dialogs';
 import { Input } from '~/components/ui/input';
@@ -103,7 +103,7 @@ export function RegisterTeamDialog({
             data-testid="season-register-name"
           />
           {error && (
-            <p className="text-sm text-destructive" role="alert">
+            <p className="text-sm text-error" role="alert">
               {error}
             </p>
           )}
@@ -131,7 +131,7 @@ export function RegisterTeamDialog({
             >
               <UserAvatar user={me} size="sm" border="captain" />
               <span className="min-w-0 truncate">{DisplayName(me)}</span>
-              <Badge variant="secondary">Captain</Badge>
+              <RosterStatusBadge status="captain" />
             </li>
             {picked.map((p) => (
               <li

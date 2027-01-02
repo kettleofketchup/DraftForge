@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDivision, updateDivision } from '../api';
@@ -85,6 +86,13 @@ describe('DivisionsSection', () => {
     );
   });
 
+  it('renders the default division pill in the muted tone', () => {
+    renderSection(seasonDetail({ status: 'draft' }));
+    expect(
+      within(screen.getByTestId('season-division-11')).getByText('Default'),
+    ).toHaveClass('text-muted-foreground');
+  });
+
   it('renames a division and refuses an empty name', async () => {
     renderSection(seasonDetail({ status: 'draft' }));
     fireEvent.click(screen.getByTestId('division-edit-11'));
@@ -106,6 +114,15 @@ describe('DivisionsSection', () => {
     );
     expect(screen.getByTestId('season-division-assign-1')).toBeEnabled();
     expect(screen.queryByTestId('season-division-assign-2')).toBeNull();
+  });
+
+  it('renders the division picker with the brand select trigger', () => {
+    renderSection(
+      seasonDetail({ status: 'registration_open', divisions: TWO_DIVISIONS }),
+    );
+    expect(screen.getByTestId('season-division-assign-1')).toHaveClass(
+      'bg-brand-control',
+    );
   });
 
   it('disables add, rename and assign once the schedule exists', () => {

@@ -115,11 +115,34 @@ describe('RosterEditor', () => {
     expect(screen.queryByTestId('season-team-rename')).toBeNull();
   });
 
+  it('renders the lock pill in the muted tone', () => {
+    renderEditor(team('approved'), true);
+    expect(screen.getByTestId('season-roster-lock')).toHaveClass(
+      'text-muted-foreground',
+    );
+  });
+
+  it('marks the captain with the shared roster badge', () => {
+    renderEditor(team('pending'));
+    expect(screen.getByTestId('roster-status-captain')).toHaveTextContent(
+      'Captain',
+    );
+  });
+
   it('never offers removing the captain', () => {
     renderEditor(team('pending'));
     expect(screen.queryByTestId('season-roster-remove-20')).toBeNull();
     expect(screen.queryByTestId('season-roster-role-20')).toBeNull();
     expect(screen.getByTestId('season-roster-remove-21')).toBeInTheDocument();
+  });
+
+  it('renders the role picker with the brand select trigger', () => {
+    renderEditor(team('pending'));
+    expect(screen.getByTestId('season-roster-role-21')).toHaveClass(
+      'bg-brand-control',
+      'w-full',
+      'sm:w-36',
+    );
   });
 
   it('changes a pending team without a confirm step', async () => {

@@ -76,6 +76,15 @@ describe('LeagueTabs seasons tab', () => {
     expect(screen.queryByTestId('league-tab-seasons')).toBeNull();
   });
 
+  it('sizes tab icons with size-4 and hides them from assistive tech', () => {
+    renderTabs(true, true);
+    for (const id of ['league-tab-users', 'league-tab-mmr-requests']) {
+      const icon = screen.getByTestId(id).querySelector('svg');
+      expect(icon).toHaveClass('size-4');
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+    }
+  });
+
   it('renders the seasons panel on the active tab', () => {
     renderTabs(true, false, 'seasons');
     expect(

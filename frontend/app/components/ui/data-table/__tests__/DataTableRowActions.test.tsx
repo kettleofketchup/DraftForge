@@ -161,6 +161,70 @@ describe('DataTableRowActions inline from a breakpoint', () => {
     expect(drop.parentElement).toHaveAccessibleDescription('Needs one member');
   });
 
+  it('renders a confirm-tone action green and a default action neutral', () => {
+    restore = setViewportWidth(1280);
+    renderActions(
+      [
+        {
+          key: 'ok',
+          label: 'Confirm',
+          onSelect: vi.fn(),
+          tone: 'confirm',
+          testId: 'ok-1',
+        },
+        ...actions(),
+      ],
+      { inlineFrom: 'md' },
+    );
+    expect(screen.getByTestId('ok-1')).toHaveClass('bg-success-fill/45');
+    const edit = screen.getByTestId('edit-1');
+    expect(edit).not.toHaveClass('bg-success-fill/45');
+    expect(edit).not.toHaveClass('bg-destructive-fill/60');
+  });
+
+  it('keeps the confirm tone on a disabled action with a hint', () => {
+    restore = setViewportWidth(1280);
+    renderActions(
+      [
+        {
+          key: 'ok',
+          label: 'Confirm',
+          onSelect: vi.fn(),
+          tone: 'confirm',
+          disabled: true,
+          hint: 'h',
+          testId: 'ok-1',
+        },
+      ],
+      { inlineFrom: 'md' },
+    );
+    const ok = screen.getByTestId('ok-1');
+    expect(ok).toBeDisabled();
+    expect(ok).toHaveClass('bg-success-fill/45');
+    expect(ok.parentElement).toHaveAccessibleDescription('h');
+  });
+
+  it('renders a confirm-tone action as a plain menu item below the breakpoint', () => {
+    restore = setViewportWidth(390);
+    renderActions(
+      [
+        {
+          key: 'ok',
+          label: 'Confirm',
+          onSelect: vi.fn(),
+          tone: 'confirm',
+          testId: 'ok-1',
+        },
+      ],
+      { inlineFrom: 'md' },
+    );
+    openMenu();
+    const item = screen.getByTestId('ok-1');
+    expect(item).toHaveAttribute('role', 'menuitem');
+    expect(item).toHaveTextContent('Confirm');
+    expect(item).toHaveClass('text-foreground');
+  });
+
   it('disables every inline button', () => {
     restore = setViewportWidth(1280);
     renderActions(actions(), { inlineFrom: 'md', disabled: true });

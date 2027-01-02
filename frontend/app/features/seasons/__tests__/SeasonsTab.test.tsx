@@ -14,6 +14,10 @@ function renderTab(body: SeasonListOut) {
   vi.mocked(getLeagueSeasons).mockResolvedValue(
     SeasonListOutSchema.parse(body),
   );
+  return mount();
+}
+
+function mount() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -91,5 +95,19 @@ describe('SeasonsTab', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /manage/i })).toBeNull();
     expect(screen.queryByRole('link', { name: /manage/i })).toBeNull();
+  });
+
+  it('shows an accessible spinner while loading', () => {
+    vi.mocked(getLeagueSeasons).mockReturnValue(new Promise(() => {}));
+    mount();
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
+  });
+
+  it('announces a load failure in the error tone', async () => {
+    vi.mocked(getLeagueSeasons).mockRejectedValue(new Error('boom'));
+    mount();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not load seasons.');
+    expect(alert).toHaveClass('text-error');
   });
 });

@@ -1,18 +1,12 @@
 import type { ReactNode } from 'react';
-import { Badge } from '~/components/ui/badge';
 import {
   EntityBreadcrumb,
   type BreadcrumbSegment,
 } from '~/components/ui/entity-breadcrumb';
 import { EntityIcon } from '~/components/ui/entity-icons';
-import {
-  formatDescription,
-  SEASON_STATUS_LABELS,
-  SEASON_STATUS_VARIANT,
-  seasonTitle,
-  weeklySlotLabel,
-} from '../format';
+import { formatDescription, seasonTitle, weeklySlotLabel } from '../format';
 import type { SeasonDetail } from '../schemas';
+import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 export interface SeasonHeaderLeague {
   pk?: number;
@@ -62,12 +56,11 @@ export function SeasonHeader({ season, league, actions }: Props) {
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <Badge
-              variant={SEASON_STATUS_VARIANT[season.status]}
+            <SeasonStatusBadge
+              kind="season"
+              status={season.status}
               data-testid="season-status"
-            >
-              {SEASON_STATUS_LABELS[season.status]}
-            </Badge>
+            />
             <span>{formatDescription(season)}</span>
             <span aria-hidden>·</span>
             <span>Matches {weeklySlotLabel(season)}</span>

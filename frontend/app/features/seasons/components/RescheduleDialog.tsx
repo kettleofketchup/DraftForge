@@ -99,7 +99,7 @@ export function RescheduleDialog({ season, match, onOpenChange }: Props) {
             : `Times are in ${tz}.`}
         </p>
         {error && (
-          <p className="text-sm text-destructive" role="alert">
+          <p className="text-sm text-error" role="alert">
             {error}
           </p>
         )}

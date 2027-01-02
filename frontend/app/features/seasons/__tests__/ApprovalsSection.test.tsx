@@ -75,6 +75,13 @@ describe('ApprovalsSection', () => {
     );
   });
 
+  it('tones Approve green', () => {
+    renderSection([seasonTeam(3, { status: 'pending' })]);
+    expect(screen.getByTestId('season-approval-approve-3')).toHaveClass(
+      'bg-success-fill/45',
+    );
+  });
+
   it('shows no overage or player line when under the cap without a player cap', () => {
     renderSection([
       seasonTeam(4, {

@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { Spinner } from '~/components/ui/spinner';
 import { useLeagueSeasons } from '../queries';
 import { NewSeasonButton } from './NewSeasonButton';
 import { SeasonListRow } from './SeasonListRow';
@@ -15,13 +15,13 @@ export function SeasonsTab({ leagueId, leagueTimezone = 'UTC' }: Props) {
   if (isLoading) {
     return (
       <div className="flex justify-center py-8">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        <Spinner className="size-6 text-muted-foreground" />
       </div>
     );
   }
   if (isError || !data) {
     return (
-      <p className="py-8 text-center text-destructive">
+      <p className="py-8 text-center text-error" role="alert">
         Could not load seasons.
       </p>
     );

@@ -1,6 +1,7 @@
 import { Badge } from '~/components/ui/badge';
 import { playerAboveMmrCap, totalMmrOverBy } from '../format';
 import type { SeasonTeamOut } from '../schemas';
+import { TONE_CLASS } from '../statusTone';
 
 interface Props {
   team: SeasonTeamOut;
@@ -45,7 +46,9 @@ export function MmrCapSummary({ team, testIdPrefix }: Props) {
           >
             {total}
             {overBy !== null && (
-              <Badge variant="destructive">Over by {overBy}</Badge>
+              <Badge variant="outline" className={TONE_CLASS.error}>
+                Over by {overBy}
+              </Badge>
             )}
           </span>
         )}
@@ -57,7 +60,9 @@ export function MmrCapSummary({ team, testIdPrefix }: Props) {
           >
             {player}
             {playerOver && (
-              <Badge variant="destructive">Player above cap</Badge>
+              <Badge variant="outline" className={TONE_CLASS.error}>
+                Player above cap
+              </Badge>
             )}
           </span>
         )}

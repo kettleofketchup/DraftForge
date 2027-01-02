@@ -1,6 +1,6 @@
-import { Badge } from '~/components/ui/badge';
 import type { AppColumnDef } from '~/components/ui/data-table';
 import type { StandingsRowOut, Tiebreaker } from '../schemas';
+import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 export type StandingsColumnId =
   | 'rank'
@@ -92,7 +92,9 @@ export function makeStandingsColumns({
               >
                 {r.team.name}
               </span>
-              {r.withdrawn && <Badge variant="outline">Withdrawn</Badge>}
+              {r.withdrawn && (
+                <SeasonStatusBadge kind="role" status="withdrawn" />
+              )}
             </span>
             <span
               className="text-xs text-muted-foreground sm:hidden"

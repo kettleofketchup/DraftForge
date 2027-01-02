@@ -106,7 +106,7 @@ export function ReportResponseActions({ season, match }: Props) {
                 data-testid="season-dispute-reason"
               />
               {error && (
-                <p className="text-sm text-destructive" role="alert">
+                <p className="text-sm text-error" role="alert">
                   {error}
                 </p>
               )}

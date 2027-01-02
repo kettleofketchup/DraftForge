@@ -21,7 +21,7 @@ export function NewSeasonButton({ leagueId, leagueTimezone }: Props) {
         onClick={() => setOpen(true)}
         data-testid="season-new"
       >
-        <Plus className="mr-1 h-4 w-4" />
+        <Plus aria-hidden />
         New season
       </PrimaryButton>
       {open && (

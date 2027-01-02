@@ -3,6 +3,13 @@ import type { ReactNode } from 'react';
 import { useForm, type Control, type FieldPath } from 'react-hook-form';
 import { toast } from 'sonner';
 import { DAY_LABELS } from '~/components/events/schemas';
+import {
+  BrandSelect,
+  BrandSelectContent,
+  BrandSelectItem,
+  BrandSelectTrigger,
+  SelectValue,
+} from '~/components/ui/brand-select';
 import { FormDialog } from '~/components/ui/dialogs';
 import {
   Form,
@@ -14,13 +21,6 @@ import {
   FormMessage,
 } from '~/components/ui/form';
 import { Input } from '~/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '~/components/ui/select';
 import { Textarea } from '~/components/ui/textarea';
 import { EVENT_TIMEZONES, formatTimezoneLabel } from '~/lib/timezones';
 import { FORMAT_LABELS, POINTS_MODEL_LABELS } from '../format';
@@ -155,31 +155,31 @@ function ChoiceField({
       render={({ field }) => (
         <FormItem>
           <FormLabel>{label}</FormLabel>
-          <Select
+          <BrandSelect
             value={String(field.value)}
             onValueChange={(v) => field.onChange(parse(v))}
             disabled={!!locked}
           >
             <FormControl>
-              <SelectTrigger
+              <BrandSelectTrigger
                 className="w-full"
                 data-testid={`season-form-${name}`}
               >
                 <SelectValue />
-              </SelectTrigger>
+              </BrandSelectTrigger>
             </FormControl>
-            <SelectContent>
+            <BrandSelectContent>
               {options.map((o) => (
-                <SelectItem
+                <BrandSelectItem
                   key={o.value}
                   value={o.value}
                   data-testid={`season-form-${name}-option-${o.value}`}
                 >
                   {o.label}
-                </SelectItem>
+                </BrandSelectItem>
               ))}
-            </SelectContent>
-          </Select>
+            </BrandSelectContent>
+          </BrandSelect>
           {(locked ?? hint) && (
             <FormDescription>{locked ?? hint}</FormDescription>
           )}
@@ -295,27 +295,27 @@ export function SeasonFormDialog({ open, onOpenChange, mode, onSaved }: Props) {
             render={({ field }) => (
               <FormItem className="sm:col-span-2">
                 <FormLabel>Timezone</FormLabel>
-                <Select
+                <BrandSelect
                   value={field.value}
                   onValueChange={field.onChange}
                   disabled={!!lockHint('timezone')}
                 >
                   <FormControl>
-                    <SelectTrigger
+                    <BrandSelectTrigger
                       className="w-full"
                       data-testid="season-form-timezone"
                     >
                       <SelectValue />
-                    </SelectTrigger>
+                    </BrandSelectTrigger>
                   </FormControl>
-                  <SelectContent>
+                  <BrandSelectContent>
                     {timezones.map((tz) => (
-                      <SelectItem key={tz} value={tz}>
+                      <BrandSelectItem key={tz} value={tz}>
                         {formatTimezoneLabel(tz)}
-                      </SelectItem>
+                      </BrandSelectItem>
                     ))}
-                  </SelectContent>
-                </Select>
+                  </BrandSelectContent>
+                </BrandSelect>
                 <FormDescription>
                   {lockHint('timezone') ??
                     'Dates and the weekly match slot use this timezone.'}

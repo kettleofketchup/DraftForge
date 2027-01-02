@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { transitionSeason } from '../api';
-import { LifecycleBar } from '../components/LifecycleBar';
+import { LifecycleBar, transitionButton } from '../components/LifecycleBar';
 import { allowedTransitions } from '../permissions';
 import type { SeasonDetail } from '../schemas';
 import { seasonDetail } from './fixtures';
@@ -61,6 +61,63 @@ describe('allowedTransitions', () => {
   });
 });
 
+describe('transitionButton', () => {
+  it('makes forward steps primary, backward secondary, cancel destructive', () => {
+    expect(transitionButton('registration_closed', 'registration_open')).toBe(
+      'secondary',
+    );
+    expect(transitionButton('registration_closed', 'regular_season')).toBe(
+      'primary',
+    );
+    expect(transitionButton('registration_open', 'cancelled')).toBe(
+      'destructive',
+    );
+    expect(transitionButton('regular_season', 'completed')).toBe('primary');
+    expect(transitionButton('registration_open', 'draft')).toBe('secondary');
+  });
+});
+
+describe('LifecycleBar button kinds', () => {
+  it('reopening registration is secondary when closed', () => {
+    renderBar(seasonDetail({ status: 'registration_closed' }));
+    expect(
+      screen.getByTestId('season-transition-registration_open').className,
+    ).toContain('bg-brand-secondary');
+    expect(
+      screen.getByTestId('season-transition-regular_season').className,
+    ).toContain('--brand-gradient');
+    expect(
+      screen.getByTestId('season-transition-cancelled').className,
+    ).toContain('bg-brand-error-action');
+  });
+
+  it.each([
+    [0, 'completed', 'playoffs'],
+    [4, 'playoffs', 'completed'],
+  ] as const)(
+    'regular season with playoff_size %i: %s primary, cancel destructive',
+    (playoffSize, forward, absent) => {
+      renderBar(
+        seasonDetail({ status: 'regular_season', playoff_size: playoffSize }),
+      );
+      expect(
+        screen.getByTestId(`season-transition-${forward}`).className,
+      ).toContain('--brand-gradient');
+      expect(
+        screen.getByTestId('season-transition-cancelled').className,
+      ).toContain('bg-brand-error-action');
+      expect(
+        screen.queryByTestId(`season-transition-${absent}`),
+      ).not.toBeInTheDocument();
+      for (const b of screen.queryAllByTestId(
+        /^season-transition-(?!confirm|dialog)/,
+      )) {
+        expect(b.className).not.toContain('bg-brand-secondary');
+      }
+    },
+  );
+});
+
 describe('LifecycleBar', () => {
   it('shows only the allowed transitions', () => {
     renderBar(seasonDetail({ status: 'registration_open' }));
@@ -68,6 +125,13 @@ describe('LifecycleBar', () => {
       'Registration open',
     );
     expect(transitionButtons()).toEqual(['registration_closed', 'cancelled']);
+  });
+
+  it('renders the lifecycle pill with the brand tone', () => {
+    renderBar(seasonDetail({ status: 'regular_season' }));
+    expect(screen.getByTestId('season-lifecycle-status')).toHaveClass(
+      'text-primary',
+    );
   });
 
   it('shows no buttons on a terminal season', () => {

@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Badge } from '~/components/ui/badge';
 import { Card } from '~/components/ui/card';
 import {
   Tooltip,
@@ -8,8 +7,9 @@ import {
   TooltipTrigger,
 } from '~/components/ui/tooltip';
 import { cn } from '~/lib/utils';
-import { formatDateTime, MATCH_STATUS_LABELS } from '../format';
+import { formatDateTime } from '../format';
 import type { SeasonMatchOut, TeamSlimOut } from '../schemas';
+import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 interface Props {
   match: SeasonMatchOut;
@@ -108,13 +108,12 @@ export function MatchCard({
             <span>Bo{match.best_of}</span>
           </>
         )}
-        <Badge
-          variant={match.status === 'cancelled' ? 'outline' : 'secondary'}
+        <SeasonStatusBadge
+          kind="match"
+          status={bye ? 'bye' : match.status}
           className="ml-auto"
           data-testid={`season-match-status-${match.pk}`}
-        >
-          {bye ? 'Bye' : MATCH_STATUS_LABELS[match.status]}
-        </Badge>
+        />
       </div>
       {bye ? (
         <div className="flex items-center gap-2">

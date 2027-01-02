@@ -88,6 +88,11 @@ describe('StandingsTable', () => {
     expect(screen.getByTestId('div-row-2')).toHaveTextContent('Withdrawn');
   });
 
+  it('renders the withdrawn pill in the muted tone', () => {
+    render(<StandingsTable rows={rows} season={seasonDetail()} />);
+    expect(screen.getByText('Withdrawn')).toHaveClass('text-muted-foreground');
+  });
+
   it('shows the empty message', () => {
     render(<StandingsTable rows={[]} season={seasonDetail()} />);
     expect(screen.getByText('No teams in this division.')).toBeInTheDocument();

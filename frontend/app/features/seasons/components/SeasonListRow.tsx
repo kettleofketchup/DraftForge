@@ -1,17 +1,12 @@
 import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Badge } from '~/components/ui/badge';
 import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
 import { Card } from '~/components/ui/card';
-import {
-  SEASON_STATUS_LABELS,
-  SEASON_STATUS_VARIANT,
-  seasonRowSummary,
-  seasonTitle,
-} from '../format';
+import { seasonRowSummary, seasonTitle } from '../format';
 import type { SeasonListItem } from '../schemas';
 import { RegisterTeamDialog } from './RegisterTeamDialog';
+import { SeasonStatusBadge } from './SeasonStatusBadge';
 
 interface Props {
   leagueId: number;
@@ -35,12 +30,11 @@ export function SeasonListRow({ leagueId, season }: Props) {
           <span className="font-semibold wrap-anywhere">
             {seasonTitle(season)}
           </span>
-          <Badge
-            variant={SEASON_STATUS_VARIANT[season.status]}
+          <SeasonStatusBadge
+            kind="season"
+            status={season.status}
             data-testid={`season-row-status-${season.pk}`}
-          >
-            {SEASON_STATUS_LABELS[season.status]}
-          </Badge>
+          />
         </div>
         <span className="text-sm text-muted-foreground">
           {seasonRowSummary(season)}
@@ -64,7 +58,7 @@ export function SeasonListRow({ leagueId, season }: Props) {
             data-testid={`season-row-view-${season.pk}`}
           >
             View season
-            <ArrowRight className="ml-1 h-4 w-4" />
+            <ArrowRight aria-hidden />
           </Link>
         </SecondaryButton>
       </div>
