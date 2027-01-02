@@ -1,0 +1,104 @@
+"""Record facts a season may message about. Never fails the action that emits them."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
+from common.celery_publish import publish_task
+from seasons.models import Season, SeasonNotice
+from seasons.notices.catalog import spec_for
+from seasons.notices.config import resolve_config
+from seasons.notices.schemas import NoticeFacts
+from seasons.tasks import deliver_season_notice
+from seasons.types import SeasonMessageKeyLiteral
+from telemetry.logging import get_logger
+
+log = get_logger(__name__)
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class NoticeItem:
+    key: SeasonMessageKeyLiteral
+    # Identifies the fact within its message type; a changed fact needs a new value.
+    unique: str
+    facts: NoticeFacts
+    expires_at: datetime | None = None
+
+
+def stamp(at: datetime) -> int:
+    """Epoch microseconds."""
+    return (at - _EPOCH) // timedelta(microseconds=1)
+
+
+def _publish(season_id: int, notice_ids: list[int]) -> None:
+    for position, notice_id in enumerate(notice_ids):
+        try:
+            publish_task(deliver_season_notice, [notice_id], 0)
+        except Exception:
+            # Stop here: each try against a hung broker costs a timeout.
+            # The sweep queues the rest.
+            log.warning(
+                "season_notice_enqueue_failed",
+                system="seasons",
+                subsystem="notices",
+                season_id=season_id,
+                notice_id=notice_id,
+                left_for_sweep=len(notice_ids) - position,
+                exc_info=True,
+            )
+            return
+
+
+def _record(season: Season, items: Sequence[NoticeItem]) -> None:
+    config = resolve_config(season.notifications)
+    if not config.enabled:
+        return
+    wanted = {message.key for message in config.messages if message.enabled}
+    now = timezone.now()
+    created_ids: list[int] = []
+    with transaction.atomic():
+        for item in items:
+            if item.key not in wanted:
+                continue
+            notice, created = SeasonNotice.objects.get_or_create(
+                key=f"{item.key}:{item.unique}",
+                defaults={
+                    "season": season,
+                    "message_key": item.key,
+                    "facts": item.facts.model_dump(mode="json", exclude_none=True),
+                    "enqueued_at": now,
+                    "next_attempt_at": now,
+                    "expires_at": item.expires_at
+                    or now + spec_for(item.key).expires_after,
+                },
+            )
+            if created:
+                created_ids.append(notice.pk)
+    if created_ids:
+        season_id = season.pk
+        transaction.on_commit(lambda: _publish(season_id, created_ids), robust=True)
+
+
+def emit_many(season: Season, items: Sequence[NoticeItem]) -> None:
+    """Call inside the action's transaction, with a freshly read season."""
+    if not items:
+        return
+    try:
+        _record(season, items)
+    except Exception:
+        log.exception(
+            "season_notice_emit_failed",
+            system="seasons",
+            subsystem="notices",
+            season_id=season.pk,
+            message_keys=sorted({item.key for item in items}),
+        )
+
+
+def emit(season: Season, item: NoticeItem) -> None:
+    emit_many(season, [item])

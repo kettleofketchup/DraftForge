@@ -17,6 +17,8 @@ from seasons.models.choices import (
     SeasonStatus,
     TeamStatus,
 )
+from seasons.notices.emit import NoticeItem, emit, stamp
+from seasons.notices.schemas import NoticeFacts
 from seasons.permissions import MatchViewer, build_match_viewer
 from seasons.services import playoffs
 from seasons.services.audit import Actor, actor_id, log_season
@@ -236,9 +238,20 @@ def report(
         m.reported_at = now
         m.report_response = ""
         m.report_dispute_reason = ""
-        return _finish(
+        m = _finish(
             m, actor, SeasonLogAction.MATCH_REPORTED, before, now, decided=False
         )
+        emit(
+            m.season,
+            NoticeItem(
+                key="season.result_review",
+                unique=f"{m.pk}:{stamp(now)}",
+                facts=NoticeFacts(
+                    match_id=m.pk, actor_id=actor_id(actor), reported_at=now
+                ),
+            ),
+        )
+        return m
 
 
 def respond_report(

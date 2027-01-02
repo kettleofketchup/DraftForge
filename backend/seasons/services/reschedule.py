@@ -9,6 +9,8 @@ from seasons import errors
 from seasons.log_actions import SeasonLogAction
 from seasons.models import RescheduleProposal, Season, SeasonMatch
 from seasons.models.choices import MatchStatus, ProposalStatus
+from seasons.notices.emit import NoticeItem, emit
+from seasons.notices.schemas import NoticeFacts
 from seasons.permissions import MatchViewer, build_match_viewer
 from seasons.services.audit import Actor, actor_id, log_season
 from seasons.services.guards import (
@@ -227,6 +229,16 @@ def propose(
                 "proposed_at": proposed_at.isoformat(),
                 "scheduled_at": m.scheduled_at.isoformat() if m.scheduled_at else None,
             },
+        )
+        emit(
+            m.season,
+            NoticeItem(
+                key="season.reschedule_proposed",
+                unique=str(proposal.pk),
+                facts=NoticeFacts(
+                    match_id=m.pk, proposal_id=proposal.pk, actor_id=actor_id(actor)
+                ),
+            ),
         )
     _log("season_reschedule_proposed", m, actor, proposal_id=proposal.pk)
     return proposal

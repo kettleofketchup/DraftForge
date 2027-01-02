@@ -24,6 +24,8 @@ from seasons.models import (
     SeasonTeamMember,
 )
 from seasons.models.choices import LeftReason, MemberRole, SeasonStatus, TeamStatus
+from seasons.notices.emit import NoticeItem, emit, stamp
+from seasons.notices.schemas import NoticeFacts
 from seasons.permissions import (
     AnyUser,
     can_manage,
@@ -759,6 +761,20 @@ def decide(
                     "division_id": team.division_id,
                     "member_ids": [m.pk for m in members],
                 },
+            )
+            emit(
+                season,
+                NoticeItem(
+                    key=(
+                        "season.team_approved"
+                        if team.status == TeamStatus.APPROVED
+                        else "season.team_rejected"
+                    ),
+                    unique=f"{team.pk}:{stamp(now)}",
+                    facts=NoticeFacts(
+                        team_id=team.pk, actor_id=actor.pk, decided_at=now
+                    ),
+                ),
             )
     except MmrCapRefused as refusal:
         raise _record_refusal(
