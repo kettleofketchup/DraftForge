@@ -1,0 +1,1 @@
+- Changes typed in an event's Edit form are no longer discarded when the event refreshes in the background.

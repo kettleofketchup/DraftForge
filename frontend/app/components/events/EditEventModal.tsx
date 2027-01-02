@@ -105,16 +105,20 @@ export function EditEventModal({
   const { data: savedPassword } = useEventLobbyPassword(event?.id, open);
   const regenerate = useRegenerateEventLobbyPassword(event?.id);
   const tabs = useRef<EventFormDialogHandle>(null);
+  // The event the form was filled from: a refetch keeps it, so it can't discard edits.
+  const [filledFrom, setFilledFrom] = useState<EventType | null>(null);
+  if (!open && filledFrom) setFilledFrom(null);
+  if (open && event && event.id !== filledFrom?.id) setFilledFrom(event);
   const schema = useMemo(
     () =>
       editEventFormSchema
         .superRefine(refineMembership)
         .superRefine((values, ctx) =>
           refineReadyCheck(values, ctx, {
-            baseline: readyCheckResetValues(event),
+            baseline: readyCheckResetValues(filledFrom),
           }),
         ),
-    [event],
+    [filledFrom],
   );
 
   // 3-generic useForm to align TFieldValues=z.input and TTransformedValues=z.output
@@ -181,7 +185,7 @@ export function EditEventModal({
         ...readyCheckResetValues(event),
       });
     }
-  }, [event, open]);
+  }, [filledFrom]);
 
   // The fixed password is write-only on the event: prefill it from the
   // staff-only endpoint unless staff already typed one. Runs after the reset
@@ -195,7 +199,7 @@ export function EditEventModal({
     ) {
       form.setValue('dota_lobby_password', savedPassword.password ?? '');
     }
-  }, [savedPassword, event, open]);
+  }, [savedPassword, filledFrom, open]);
 
   async function onRegenerate() {
     try {

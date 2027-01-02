@@ -265,6 +265,43 @@ test.describe.serial('Edit league + event fields @cicd', () => {
     expect(body.tournament_league).toBeNull();
   });
 
+  test('a background refetch keeps typed changes in the event edit form', async ({
+    page,
+    context,
+  }) => {
+    const eventInfo = await getEventsTestData(context);
+    await loginAdmin(context);
+
+    const eventPath = `/api/events/${eventInfo.pk}/`;
+    let changedElsewhere = false;
+    await page.route(`**${eventPath}`, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({
+        response,
+        json: changedElsewhere ? { ...body, name: 'Renamed elsewhere' } : body,
+      });
+    });
+
+    await page.clock.install();
+    await visitAndWaitForHydration(page, `/events/${eventInfo.pk}`);
+    await page.getByTestId('event-edit-btn').click();
+    const name = page.getByTestId('edit-event-name-input');
+    await name.fill('My unsaved name');
+
+    changedElsewhere = true;
+    await page.clock.fastForward('00:31');
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event('visibilitychange')),
+    );
+
+    await expect(page.getByTestId('event-title')).toContainText(
+      'Renamed elsewhere',
+    );
+    await expect(name).toHaveValue('My unsaved name');
+  });
+
   test('edit event tournament_league org-scope guard (API-level)', async ({
     context,
   }) => {
