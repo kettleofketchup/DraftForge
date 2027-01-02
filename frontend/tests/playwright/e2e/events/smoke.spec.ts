@@ -18,6 +18,7 @@
 import {
   expect,
   getEventsTestData,
+  loginAdmin,
   loginEventAdmin,
   loginEventPlayer,
   postWithCsrf,
@@ -67,6 +68,21 @@ test.describe('Events - List Page (@cicd)', () => {
     await expect(page.getByText('E2E Signup Event')).toBeVisible({
       timeout: 10000,
     });
+  });
+
+  test('ignores an invalid organization in the address', async ({
+    context,
+    page,
+  }) => {
+    await loginAdmin(context);
+    await visitAndWaitForHydration(page, '/events?organization=abc');
+
+    await expect(page.getByText('E2E Signup Event')).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(page.getByTestId('events-org-filter')).toHaveText('All');
+    await expect(page.getByText('NaN')).toHaveCount(0);
+    await expect(page.getByTestId('create-event-btn')).toHaveCount(0);
   });
 
   test('event card shows state badge', async ({ page }) => {

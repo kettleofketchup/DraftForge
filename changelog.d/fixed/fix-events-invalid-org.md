@@ -1,0 +1,1 @@
+- The Events page ignores an organization in the address that is not a valid ID. Site admins no longer see "NaN" where the **Create Event** button goes.
