@@ -134,6 +134,20 @@ export const MemberRoleChangeSchema = z
   .strict();
 export type MemberRoleChange = z.infer<typeof MemberRoleChangeSchema>;
 
+export const MessageConfigSchema = z
+  .object({
+    key: z.enum([
+      'season.team_approved',
+      'season.team_rejected',
+      'season.result_review',
+      'season.reschedule_proposed',
+    ]),
+    enabled: z.boolean(),
+    custom_text: z.string().max(500),
+  })
+  .strict();
+export type MessageConfig = z.infer<typeof MessageConfigSchema>;
+
 export const MmrCapViolationOutSchema = z
   .object({
     cap_kind: z.enum(['team_total', 'player_max']),
@@ -143,6 +157,45 @@ export const MmrCapViolationOutSchema = z
   })
   .strict();
 export type MmrCapViolationOut = z.infer<typeof MmrCapViolationOutSchema>;
+
+export const NotificationCatalogItemSchema = z
+  .object({
+    key: z.enum([
+      'season.team_approved',
+      'season.team_rejected',
+      'season.result_review',
+      'season.reschedule_proposed',
+    ]),
+    label: z.string(),
+    description: z.string(),
+    group: z.enum(['season_actions', 'season_updates', 'season_posts']),
+    mutable: z.boolean(),
+    options: z.array(z.literal('text')),
+    placeholders: z.array(z.string()),
+  })
+  .strict();
+export type NotificationCatalogItem = z.infer<
+  typeof NotificationCatalogItemSchema
+>;
+
+export const NotificationConfigSchema = z
+  .object({
+    schema_version: z.literal(1),
+    enabled: z.boolean(),
+    messages: z.array(MessageConfigSchema).optional(),
+  })
+  .strict();
+export type NotificationConfig = z.infer<typeof NotificationConfigSchema>;
+
+export const NotificationOptionsOutSchema = z
+  .object({
+    catalog: z.array(NotificationCatalogItemSchema),
+    defaults: NotificationConfigSchema,
+  })
+  .strict();
+export type NotificationOptionsOut = z.infer<
+  typeof NotificationOptionsOutSchema
+>;
 
 export const PendingRescheduleSchema = z
   .object({
@@ -217,6 +270,7 @@ export const SaveAsTemplateSchema = z
     name: z.string().min(1).max(64),
     description: z.string().max(500),
     is_default: z.boolean(),
+    notifications_enabled: z.boolean(),
   })
   .strict();
 export type SaveAsTemplate = z.infer<typeof SaveAsTemplateSchema>;
@@ -299,6 +353,13 @@ export const SeasonErrorOutSchema = z
   .strict();
 export type SeasonErrorOut = z.infer<typeof SeasonErrorOutSchema>;
 
+export const SeasonNotificationsOutSchema = z
+  .object({ config: NotificationConfigSchema })
+  .strict();
+export type SeasonNotificationsOut = z.infer<
+  typeof SeasonNotificationsOutSchema
+>;
+
 export const SeasonSettingsBodySchema = z
   .object({ enabled: z.boolean() })
   .strict();
@@ -344,6 +405,7 @@ export const SeasonTemplateOutSchema = z
     name: z.string(),
     description: z.string(),
     is_default: z.boolean(),
+    notifications: NotificationConfigSchema,
     created_at: z.string().datetime({ offset: true }),
     updated_at: z.string().datetime({ offset: true }),
   })
@@ -769,6 +831,8 @@ export const SeasonApiSchema = z
     template_write: SeasonTemplateWriteSchema,
     save_as_template: SaveAsTemplateSchema,
     template_list: SeasonTemplateListOutSchema,
+    notification_options: NotificationOptionsOutSchema,
+    season_notifications: SeasonNotificationsOutSchema,
     member_ref: MemberRefSchema,
     team_registration: TeamRegistrationSchema,
     member_add: MemberAddSchema,

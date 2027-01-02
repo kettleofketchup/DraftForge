@@ -569,7 +569,12 @@ describe('season template mutations', () => {
       description: '',
       is_default: false,
     });
-    const saveBody = { name: 'Main', description: '', is_default: false };
+    const saveBody = {
+      name: 'Main',
+      description: '',
+      is_default: false,
+      notifications_enabled: true,
+    };
     await act(() => result.current.t.create.mutateAsync(body));
     expect(createSeasonTemplate).toHaveBeenCalledWith(3, body);
     await act(() =>

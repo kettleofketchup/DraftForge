@@ -37,6 +37,9 @@ class SeasonApiSchemaTest(SimpleTestCase):
             "SeasonTemplateOut",
             "SeasonTemplateListOut",
             "SaveAsTemplate",
+            "NotificationConfig",
+            "NotificationOptionsOut",
+            "SeasonNotificationsOut",
         ):
             self.assertIn(name, definitions)
         self.assertEqual(definitions["SeasonDetail"]["additionalProperties"], False)

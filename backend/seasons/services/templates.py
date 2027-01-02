@@ -8,6 +8,7 @@ from league.models import League
 from seasons import errors
 from seasons.api_schemas import SaveAsTemplate, SeasonTemplateWrite
 from seasons.models import LeagueSeasonSettings, Season, SeasonTemplate
+from seasons.notices.config import resolve_config
 from seasons.services.audit import Actor, actor_id
 from seasons.services.lifecycle import (
     config_values,
@@ -85,7 +86,16 @@ def create_template(
 def save_as_template(
     season: Season, actor: Actor, data: SaveAsTemplate
 ) -> SeasonTemplate:
-    return _create(season.league, actor, data, config_values(season))
+    notifications = resolve_config(season.notifications).model_copy(
+        update={"enabled": data.notifications_enabled}
+    )
+    return _create(
+        season.league,
+        actor,
+        data,
+        config_values(season)
+        | {"notifications": notifications.model_dump(mode="json")},
+    )
 
 
 def update_template(

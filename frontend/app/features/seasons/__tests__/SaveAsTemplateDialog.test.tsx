@@ -52,10 +52,28 @@ describe('SaveAsTemplateDialog', () => {
         name: 'Main',
         description: '',
         is_default: true,
+        notifications_enabled: true,
       }),
     );
     await waitFor(() =>
       expect(screen.queryByTestId('save-template-dialog')).toBeNull(),
+    );
+  });
+
+  it('sends the Discord switch when it is turned off', async () => {
+    openDialog();
+    setName('Quiet');
+    const toggle = screen.getByTestId('save-template-notifications');
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    submit();
+    await waitFor(() =>
+      expect(saveSeasonAsTemplate).toHaveBeenCalledWith(7, {
+        name: 'Quiet',
+        description: '',
+        is_default: false,
+        notifications_enabled: false,
+      }),
     );
   });
 
