@@ -40,6 +40,7 @@ function renderActions(
         onStartRollCallClick={vi.fn()}
         onReopenSignupsClick={vi.fn()}
         onOpenRollCallClick={vi.fn()}
+        canEdit
         canDelete
         isOrganizationAdmin
         onDelete={vi.fn().mockResolvedValue(undefined)}

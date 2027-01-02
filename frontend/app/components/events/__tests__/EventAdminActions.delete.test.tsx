@@ -27,6 +27,7 @@ function renderActions(
     event: { ...fixture, state: 'signups_open' } as EventType,
     actions,
     canComplete: false,
+    canEdit: true,
     canDelete: true,
     isOrganizationAdmin: false,
     onEditClick: vi.fn(),
