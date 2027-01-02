@@ -275,13 +275,13 @@ export function makeSeasonTeamColumns({
                 label={`Actions for ${row.original.name}`}
                 actions={rowActions(row.original, actions, testIdPrefix)}
                 disabled={pending}
-                inlineFrom="md"
+                inlineFrom="lg"
                 data-testid={`${testIdPrefix}-actions-${row.original.pk}`}
               />
             ),
             meta: {
-              headClassName: 'w-16 sm:w-14 md:w-56',
-              cellClassName: 'w-16 text-right sm:w-14 md:w-56',
+              headClassName: 'w-16 sm:w-14 lg:w-56',
+              cellClassName: 'w-16 text-right sm:w-14 lg:w-56',
             },
           }
         : null,
