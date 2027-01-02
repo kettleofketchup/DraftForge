@@ -73,6 +73,39 @@ class ActiveOrgIdsTest(TestCase):
         self._tournament(timedelta(days=8))
         self.assertEqual(self._active(), set())
 
+    def _owned(
+        self,
+        offset: timedelta,
+        *,
+        state: str = "future",
+        organization: Organization | None = None,
+        league: League | None = None,
+    ) -> Tournament:
+        return Tournament.objects.create(
+            name="Owned",
+            date_played=self.now + offset,
+            organization=organization or self.org,
+            league=league,
+            state=state,
+        )
+
+    def test_owned_tournament_in_progress_is_active(self) -> None:
+        self._owned(-timedelta(days=30), state="in_progress")
+        self.assertEqual(self._active(), {self.org.pk})
+
+    def test_owned_tournament_within_window_is_active(self) -> None:
+        self._owned(timedelta(days=6))
+        self.assertEqual(self._active(), {self.org.pk})
+
+    def test_owned_tournament_outside_window_is_inactive(self) -> None:
+        self._owned(-timedelta(days=4), state="past")
+        self._owned(timedelta(days=8))
+        self.assertEqual(self._active(), set())
+
+    def test_league_org_wins_over_the_tournaments_own(self) -> None:
+        self._owned(timedelta(days=1), organization=self.other, league=self.league)
+        self.assertEqual(self._active(), {self.org.pk})
+
     def test_event_within_window_is_active(self) -> None:
         self._event(timedelta(days=1))
         self.assertEqual(self._active(), {self.org.pk})

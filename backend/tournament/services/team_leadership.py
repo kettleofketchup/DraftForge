@@ -6,6 +6,7 @@ from org.mmr import game_for_tournament
 from org.models import OrgUser, OrgUserGameMmr
 from tournament.models import Team
 from tournament.models.team import LeadershipProblem
+from tournament.services.ownership import direct_organization_id
 
 
 def teams_with_leadership_problems(
@@ -49,8 +50,7 @@ def successor_after_removal(
     ):
         return team.deputy_captain, None, "deputy"
 
-    league = team.tournament.league if team.tournament else None
-    org_id = league.organization_id if league else None
+    org_id = direct_organization_id(team.tournament)
     if org_id is not None:
         game_mmr = OrgUserGameMmr.objects.nocache().filter(
             org_user=OuterRef("pk"), game_type=game_for_tournament(team.tournament)

@@ -19,6 +19,7 @@ from tournament.serializers.users import (
     _serialize_users_with_mmr,
     serialize_user_with_mmr,
 )
+from tournament.services.ownership import direct_organization_id
 from tournament.services.team_references import team_references
 from user.serializers import TournamentUserSerializer, UserPkField
 
@@ -277,11 +278,7 @@ class TeamSerializer(serializers.ModelSerializer):
     def get_total_mmr(self, obj: Team) -> int:
         """Org MMR of the captain plus members, for the tournament's game."""
         tournament = obj.tournament
-        org_id = (
-            tournament.league.organization_id
-            if tournament and tournament.league
-            else None
-        )
+        org_id = direct_organization_id(tournament)
         if not org_id:
             return 0
         game = game_for_tournament(tournament)
@@ -330,18 +327,16 @@ def build_team_mmr_maps(
 ) -> dict[tuple[int, int], dict[int, int]]:
     """One org_mmr_map per (org, game) over every captain/member of `teams`.
 
-    Expects teams with `tournament__league` selected and `members` prefetched.
+    Expects teams with `tournament__league` and `tournament__organization`
+    selected and `members` prefetched.
     """
     wanted: dict[tuple[int, int], set[int]] = {}
     for team in teams:
         tournament = team.tournament
-        if (
-            not tournament
-            or not tournament.league
-            or not tournament.league.organization_id
-        ):
+        org_id = direct_organization_id(tournament)
+        if not org_id:
             continue
-        key = (tournament.league.organization_id, int(game_for_tournament(tournament)))
+        key = (org_id, int(game_for_tournament(tournament)))
         wanted.setdefault(key, set()).update(team_mmr_user_ids(team))
     return {
         (org_id, game): org_mmr_map(org_id, user_ids, game)

@@ -36,13 +36,16 @@ def active_org_ids(org_ids: Iterable[int], *, now: datetime | None = None) -> se
         leagues__tournaments__date_played__range=(start, end)
     )
     events = Q(events__scheduled_at__range=(start, end))
-    return set(
-        Organization.objects.nocache()
-        .filter(pk__in=ids)
-        .filter(tournaments | events)
-        .values_list("pk", flat=True)
-        .distinct()
+    orgs = Organization.objects.nocache().filter(pk__in=ids)
+    owned = orgs.filter(
+        Q(tournaments__state="in_progress")
+        | Q(tournaments__date_played__range=(start, end)),
+        tournaments__league__organization__isnull=True,
     )
+    return {
+        *orgs.filter(tournaments | events).values_list("pk", flat=True).distinct(),
+        *owned.values_list("pk", flat=True).distinct(),
+    }
 
 
 def guild_sync_lock(guild_id: str) -> bool:

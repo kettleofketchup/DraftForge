@@ -13,6 +13,7 @@ from tournament.broadcast import tournament_changed_on_commit
 from tournament.functions import serialize_tournament
 from tournament.models import Tournament
 from tournament.permissions import can_edit_tournament
+from tournament.services.ownership import direct_organization
 
 
 @api_view(["POST"])
@@ -29,7 +30,7 @@ def add_tournament_member(request: Request, tournament_id: int) -> Response:
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    org = tournament.league.organization if tournament.league else None
+    org = direct_organization(tournament)
     result = resolve_member_user(request.data, org=org)
     if isinstance(result, Response):
         return result

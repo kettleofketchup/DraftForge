@@ -13,10 +13,14 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from draft.models import Draft, DraftEvent, DraftRound, TeamDraftState
+from events.models import Event
+from org.models import Organization
 from tests.legacy_team_data import legacy_set_captain, legacy_set_deputy
+from tests.populate.utils import ensure_org_user
 from tournament.models import Game, Team, TeamLog, Tournament
 from tournament.models.team_log import TeamLogAction, TeamLogVia
-from tournament.serializers.team import TeamSerializer
+from tournament.serializers.team import TeamSerializer, build_team_mmr_maps
+from tournament.serializers.users import TEAM_MMR_MAPS
 from tournament.services.team_leadership import teams_with_leadership_problems
 from tournament.services.team_signals import TeamRosterChange, team_roster_changed
 from tournament.tests.test_team_management import TeamManagementFixture
@@ -529,3 +533,44 @@ class TeamLegacyPatchTests(TeamManagementFixture, TestCase):
         self.assertEqual(row.tournament_id, moved.pk)
         self.assertEqual(row.details["fields_changed"], ["tournament_id"])
         self.assertEqual(row.details["before_tournament_id"], self.tournament.pk)
+
+
+class TeamTotalOwnershipTests(TestCase):
+    def setUp(self) -> None:
+        self.org = Organization.objects.create(name="Totals Org")
+        self.tournament = Tournament.objects.create(
+            name="Totals Cup", date_played=timezone.now()
+        )
+        self.captain = _user("totals_captain")
+        self.member = _user("totals_member")
+        ensure_org_user(self.captain, self.org, mmr=4000)
+        ensure_org_user(self.member, self.org, mmr=2500)
+        self.team = Team.objects.create(
+            tournament=self.tournament, name="Totals", captain=self.captain
+        )
+        self.team.members.set([self.captain, self.member])
+
+    def _totals(self) -> tuple[int, int]:
+        team = Team.objects.nocache().get(pk=self.team.pk)
+        maps = build_team_mmr_maps([team])
+        return (
+            TeamSerializer(team).data["total_mmr"],
+            TeamSerializer(team, context={TEAM_MMR_MAPS: maps}).data["total_mmr"],
+        )
+
+    def test_org_owned_team_total_is_the_members_mmr(self) -> None:
+        self.tournament.organization = self.org
+        self.tournament.save()
+
+        self.assertEqual(self._totals(), (6500, 6500))
+
+    def test_event_only_team_total_stays_zero(self) -> None:
+        Event.objects.create(
+            organization=self.org,
+            name="Totals Night",
+            scheduled_at=timezone.now(),
+            tournament=self.tournament,
+            created_by=self.captain,
+        )
+
+        self.assertEqual(self._totals(), (0, 0))

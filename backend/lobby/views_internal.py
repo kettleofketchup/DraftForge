@@ -39,6 +39,7 @@ from lobby.tasks import backfill_lobby_events
 from lobby.webhook import verify_signature
 from telemetry.logging import get_logger
 from tournament.models import Game
+from tournament.services.ownership import direct_organization_id
 
 log = get_logger(__name__)
 
@@ -513,11 +514,7 @@ def notify_info(request: Request, pk: int) -> Response:
             "ended": row.ended,
             "tournament_id": tournament.pk if tournament else None,
             "tournament_name": tournament.name if tournament else "",
-            "organization_id": (
-                tournament.league.organization_id
-                if tournament and tournament.league
-                else None
-            ),
+            "organization_id": direct_organization_id(tournament),
             "enabled": bool(tournament and tournament.discord_send_lobby_info),
             "name": str(row.request.get("name") or ""),
             "region": str(row.request.get("region") or ""),

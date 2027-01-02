@@ -23,6 +23,7 @@ from org.promotion.render import player_name
 from org.user_search import user_name_q
 from telemetry.logging import get_logger
 from tournament.models import Tournament
+from tournament.services.ownership import own_org_q
 from user.models import PositionsModel
 from user.querysets import with_user_profiles
 
@@ -108,13 +109,21 @@ def clamp_days(value: str | int | None) -> int:
     return _clamp(value, default=DEFAULT_DAYS, low=MIN_DAYS, high=MAX_DAYS)
 
 
+def _run_by(org: Organization) -> Q:
+    return (
+        Q(league__organization=org)
+        | own_org_q(org)
+        | Q(source_event__organization=org, organization__isnull=True)
+    )
+
+
 def recent_org_tournaments(
     org: Organization, *, exclude_event: Event, n: int
 ) -> list[int]:
     qs = (
         Tournament.objects.nocache()
         .filter(
-            Q(league__organization=org) | Q(source_event__organization=org),
+            _run_by(org),
             date_played__lte=timezone.now(),
         )
         .exclude(source_event__state=EventState.CANCELLED)
@@ -198,7 +207,7 @@ def active_pool(org: Organization, event: Event, *, days: int) -> QuerySet[Custo
         .values("signed_up_at")[:1]
     )
     played = Tournament.objects.filter(
-        Q(league__organization=org) | Q(source_event__organization=org),
+        _run_by(org),
         users=OuterRef("pk"),
         date_played__gte=since,
         date_played__lte=now,

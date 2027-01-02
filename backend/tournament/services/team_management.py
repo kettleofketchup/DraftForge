@@ -37,6 +37,7 @@ from org.settings_service import get_org_settings
 from telemetry.logging import get_logger
 from tournament.models import Team, TeamLog
 from tournament.models.team_log import TeamLogAction, TeamLogVia
+from tournament.services.ownership import direct_organization_id
 from tournament.services.team_audit import (
     log_snapshot_fields,
     roster_snapshot,
@@ -185,11 +186,8 @@ def _problem_pairs(snapshot: dict[str, Any]) -> set[tuple[str, str]]:
 
 
 def _org_settings(team: Team) -> OrgSettings | None:
-    tournament = team.tournament
-    league = tournament.league if tournament is not None else None
-    if league is None or league.organization_id is None:
-        return None
-    return get_org_settings(league.organization_id)
+    org_id = direct_organization_id(team.tournament)
+    return get_org_settings(org_id) if org_id is not None else None
 
 
 def _is_member(team: Team, user: CustomUser) -> bool:

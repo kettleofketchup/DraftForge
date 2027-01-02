@@ -1,5 +1,12 @@
+from django.db.models import Q
+
 from org.models import Organization
 from tournament.models import Tournament
+
+
+def own_org_q(value: object, lookup: str = "") -> Q:
+    """Tournaments whose own org matches and whose league has none."""
+    return Q(**{f"organization{lookup}": value}, league__organization__isnull=True)
 
 
 def own_organization(tournament: Tournament | None) -> Organization | None:

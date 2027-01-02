@@ -188,7 +188,7 @@ class TeamView(viewsets.ModelViewSet):
             log.debug("team_list_cache_miss", system="api", subsystem="main")
             teams = list(
                 self.filter_queryset(self.get_queryset())
-                .select_related("tournament__league")
+                .select_related("tournament__league", "tournament__organization")
                 .prefetch_related("members")
             )
             context = {

@@ -185,6 +185,33 @@ class LobbyReadTests(LobbyViewTestCase):
         self.assertTrue(resp.data["can_manage"])
         self.assertIsNone(resp.data["lobby"]["password"])
 
+    def test_owner_staff_see_the_password_over_the_events_org(self) -> None:
+        creator = make_user()
+        owner_org = Organization.objects.create(name="Owner Org", owner=creator)
+        event_org = Organization.objects.create(name="Event Org", owner=creator)
+        self.tournament.organization = owner_org
+        self.tournament.save()
+        Event.objects.create(
+            organization=event_org,
+            name="Night 5",
+            scheduled_at=timezone.now(),
+            tournament=self.tournament,
+            created_by=creator,
+        )
+        owner_staff, event_staff = make_user(), make_user()
+        owner_org.staff.add(owner_staff)
+        event_org.staff.add(event_staff)
+        row = self.make_lobby()
+
+        resp = self.as_user(owner_staff).get(_url(self.game.pk))
+        self.assertTrue(resp.data["can_manage"])
+        self.assertEqual(resp.data["lobby"]["password"], row.password)
+
+        resp = self.as_user(event_staff).get(_url(self.game.pk))
+        self.assertFalse(resp.data["can_manage"])
+        self.assertNotEqual(resp.data["lobby"].get("password"), row.password)
+        self.assertNotIn(row.password, str(resp.content))
+
     def test_rostered_league_staff_still_see_the_password(self):
         _, league = self._league_tournament()
         league.staff.add(self.player)

@@ -30,6 +30,7 @@ from telemetry.logging import get_logger
 from tournament.broadcast import tournament_changed_on_commit
 from tournament.models import Team, Tournament
 from tournament.permissions import can_edit_tournament
+from tournament.services.ownership import direct_organization, own_organization
 from tournament.services.team_state_recording import team_state_change
 from user.display_names import user_display_name
 from user.models import PositionsModel
@@ -477,7 +478,7 @@ def import_csv_tournament(request: Request, tournament_id: int) -> Response:
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    org = tournament.league.organization if tournament.league else None
+    org = direct_organization(tournament)
     league = tournament.league
     game_type = game_for_tournament(tournament)
     rows = request.data.get("rows", [])
@@ -509,6 +510,18 @@ def import_csv_tournament(request: Request, tournament_id: int) -> Response:
     if mmr_target == "league" and not league:
         return Response(
             {"error": "Tournament has no league for league-level MMR"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if (
+        mmr_target == "league"
+        and league.organization_id is None
+        and own_organization(tournament) is not None
+    ):
+        return Response(
+            {
+                "error": "Tournament's league has no organization; "
+                "use the organization target"
+            },
             status=status.HTTP_400_BAD_REQUEST,
         )
     if mmr_target == "league" and game_type != LEAGUE_GAME:

@@ -914,6 +914,7 @@ _TOURNAMENT_RETIRED_DEFS = {
         "TeamLeadershipMessagesTests",
         "TeamLeadershipAuditTests",
         "TeamLegacyPatchTests",
+        "TeamTotalOwnershipTests",
         "_discord_ids",
     ),
     "app.views.bracket": (
@@ -973,6 +974,7 @@ _TOURNAMENT_RETIRED_DEFS = {
         "TournamentCSVImportTest",
         "TournamentCSVImportDotaRowTest",
         "TournamentCSVImportGameTest",
+        "OrganizationOwnedCSVImportTest",
     ),
     "app.tests.test_tournament_edit_config": (
         "TournamentEditConfigBase",
