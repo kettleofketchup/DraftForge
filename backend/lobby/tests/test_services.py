@@ -335,6 +335,26 @@ class LobbyAdminsTests(TestCase):
             sorted(int(u.steam_account_id) for u in (event_owner, event_staff)),
         )
 
+    def test_org_owned_tournament_admins_are_its_org_staff(self) -> None:
+        org_admin, org_staff, event_staff = (make_user() for _ in range(3))
+        self.org.admins.add(org_admin)
+        self.org.staff.add(org_staff)
+        event_org = Organization.objects.create(name="Event Org", owner=make_user())
+        event_org.staff.add(event_staff)
+        tournament = make_tournament(organization=self.org)
+        Event.objects.create(
+            organization=event_org,
+            name="Night 5",
+            scheduled_at=timezone.now(),
+            tournament=tournament,
+            created_by=event_org.owner,
+        )
+        self.game = make_game(tournament)
+        self.assertEqual(
+            self._admins(),
+            sorted(int(u.steam_account_id) for u in (self.owner, org_admin, org_staff)),
+        )
+
     def test_tournament_without_an_org_has_no_lobby_admins(self):
         self.game = make_game(make_tournament())
         self.assertEqual(self._admins(), [])

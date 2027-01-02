@@ -79,6 +79,13 @@ class Tournament(TeamStateDeletionModel, models.Model):
         related_name="tournaments",
         db_column="league_fk_id",
     )
+    organization = models.ForeignKey(
+        "org.Organization",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="tournaments",
+    )
 
     game_type = models.IntegerField(
         choices=GameType.choices,

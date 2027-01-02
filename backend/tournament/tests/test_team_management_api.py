@@ -1246,6 +1246,26 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
                 self.assertEqual(resp.status_code, 403)
                 self.assertEqual(resp.json()["code"], "not_permitted")
 
+    def test_orphan_of_an_org_owned_tournament_stays_with_its_owner(self) -> None:
+        event_org = Organization.objects.create(name="Event Only Org")
+        event_staff = self.make_user("history_event_staff")
+        event_org.staff.add(event_staff)
+        self.tournament.league = None
+        self.tournament.organization = self.org
+        self.tournament.save()
+        self.event.organization = event_org
+        self.event.save()
+        self.rename_to("Owned")
+        Team.objects.filter(pk=self.team.pk).delete()
+        Tournament.objects.filter(pk=self.tournament.pk).delete()
+        self.assertEqual(
+            self.actions(self.history(self.org_staff)),
+            ["team_deleted", "rename", "capture_refresh", "creation"],
+        )
+        resp = self.history(event_staff)
+        self.assertEqual(resp.status_code, 403, resp.content)
+        self.assertEqual(resp.json()["code"], "not_permitted")
+
     def test_orphan_without_org_is_site_staff_only(self) -> None:
         self.bulk_logs(1)
         Team.objects.filter(pk=self.team.pk).delete()

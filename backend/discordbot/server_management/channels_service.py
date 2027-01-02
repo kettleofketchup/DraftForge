@@ -12,6 +12,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import F, Q
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from app.models import CustomUser
@@ -119,7 +120,7 @@ def team_size(scope: Scope) -> int:
 @dataclass(frozen=True)
 class _TournamentOwner:
     league_id: int | None
-    league_has_org: bool
+    has_direct_org: bool
     org_id: int | None
 
 
@@ -136,9 +137,13 @@ def _tournament_owners(tournament_ids: Collection[int]) -> dict[int, _Tournament
     rows = list(
         Tournament.objects.nocache()
         .filter(pk__in=tournament_ids)
-        .values_list("pk", "league_id", "league__organization_id")
+        .values_list(
+            "pk",
+            "league_id",
+            Coalesce("league__organization_id", "organization_id"),
+        )
     )
-    fallback = [pk for pk, _, league_org in rows if league_org is None]
+    fallback = [pk for pk, _, direct_org in rows if direct_org is None]
     source: dict[int, int | None] = {}
     if fallback:
         for tournament_id, org_id in (
@@ -151,10 +156,10 @@ def _tournament_owners(tournament_ids: Collection[int]) -> dict[int, _Tournament
     return {
         pk: _TournamentOwner(
             league_id=league_id,
-            league_has_org=league_org is not None,
-            org_id=league_org if league_org is not None else source.get(pk),
+            has_direct_org=direct_org is not None,
+            org_id=direct_org if direct_org is not None else source.get(pk),
         )
-        for pk, league_id, league_org in rows
+        for pk, league_id, direct_org in rows
     }
 
 
@@ -784,9 +789,9 @@ def tournament_channel_flags(
     for pk, owner in owners.items():
         on = owner.org_id in enabled
         can = owner.org_id in roster and (on or not require_enabled)
-        if can and owner.league_id is not None and not owner.league_has_org:
+        if can and owner.league_id is not None and not owner.has_direct_org:
             # Roster staff of the owning org already pass can_edit_tournament
-            # unless the league has no org of its own.
+            # unless an org-less league leaves the source event's org as owner.
             if owner.league_id not in league_edit:
                 league_edit[owner.league_id] = has_league_staff_access(
                     user, League.objects.nocache().get(pk=owner.league_id)

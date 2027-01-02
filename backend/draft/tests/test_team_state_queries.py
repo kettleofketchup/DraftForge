@@ -59,7 +59,10 @@ from tournament.functions import serialize_tournament
 from tournament.models import Team, Tournament
 from tournament.serializers.draft import DraftSerializerSlim
 from tournament.serializers.tournament import TournamentSerializer
-from tournament.serializers.users import tournament_organization
+from tournament.serializers.users import (
+    build_users_dict,
+    tournament_organization,
+)
 from tournament.services.team_state_recording import team_state_change
 from tournament.state import tournament_state_queryset
 
@@ -417,6 +420,20 @@ class DraftStateQueryCountTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             response = fx.undo(fx.staff)
         self.assertEqual(response.status_code, 200, response.data)
+
+
+class OwnOrganizationPrefetchTests(TestCase):
+    def test_loaded_draft_has_its_tournaments_own_organization(self) -> None:
+        fx = TimedDraftFixture(prefix="own")
+        org = Organization.objects.create(name="Prefetched Org")
+        fx.tournament.organization = org
+        fx.tournament.save()
+        tournament = draft_state_queryset(fresh=True).get(pk=fx.draft.pk).tournament
+        with CaptureQueriesContext(connection) as ctx:
+            self.assertEqual(tournament.organization, org)
+            build_users_dict(tournament, fresh=True)
+        table = f'FROM "{Organization._meta.db_table}"'
+        self.assertEqual([q["sql"] for q in ctx if table in q["sql"]], [])
 
 
 class DraftStateFreshnessTests(TransactionTestCase):
@@ -840,12 +857,22 @@ class DraftStateFreshReadTests(TransactionTestCase):
         )
         return fx
 
+    def own_org_fixture(self, prefix: str) -> TimedDraftFixture:
+        fx = TimedDraftFixture(prefix=prefix)
+        fx.tournament.organization = Organization.objects.create(name=f"{prefix} org")
+        fx.tournament.save()
+        return fx
+
     def serialize_all(self, fx: TimedDraftFixture) -> None:
         build_draft_state(fx.draft.pk, fresh=True)
         serialize_tournament(fx.tournament)
 
     def test_fresh_payloads_make_no_cached_reads(self) -> None:
-        for label, make in (("org", self.org_fixture), ("event", self.event_fixture)):
+        for label, make in (
+            ("org", self.org_fixture),
+            ("event", self.event_fixture),
+            ("own", self.own_org_fixture),
+        ):
             with self.subTest(fixture=label):
                 fx = make(f"fr{label}")
                 build_draft_state(fx.draft.pk, fresh=False)

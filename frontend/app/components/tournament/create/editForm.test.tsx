@@ -443,4 +443,51 @@ describe('TournamentEditForm', () => {
     );
     expect(screen.getByTestId('tournament-form')).toBeInTheDocument();
   });
+
+  it('hides the type field for an inhouse and sends the type back', async () => {
+    setUser(siteStaff);
+    vi.mocked(updateTournament).mockResolvedValue({} as never);
+    render(
+      <TournamentEditForm
+        open
+        onOpenChange={() => {}}
+        title="Tournament"
+        tourn={tournament({ tournament_type: 'inhouse' })}
+        canEdit
+      />,
+      { wrapper: Wrapper },
+    );
+    expect(screen.queryByTestId('tournament-type-select')).toBeNull();
+
+    submit();
+    await waitFor(() => expect(updateTournament).toHaveBeenCalled());
+    expect(vi.mocked(updateTournament).mock.calls[0][1]).toMatchObject({
+      tournament_type: 'inhouse',
+    });
+  });
+
+  it('offers the three bracket types on create', () => {
+    setUser(siteStaff);
+    render(
+      <TournamentEditForm
+        open
+        onOpenChange={() => {}}
+        title="Tournament"
+        tourn={{} as TournamentClassType}
+      />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.keyDown(screen.getByTestId('tournament-type-select'), {
+      key: 'Enter',
+    });
+    expect(
+      screen
+        .getAllByRole('option')
+        .map((option) => option.getAttribute('data-testid')),
+    ).toEqual([
+      'tournament-type-single',
+      'tournament-type-double',
+      'tournament-type-swiss',
+    ]);
+  });
 });

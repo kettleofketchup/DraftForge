@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.test import TestCase
 from django.utils import timezone
+from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from app.models import CustomUser, GameType
@@ -629,3 +630,74 @@ class TournamentCSVImportGameTest(TestCase):
             LeagueUser.objects.get(user=self.user, league=self.league).mmr, 7000
         )
         self.assertEqual(self.rows_for(self.org_user)[GameType.DOTA2], 1000)
+
+
+class OrganizationOwnedCSVImportTest(TestCase):
+    STEAM_ID = 76561198012345700
+
+    def setUp(self) -> None:
+        self.staff = CustomUser.objects.create_user(username="own_staff", password="x")
+        self.org = Organization.objects.create(name="Owner Org")
+        self.org.staff.add(self.staff)
+        self.league = League.objects.create(name="Orgless League")
+        self.tournament = Tournament.objects.create(
+            name="Owned Cup",
+            league=self.league,
+            organization=self.org,
+            date_played=timezone.now(),
+        )
+        self.player = CustomUser.objects.create_user(
+            username="own_player", password="x", steamid=self.STEAM_ID
+        )
+        self.org_user = ensure_org_user(self.player, self.org, mmr=1000)
+        LeagueUser.objects.create(
+            user=self.player, league=self.league, org_user=self.org_user, mmr=1100
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.staff)
+
+    def post(self, mmr_target: str) -> Response:
+        return self.client.post(
+            f"/api/tournaments/{self.tournament.pk}/import-csv/",
+            {
+                "rows": [{"steam_friend_id": str(self.STEAM_ID), "mmr": 7000}],
+                "update_mmr": True,
+                "mmr_target": mmr_target,
+            },
+            format="json",
+        )
+
+    def test_league_target_is_refused_before_any_row(self) -> None:
+        resp = self.post("league")
+
+        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertEqual(
+            resp.data["error"],
+            "Tournament's league has no organization; use the organization target",
+        )
+        self.assertEqual(
+            LeagueUser.objects.nocache().get(user=self.player, league=self.league).mmr,
+            1100,
+        )
+        self.assertFalse(self.tournament.users.filter(pk=self.player.pk).exists())
+
+    def test_organization_target_writes_the_owners_mmr(self) -> None:
+        resp = self.post("organization")
+
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(
+            OrgUserGameMmr.objects.nocache()
+            .get(org_user=self.org_user, game_type=GameType.DOTA2)
+            .mmr,
+            7000,
+        )
+
+    def test_league_target_on_an_orgless_league_without_an_owner_is_unchanged(
+        self,
+    ) -> None:
+        self.tournament.organization = None
+        self.tournament.save()
+        self.staff.is_staff = True
+        self.staff.save()
+
+        self.assertEqual(self.post("league").status_code, 200)

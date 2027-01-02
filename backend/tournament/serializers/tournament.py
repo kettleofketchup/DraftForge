@@ -20,7 +20,7 @@ from league.serializers import LeagueMinimalSerializer, LeaguesSerializer
 from org.mmr import LEAGUE_GAME, org_mmr_map
 from org.models import OrgUser
 from telemetry.logging import get_logger
-from tournament.choices import GameMode
+from tournament.choices import INHOUSE_TOURNAMENT_TYPE, GameMode
 from tournament.models import Team, TeamLog, Tournament
 from tournament.models.team_log import TeamLogAction, TeamLogVia
 from tournament.serializers.draft import (
@@ -274,6 +274,15 @@ class TournamentSerializer(serializers.ModelSerializer):
         # The game is fixed at creation; everything else is editable.
         read_only_fields = ("game_type",)
         extra_kwargs = {"captains_draft_time": {"min_value": 1}}
+
+    def validate_tournament_type(self, value: str) -> str:
+        current = self.instance.tournament_type if self.instance else None
+        if value != current and INHOUSE_TOURNAMENT_TYPE in (value, current):
+            raise serializers.ValidationError(
+                "A tournament can't be changed to or from an inhouse, "
+                "or created as one, here."
+            )
+        return value
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         self._validate_hero_draft_config(data)

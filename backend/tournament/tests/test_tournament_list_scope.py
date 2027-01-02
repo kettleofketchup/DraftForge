@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
+from urllib.parse import urlsplit
 
 from django.test import TestCase, override_settings
 from rest_framework.response import Response
@@ -22,6 +23,7 @@ NOW = datetime(2026, 11, 13, 12, 0, tzinfo=UTC)
 @override_settings(CACHEOPS_ENABLED=False)
 class TournamentListScopeTests(TestCase):
     rows: dict[str, Tournament]
+    inhouses: dict[str, Tournament]
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -61,6 +63,37 @@ class TournamentListScopeTests(TestCase):
                 state=state,
                 tournament=cls.rows[key],
             )
+
+        cls.inhouses = {
+            "direct": Tournament.objects.create(
+                name="Inhouse Direct",
+                tournament_type="inhouse",
+                state="future",
+                date_played=NOW + timedelta(days=3),
+                organization=cls.home,
+            ),
+            "away_league": Tournament.objects.create(
+                name="Inhouse Away League",
+                tournament_type="inhouse",
+                state="future",
+                date_played=NOW + timedelta(days=4),
+                league=leagues[cls.away.pk],
+                organization=cls.home,
+            ),
+            "open": Tournament.objects.create(
+                name="Inhouse Open",
+                tournament_type="inhouse",
+                state="future",
+                date_played=NOW + timedelta(days=5),
+            ),
+        }
+        Event.objects.create(
+            organization=cls.away,
+            name="Open night",
+            scheduled_at=cls.inhouses["open"].date_played,
+            state=EventState.SIGNUPS_OPEN,
+            tournament=cls.inhouses["open"],
+        )
 
     def setUp(self) -> None:
         self.client = APIClient()
@@ -183,6 +216,7 @@ class TournamentListScopeTests(TestCase):
             (f"organization={1}&organizations=2", "organizations"),
             ("organization=1&organizations=mine", "organizations"),
             ("organizations=mine,1", "organizations"),
+            ("tournament_type=nope", "tournament_type"),
         ]
         for qs, field in cases:
             with self.subTest(qs=qs):
@@ -213,3 +247,70 @@ class TournamentListScopeTests(TestCase):
         event.allow_user_signups = False
         event.save()
         self.assertEqual(self.pks("?bucket=upcoming&open_signups=1"), set())
+
+    def test_inhouses_are_left_out_by_default(self) -> None:
+        inhouses = {row.pk for row in self.inhouses.values()}
+        for qs in (
+            "",
+            "?bucket=upcoming",
+            "?open_signups=1",
+            "?search=Inhouse",
+            f"?organization={self.home.pk}",
+        ):
+            with self.subTest(qs=qs):
+                self.assertFalse(self.pks(qs) & inhouses)
+
+    def test_tournament_type_returns_only_that_type(self) -> None:
+        Tournament.objects.filter(pk=self.rows["home_future"].pk).update(
+            tournament_type="swiss"
+        )
+        self.assertEqual(
+            self.pks("?tournament_type=inhouse"),
+            {row.pk for row in self.inhouses.values()},
+        )
+        self.assertEqual(self.pks("?tournament_type=swiss"), self.pk_set("home_future"))
+
+    def test_tournament_type_narrows_the_open_signup_scope(self) -> None:
+        self.assertEqual(
+            self.pks("?tournament_type=inhouse&open_signups=1"),
+            {self.inhouses["open"].pk},
+        )
+
+    def test_organization_filters_match_directly_owned_tournaments(self) -> None:
+        for scope in (
+            f"organization={self.home.pk}",
+            f"organizations={self.home.pk}",
+            "search=Home Org",
+        ):
+            with self.subTest(scope=scope):
+                self.assertEqual(
+                    self.pks(f"?tournament_type=inhouse&{scope}"),
+                    {self.inhouses["direct"].pk},
+                )
+
+    def test_retrieve_returns_an_inhouse(self) -> None:
+        pk = self.inhouses["direct"].pk
+        response = self.get(f"{pk}/")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["pk"], pk)
+
+    def test_archived_cursor_keeps_the_type_filter(self) -> None:
+        newer, older = (
+            Tournament.objects.create(
+                name=f"Old Inhouse {days}",
+                tournament_type="inhouse",
+                state="past",
+                date_played=NOW - timedelta(days=days),
+                organization=self.home,
+            )
+            for days in (20, 40)
+        )
+        first = self.get(
+            "?bucket=archived&page=1&page_size=1&tournament_type=inhouse"
+        ).json()
+        self.assertEqual(first["count"], 2)
+        self.assertEqual([row["pk"] for row in first["results"]], [newer.pk])
+        self.assertIn("tournament_type=inhouse", first["next"])
+        second = self.get(f"?{urlsplit(first['next']).query}").json()
+        self.assertEqual([row["pk"] for row in second["results"]], [older.pk])
+        self.assertIsNone(second["next"])

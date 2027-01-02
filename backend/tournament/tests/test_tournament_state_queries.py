@@ -10,8 +10,12 @@ from collections.abc import Callable
 from unittest.mock import patch
 
 from cacheops.conf import settings as cacheops_settings
+from django.db import connection
 from django.test import TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
 
+from draft.services.hero import new_herodraft_for_game
+from draft.services.hero_state import herodraft_state_queryset
 from draft.services.team_state import build_draft_state
 from draft.tests.team_fixtures import (
     TimedDraftFixture,
@@ -21,10 +25,13 @@ from draft.tests.team_fixtures import (
     mid_draft_fixture,
     rename_team,
 )
+from org.models import Organization
 from tournament.functions import serialize_tournament
 from tournament.models import Tournament
 from tournament.serializers.tournament import TournamentSerializer
+from tournament.serializers.users import build_users_dict
 from tournament.state import tournament_state_queryset
+from tournament.tests.game_lineup_fixtures import LineupFixture
 
 # Includes the OrgUserGameMmr prefetch in the users dict.
 TOURNAMENT_RESPONSE_QUERIES: int = 24
@@ -88,6 +95,31 @@ class TournamentResponseQueryCountTests(TestCase):
         ]
         self.assertEqual(counts[0], counts[1])
         self.assertEqual(counts[0], TOURNAMENT_RESPONSE_QUERIES)
+
+
+class OwnOrganizationPrefetchTests(TestCase):
+    def setUp(self) -> None:
+        self.org = Organization.objects.create(name="Prefetched Org")
+
+    def test_loaded_tournament_has_its_own_organization(self) -> None:
+        fx = TimedDraftFixture(prefix="own")
+        fx.tournament.organization = self.org
+        fx.tournament.save()
+        tournament = tournament_state_queryset(fresh=True).get(pk=fx.tournament.pk)
+        with CaptureQueriesContext(connection) as ctx:
+            self.assertEqual(tournament.organization, self.org)
+            build_users_dict(tournament, fresh=True)
+        table = f'FROM "{Organization._meta.db_table}"'
+        self.assertEqual([q["sql"] for q in ctx if table in q["sql"]], [])
+
+    def test_loaded_hero_draft_has_its_tournaments_own_organization(self) -> None:
+        fx = LineupFixture("ownhero")
+        fx.tournament.organization = self.org
+        fx.tournament.save()
+        pk = new_herodraft_for_game(fx.game()).pk
+        draft = herodraft_state_queryset().get(pk=pk)
+        with self.assertNumQueries(0):
+            self.assertEqual(draft.game.tournament.organization, self.org)
 
 
 class TournamentResponseFreshTests(TransactionTestCase):

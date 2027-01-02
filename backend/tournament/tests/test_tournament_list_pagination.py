@@ -8,6 +8,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from league.models import League
+from org.models import Organization
 from tournament.listing import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
 from tournament.models import Tournament
 from tournament.tests.game_lineup_fixtures import LineupFixture
@@ -146,6 +147,21 @@ class TournamentListPaginationTests(_TournamentListFixture, TestCase):
         self.assertEqual(
             set(self.pks("/api/tournaments/", {"organization": self.fx.org.pk})),
             league_pks | {self.other.pk},
+        )
+
+    def test_organization_filter_matches_directly_owned(self) -> None:
+        owner = Organization.objects.create(name="tlp owner")
+        owned = Tournament.objects.create(
+            name="tlp owned", organization=owner, date_played=timezone.now()
+        )
+        Tournament.objects.create(
+            name="tlp owned in another league",
+            organization=owner,
+            league=self.other_league,
+            date_played=timezone.now(),
+        )
+        self.assertEqual(
+            self.pks("/api/tournaments/", {"organization": owner.pk}), [owned.pk]
         )
 
     def test_invalid_page_is_404(self) -> None:

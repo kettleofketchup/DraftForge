@@ -202,9 +202,10 @@ The ten entry points locked by `e2e/auth/edit-and-bracket-gates.spec.ts`.
   `staff_organization_ids`). It mirrors the backend's `can_edit_tournament`:
   site staff, admins and staff of the tournament's league, or admins and
   staff of the league's organization. A tournament with no league belongs to
-  the organization of the event that created it (`organization_pk`), so that
-  org's admins and staff manage it; league roles don't apply there. In the
-  edit dialog, moving the tournament to another league needs admin access to
+  its own organization, or, when that is not set, the organization of the
+  event that created it (`organization_pk`), so that org's admins
+  and staff manage it; league roles don't apply there. In the edit
+  dialog, moving the tournament to another league needs admin access to
   both leagues, and only site staff can clear the league. The dialog's
   Discord Activity tab reads `/api/tournaments/<pk>/discord-logs/`, which
   uses the same `CanEditTournament` gate.

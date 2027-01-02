@@ -12,11 +12,16 @@ import {
   DraftSettingsFormSchema,
 } from '../teamdraft/schemas';
 
-// Tournament type values (keys from TOURNAMENT_TYPE enum)
-export const TOURNAMENT_TYPE_VALUES = [
+// The types a picker offers.
+export const BRACKET_TYPE_VALUES = [
   'single_elimination',
   'double_elimination',
   'swiss',
+] as const;
+export type BracketTypeValue = (typeof BRACKET_TYPE_VALUES)[number];
+export const TOURNAMENT_TYPE_VALUES = [
+  ...BRACKET_TYPE_VALUES,
+  'inhouse',
 ] as const;
 export type TournamentTypeValue = (typeof TOURNAMENT_TYPE_VALUES)[number];
 
@@ -81,7 +86,7 @@ export const TournamentSchema = z.object({
   // User count from lightweight list endpoint (instead of full users array)
   user_count: z.number().optional(),
   signups_open: z.boolean().optional(),
-  // Organization PK from the tournament's league
+  // League's org, else the tournament's own, else the source event's.
   organization_pk: z.number().nullable().optional(),
   // League PK
   league_pk: z.number().nullable().optional(),

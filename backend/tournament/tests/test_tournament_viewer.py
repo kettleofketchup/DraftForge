@@ -105,3 +105,45 @@ class LeaguelessEventTournamentViewerTests(TestCase):
 
     def test_player_cannot_edit(self) -> None:
         self.assertFalse(self._can_edit(self._user("ev_player")))
+
+
+class OrganizationOwnedTournamentViewerTests(TestCase):
+    def setUp(self) -> None:
+        self.org = Organization.objects.create(name="Owning Org")
+        self.tournament = Tournament.objects.create(
+            name="Owned Cup", date_played=timezone.now(), organization=self.org
+        )
+
+    def _user(self, username: str) -> CustomUser:
+        return CustomUser.objects.create_user(username=username, password="x")
+
+    def _can_edit(self, user: CustomUser | None) -> bool:
+        client = APIClient()
+        if user is not None:
+            client.force_authenticate(user)
+        response = client.get(f"/api/tournaments/{self.tournament.pk}/viewer/")
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.data["can_edit_tournament"]
+
+    def test_owners_staff_can_edit(self) -> None:
+        staff = self._user("own_staff")
+        self.org.staff.add(staff)
+        self.assertTrue(self._can_edit(staff))
+
+    def test_owners_admin_can_edit(self) -> None:
+        admin = self._user("own_admin")
+        self.org.admins.add(admin)
+        self.assertTrue(self._can_edit(admin))
+
+    def test_staff_of_another_org_cannot_edit(self) -> None:
+        staff = self._user("own_other_staff")
+        Organization.objects.create(name="Unrelated Org").staff.add(staff)
+        self.assertFalse(self._can_edit(staff))
+
+    def test_player_cannot_edit(self) -> None:
+        player = self._user("own_player")
+        self.tournament.users.add(player)
+        self.assertFalse(self._can_edit(player))
+
+    def test_anonymous_cannot_edit(self) -> None:
+        self.assertFalse(self._can_edit(None))

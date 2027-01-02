@@ -162,6 +162,75 @@ class TournamentEditConfigTests(TournamentEditConfigBase):
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertEqual(self.client.get(self.url).data["game_mode"], "turbo")
 
+    def _create_payload(self, **extra: object) -> dict[str, object]:
+        return {
+            "name": "Created Cup",
+            "date_played": timezone.now().isoformat(),
+            "tournament_type": "double_elimination",
+            "league_id_write": self.league.pk,
+            **extra,
+        }
+
+    def test_organization_is_ignored_on_write(self) -> None:
+        self.client.force_authenticate(self.site_staff)
+        sent = {"organization": self.org.pk, "organization_id": self.org.pk}
+
+        resp = self.patch(sent)
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.tournament.refresh_from_db()
+        self.assertIsNone(self.tournament.organization_id)
+
+        for path in ("/api/tournaments/", "/api/tournament/register"):
+            with self.subTest(path=path):
+                resp = self.client.post(
+                    path, self._create_payload(**sent), format="json"
+                )
+                self.assertEqual(resp.status_code, 201, resp.data)
+                created = Tournament.objects.get(pk=resp.data["pk"])
+                self.assertIsNone(created.organization_id)
+
+        other = self.other_league.organization_id
+        Tournament.objects.filter(pk=self.tournament.pk).update(organization=self.org)
+        resp = self.patch({"organization": other, "organization_id": other})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.tournament.refresh_from_db()
+        self.assertEqual(self.tournament.organization_id, self.org.pk)
+
+    def test_inhouse_type_cannot_be_written(self) -> None:
+        self.client.force_authenticate(self.site_staff)
+        before = Tournament.objects.count()
+        for path in ("/api/tournaments/", "/api/tournament/register"):
+            with self.subTest(path=path):
+                resp = self.client.post(
+                    path,
+                    self._create_payload(tournament_type="inhouse"),
+                    format="json",
+                )
+                self.assertEqual(resp.status_code, 400, resp.data)
+                self.assertIn("tournament_type", resp.data)
+        self.assertEqual(Tournament.objects.count(), before)
+
+        for current, wanted in (("swiss", "inhouse"), ("inhouse", "swiss")):
+            with self.subTest(current=current, wanted=wanted):
+                Tournament.objects.filter(pk=self.tournament.pk).update(
+                    tournament_type=current
+                )
+                resp = self.patch({"tournament_type": wanted})
+                self.assertEqual(resp.status_code, 400, resp.data)
+                self.assertIn("tournament_type", resp.data)
+                self.tournament.refresh_from_db()
+                self.assertEqual(self.tournament.tournament_type, current)
+
+    def test_inhouse_saves_with_its_type_unchanged(self) -> None:
+        Tournament.objects.filter(pk=self.tournament.pk).update(
+            tournament_type="inhouse"
+        )
+        resp = self.patch({"name": "Friday Inhouse", "tournament_type": "inhouse"})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.tournament.refresh_from_db()
+        self.assertEqual(self.tournament.name, "Friday Inhouse")
+        self.assertEqual(self.tournament.tournament_type, "inhouse")
+
     def _make_deadlock(self) -> None:
         Tournament.objects.filter(pk=self.tournament.pk).update(
             game_type=GameType.DEADLOCK,

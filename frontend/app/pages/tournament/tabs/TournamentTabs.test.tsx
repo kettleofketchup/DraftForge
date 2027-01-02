@@ -29,9 +29,9 @@ function Location() {
   return <span data-testid="location">{useLocation().pathname}</span>;
 }
 
-function tabsTree(tab: string) {
+function tabsTree(tab: string, pk = 7) {
   return (
-    <MemoryRouter initialEntries={[`/tournament/7/${tab}`]}>
+    <MemoryRouter initialEntries={[`/tournament/${pk}/${tab}`]}>
       <Routes>
         <Route
           path="/tournament/:pk/*"
@@ -47,9 +47,9 @@ function tabsTree(tab: string) {
   );
 }
 
-function renderTabs(tab: string) {
+function renderTabs(tab: string, pk?: number) {
   useTournamentStore.setState({ activeTab: tab });
-  return render(tabsTree(tab));
+  return render(tabsTree(tab, pk));
 }
 
 beforeEach(() => {
@@ -157,4 +157,63 @@ describe('TournamentTabs Discord tab', () => {
       );
     },
   );
+});
+
+describe('TournamentTabs for an inhouse', () => {
+  const tabIds = () =>
+    Array.from(
+      screen.getByTestId('tournamentTabsList').querySelectorAll('[role="tab"]'),
+      (t) => t.getAttribute('data-testid'),
+    );
+
+  beforeEach(() => {
+    useUserStore.setState({
+      tournament: {
+        pk: 7,
+        tournament_type: 'inhouse',
+        users: [],
+        teams: [],
+        games: [],
+      } as unknown as TournamentType,
+    });
+  });
+
+  it('has no Bracket tab, mobile option or content', () => {
+    renderTabs('players');
+    expect(tabIds()).toEqual(['playersTab', 'teamsTab']);
+    expect(usePageNavStore.getState().options?.map((o) => o.value)).toEqual([
+      'players',
+      'teams',
+    ]);
+    expect(screen.queryByTestId('bracketTabContent')).toBeNull();
+  });
+
+  it('keeps Discord after Teams for channel managers', () => {
+    access.current = { allowed: true, pending: false };
+    renderTabs('players');
+    expect(tabIds()).toEqual(['playersTab', 'teamsTab', 'discordTab']);
+  });
+
+  it('redirects /bracket to /players', async () => {
+    renderTabs('bracket');
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe(
+        '/tournament/7/players',
+      ),
+    );
+    expect(screen.queryByTestId('bracketTabContent')).toBeNull();
+    expect(screen.getByTestId('playersTabContent')).toHaveTextContent(
+      'players body',
+    );
+  });
+
+  it('does not redirect while the store holds a previous inhouse', () => {
+    renderTabs('bracket', 8);
+    expect(screen.getByTestId('location').textContent).toBe(
+      '/tournament/8/bracket',
+    );
+    expect(screen.getByTestId('bracketTabContent')).toHaveTextContent(
+      'bracket body',
+    );
+  });
 });

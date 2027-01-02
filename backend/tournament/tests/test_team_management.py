@@ -56,6 +56,7 @@ from tournament.services.team_management import (
     TeamChange,
     TeamManagementError,
     _apply,
+    _org_settings,
     add_standin,
     mark_dropout,
     other_team_user_ids,
@@ -1163,6 +1164,36 @@ class DropoutTests(TeamManagementFixture, TestCase):
         details = change.log.details
         self.assertEqual(details["succession"], "org_mmr")
         self.assertTrue(details["added_to_tournament"])
+
+    def _own_directly(self) -> Organization:
+        """Drop the league and hand the tournament to an org the event isn't in."""
+        owner = Organization.objects.create(name="Owner Org")
+        self.tournament.league = None
+        self.tournament.organization = owner
+        self.tournament.save()
+        self.team = self.refresh(self.team)
+        self.mark_operation()
+        return owner
+
+    def test_org_owned_team_promotes_by_org_mmr(self) -> None:
+        owner = self._own_directly()
+        self.set_fields(self.team, deputy_captain=None)
+        ensure_org_user(self.d, owner, mmr=1000)
+        ensure_org_user(self.m1, owner, mmr=2000)
+        ensure_org_user(self.m2, owner, mmr=9000)
+
+        change = self.dropout(self.c)
+
+        self.assertEqual(self.refresh(self.team).captain_id, self.m2.pk)
+        self.assertEqual(change.log.details["succession"], "org_mmr")
+
+    def test_org_owned_team_uses_its_orgs_settings(self) -> None:
+        owner = self._own_directly()
+
+        settings = _org_settings(self.team)
+
+        self.assertIsNotNone(settings)
+        self.assertEqual(settings.organization_id, owner.pk)
 
     def test_dropout_does_not_fire_signal_rows(self) -> None:
         draft = Draft.objects.create(

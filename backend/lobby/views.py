@@ -50,6 +50,7 @@ from tournament.permissions import (
     can_edit_tournament,
 )
 from tournament.serializers.users import tournament_organization
+from tournament.services.ownership import direct_organization, own_organization
 from user.display_names import user_display_name
 
 log = get_logger(__name__)
@@ -307,10 +308,13 @@ def can_see_lobby_password(user: CustomUser, tournament: Tournament) -> bool:
         return False
     if user.is_staff or user.is_superuser:
         return True
-    event = tournament.source_event.nocache().select_related("organization").first()
-    organization = event.organization if event is not None else None
-    if organization is None and tournament.league_id:
-        organization = tournament.league.organization
+    if own_organization(tournament) is not None:
+        organization = direct_organization(tournament)
+    else:
+        event = tournament.source_event.nocache().select_related("organization").first()
+        organization = event.organization if event is not None else None
+        if organization is None and tournament.league_id:
+            organization = tournament.league.organization
     return organization is not None and has_org_staff_access(user, organization)
 
 

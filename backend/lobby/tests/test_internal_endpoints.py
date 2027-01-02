@@ -16,6 +16,7 @@ from lobby.tests.helpers import (
     make_tournament,
     make_user,
 )
+from org.models import Organization
 from tournament.choices import DotaLobbyMode
 from tournament.models import Tournament
 
@@ -310,6 +311,17 @@ class LobbyInternalApiTests(TestCase):
         self.assertFalse(data["enabled"])
         self.assertTrue(row.password)
         self.assertNotIn(row.password, str(data))
+
+    def test_notify_info_names_the_owning_organization(self) -> None:
+        org = Organization.objects.create(name="Notify Org")
+        tournament = self.game.tournament
+        tournament.organization = org
+        tournament.save()
+        row = services.claim_lobby(self.game.pk).game_lobby
+
+        data = self.get(f"/{row.pk}/notify/").json()
+
+        self.assertEqual(data["organization_id"], org.pk)
 
     def test_lobby_info_notification_type(self):
         self.assertIn("lobby_info", DiscordTournamentLog.NotificationType.values)

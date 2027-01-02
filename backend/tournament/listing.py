@@ -15,6 +15,8 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.request import Request
 from rest_framework.utils.urls import remove_query_param, replace_query_param
 
+from tournament.choices import TOURNAMENT_TYPE_CHOICES
+
 DEFAULT_PAGE_SIZE = 24
 MAX_PAGE_SIZE = 100
 SEARCH_MIN = 2
@@ -26,6 +28,8 @@ TOURNAMENTS_LIST_CACHE_PREFIX = "tournaments_list_v6"
 Bucket = Literal["upcoming", "archived"]
 BUCKETS: tuple[Bucket, ...] = ("upcoming", "archived")
 
+TOURNAMENT_TYPES: tuple[str, ...] = tuple(value for value, _ in TOURNAMENT_TYPE_CHOICES)
+
 BUCKET_MESSAGE = "Must be 'upcoming' or 'archived'."
 INTEGER_MESSAGE = "A valid integer is required."
 MIN_ONE_MESSAGE = "Must be at least 1."
@@ -36,6 +40,7 @@ ORGANIZATIONS_MESSAGE = (
 TOO_MANY_ORGANIZATIONS_MESSAGE = f"At most {MAX_ORGANIZATIONS} organizations."
 ORGANIZATION_CONFLICT_MESSAGE = "Use either 'organization' or 'organizations'."
 OPEN_SIGNUPS_MESSAGE = "Must be '1' or '0'."
+TOURNAMENT_TYPE_MESSAGE = f"Must be one of: {', '.join(TOURNAMENT_TYPES)}."
 CURSOR_MESSAGE = "Invalid cursor."
 CURSOR_BUCKET_MESSAGE = "Requires 'bucket=archived'."
 CURSOR_PAGE_MESSAGE = "Use either 'page' or 'cursor'."
@@ -86,6 +91,7 @@ class TournamentListParams:
     page: int | None
     page_size: int
     cursor: ArchiveCursor | None = None
+    tournament_type: str | None = None
 
     @property
     def paginated(self) -> bool:
@@ -159,6 +165,16 @@ def _parse_open_signups(query_params: QueryDict, errors: dict[str, list[str]]) -
     return False
 
 
+def _parse_tournament_type(
+    query_params: QueryDict, errors: dict[str, list[str]]
+) -> str | None:
+    raw = query_params.get("tournament_type")
+    if raw is None or raw in TOURNAMENT_TYPES:
+        return raw
+    errors["tournament_type"] = [TOURNAMENT_TYPE_MESSAGE]
+    return None
+
+
 def _parse_cursor(
     query_params: QueryDict, raw_bucket: str | None, errors: dict[str, list[str]]
 ) -> ArchiveCursor | None:
@@ -198,6 +214,7 @@ def parse_tournament_list_params(query_params: QueryDict) -> TournamentListParam
     )
     open_signups = _parse_open_signups(query_params, errors)
     league = _parse_int(query_params, "league", errors)
+    tournament_type = _parse_tournament_type(query_params, errors)
     page = _parse_int(query_params, "page", errors, min_value=1)
     page_size = _parse_int(query_params, "page_size", errors, min_value=1)
 
@@ -219,6 +236,7 @@ def parse_tournament_list_params(query_params: QueryDict) -> TournamentListParam
         page=page,
         page_size=min(page_size or DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
         cursor=cursor,
+        tournament_type=tournament_type,
     )
 
 
@@ -233,7 +251,14 @@ def resolve_organizations(
 
 def tournaments_list_cache_key(params: TournamentListParams, cutoff: datetime) -> str:
     pairs: list[tuple[str, str]] = []
-    for name in ("organization", "league", "bucket", "search", "page"):
+    for name in (
+        "organization",
+        "league",
+        "bucket",
+        "search",
+        "page",
+        "tournament_type",
+    ):
         value = getattr(params, name)
         if value is not None:
             pairs.append((name, str(value)))

@@ -7,6 +7,7 @@ from cacheops.signals import cache_read
 from django.db import connection
 from django.test import TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
@@ -256,6 +257,37 @@ class TeamTotalsQueryTests(NumericDiscordFixtures, TestCase):
         _, four_each, totals = self._list()
         self.assertEqual(len(totals), 8)
         self.assertEqual((len(two_each), len(four_each)), (2, 2))
+
+    def _add_org_owned_team(self) -> Team:
+        tournament = Tournament.objects.create(
+            name=f"Owned {self.seq}", date_played=timezone.now(), organization=self.org
+        )
+        return self._add_team(tournament, 2)
+
+    def test_org_owned_team_list_shares_one_map_and_loads_no_organization(
+        self,
+    ) -> None:
+        teams: list[Team] = []
+        for count in (2, 6):
+            while len(teams) < count:
+                teams.append(self._add_org_owned_team())
+            with self.subTest(teams=count):
+                with CaptureQueriesContext(connection) as ctx:
+                    response = self.client.get("/api/teams/")
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertEqual(
+                    {row["pk"]: row["total_mmr"] for row in response.json()},
+                    {team.pk: 1000 + 1001 for team in teams},
+                )
+                self.assertEqual(len(_map_queries(ctx)), 1)
+                self.assertEqual(
+                    [
+                        q["sql"]
+                        for q in ctx.captured_queries
+                        if 'FROM "app_organization"' in q["sql"]
+                    ],
+                    [],
+                )
 
 
 class UserSerializerTeamsTests(NumericDiscordFixtures, TestCase):

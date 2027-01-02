@@ -17,6 +17,7 @@ from org.promotion.recipients import (
     MAX_POOL_N,
     CandidateRow,
     CandidateSource,
+    active_pool,
     candidate_pool,
     candidates,
     clamp_pool_n,
@@ -83,12 +84,14 @@ class _PoolFixture(TestCase):
         *,
         days_ago: float,
         league: League | None = None,
+        organization: Organization | None = None,
     ) -> Tournament:
         self._seq += 1
         tournament = Tournament.objects.create(
             name=f"Pool T{self._seq}",
             date_played=self.now - timedelta(days=days_ago),
             league=league,
+            organization=organization,
         )
         tournament.users.add(*players)
         return tournament
@@ -100,8 +103,11 @@ class _PoolFixture(TestCase):
         days_ago: float,
         state: str = EventState.COMPLETED,
         org: Organization | None = None,
+        organization: Organization | None = None,
     ) -> Tournament:
-        tournament = self._tournament(players, days_ago=days_ago)
+        tournament = self._tournament(
+            players, days_ago=days_ago, organization=organization
+        )
         Event.objects.create(
             organization=org or self.org,
             name=f"Source {tournament.name}",
@@ -263,6 +269,47 @@ class CandidatePoolTest(_PoolFixture):
         self._tournament([self._user("played")], days_ago=1, league=self.league)
 
         self.assertFalse(in_pool(self.org, self.event, self._user("stranger")))
+
+
+class OwnedTournamentPoolTest(_PoolFixture):
+    def _pools(self, org: Organization) -> dict[str, set[str]]:
+        return {
+            "candidate": set(
+                candidate_pool(org, self.event, n=3, sender=self.sender).values_list(
+                    "username", flat=True
+                )
+            ),
+            "active": set(
+                active_pool(org, self.event, days=30).values_list("username", flat=True)
+            ),
+        }
+
+    def _assert_pools(self, org: Organization, usernames: set[str]) -> None:
+        self.assertEqual(
+            self._pools(org), {"candidate": usernames, "active": usernames}
+        )
+
+    def test_directly_owned_tournament_player_included(self) -> None:
+        player = self._user("owned_player")
+        self._tournament([player], days_ago=1, organization=self.org)
+
+        self._assert_pools(self.org, {"owned_player"})
+
+    def test_league_org_wins_over_own_organization(self) -> None:
+        player = self._user("league_owned_player")
+        self._tournament(
+            [player], days_ago=1, league=self.other_league, organization=self.org
+        )
+
+        self._assert_pools(self.org, set())
+        self._assert_pools(self.other_org, {"league_owned_player"})
+
+    def test_own_organization_wins_over_the_source_events(self) -> None:
+        player = self._user("event_player")
+        self._event_tournament([player], days_ago=1, organization=self.other_org)
+
+        self._assert_pools(self.org, set())
+        self._assert_pools(self.other_org, {"event_player"})
 
 
 class MemberEligibilityTest(_PoolFixture):

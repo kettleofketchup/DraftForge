@@ -4,6 +4,7 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
+from org.models import Organization
 from tournament.models import Team, Tournament
 
 TOKEN = "test-internal-token"
@@ -61,3 +62,13 @@ class TournamentParticipantsEndpointTest(TestCase):
         resp = self._get()
         captain_rows = [p for p in resp.json() if p["discord_id"] == "1001"]
         self.assertEqual(len(captain_rows), 1)
+
+    def test_task_payload_names_the_owning_organization(self) -> None:
+        org = Organization.objects.create(name="Task Org")
+        self.tournament.organization = org
+        self.tournament.save()
+
+        resp = self.client.get(f"/api/internal/tournaments/{self.tournament.pk}/full/")
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["organization_id"], org.pk)

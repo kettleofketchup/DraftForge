@@ -16,11 +16,16 @@ from app.models import CustomUser
 from discordbot.activity.auth import authenticate_token, issue_activity_token
 from discordbot.activity.ids import decode_draft_launch
 from discordbot.activity.intent import peek_intent
-from discordbot.activity.launch import BindResult, prepare_activity_launch
+from discordbot.activity.launch import (
+    BindResult,
+    _guild_id,
+    prepare_activity_launch,
+)
 from discordbot.activity.launch_gateway import handle_draft_launch
 from discordbot.models import DraftActivityChannel, DraftActivityInstance
 from discordbot.tests.activity_helpers import ClearIntentsMixin
 from draft.models import Draft, DraftTeam, HeroDraft
+from org.models import Organization
 from tournament.models import Game, Team, Tournament
 
 
@@ -62,6 +67,14 @@ class ActivityLaunchTests(ClearIntentsMixin, TestCase):
             raise AssertionError(f"unexpected Discord call {method} {path}")
 
         return call
+
+    def test_org_owned_tournament_uses_its_orgs_server(self) -> None:
+        self.tournament.organization = Organization.objects.create(
+            name="Launch Org", discord_server_id="555"
+        )
+        self.tournament.save()
+
+        self.assertEqual(_guild_id(self.tournament), "555")
 
     def discord_responses(self, channel="20"):
         return [

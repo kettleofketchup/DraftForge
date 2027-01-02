@@ -30,6 +30,7 @@ from events.models import Event
 from telemetry.logging import get_logger
 from tournament.models import Tournament
 from tournament.permissions import can_edit_tournament
+from tournament.services.ownership import direct_organization
 
 log = get_logger(__name__)
 
@@ -104,7 +105,7 @@ def _tournament_name(draft: HeroDraft | Draft) -> str | None:
 
 
 def _guild_id(tournament: Tournament) -> str:
-    org = tournament.league.organization if tournament.league else None
+    org = direct_organization(tournament)
     if org and org.discord_server_id:
         return str(org.discord_server_id)
     return str(getattr(settings, "DISCORD_GUILD_ID", ""))

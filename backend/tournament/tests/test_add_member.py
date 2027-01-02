@@ -424,3 +424,19 @@ class AddMemberGuildNicknameTest(TestCase):
         self.assertEqual(resp.status_code, 200)
         user = CustomUser.objects.get(discordId=DISCORD_ID)
         self.assertIn(user, self.tournament.users.all())
+
+    def test_add_discord_member_resolves_against_the_owner(self) -> None:
+        self.tournament.league = None
+        self.tournament.organization = self.org
+        self.tournament.save()
+        self._warm(_discord_member())
+
+        resp = self.client.post(
+            f"/api/tournaments/{self.tournament.pk}/members/",
+            {"discord_id": DISCORD_ID},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, 200, resp.data)
+        user = CustomUser.objects.get(discordId=DISCORD_ID)
+        self.assertIn(user, self.tournament.users.all())

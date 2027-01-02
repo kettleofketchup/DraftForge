@@ -3,7 +3,7 @@ import math
 from django.db import models
 
 from telemetry.logging import get_logger
-from tournament.choices import TOURNAMENT_TYPE_CHOICES
+from tournament.choices import BRACKET_TYPE_CHOICES
 from tournament.models import Game, Team, Tournament
 
 log = get_logger(__name__)
@@ -24,7 +24,7 @@ class TournamentBracket(models.Model):
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
     type = models.CharField(
-        max_length=20, choices=TOURNAMENT_TYPE_CHOICES, default="double_elimination"
+        max_length=20, choices=BRACKET_TYPE_CHOICES, default="double_elimination"
     )
 
     class Meta:

@@ -1,6 +1,9 @@
 from django.conf import settings
+from django.db import models
 from django.test import SimpleTestCase
 
+from bracket.models import TournamentBracket
+from events.models import Event
 from tournament.models import Game, Team, TeamLog, Tournament
 
 MODELS = (Tournament, Team, Game, TeamLog)
@@ -42,6 +45,26 @@ class TournamentModelConfigTest(SimpleTestCase):
             Tournament._meta.get_field("steam_league_id").column, "league_id"
         )
         self.assertEqual(Tournament._meta.get_field("league").column, "league_fk_id")
+
+    def test_organization_is_an_optional_link_that_outlives_the_organization(
+        self,
+    ) -> None:
+        field = Tournament._meta.get_field("organization")
+        self.assertTrue(field.null)
+        self.assertTrue(field.blank)
+        self.assertIs(field.remote_field.on_delete, models.SET_NULL)
+        self.assertEqual(field.remote_field.related_name, "tournaments")
+
+    def test_only_tournaments_accept_inhouse(self) -> None:
+        def types(model: type[models.Model], name: str) -> list[str]:
+            return [value for value, _ in model._meta.get_field(name).choices]
+
+        bracket_types = ["single_elimination", "double_elimination", "swiss"]
+        self.assertEqual(
+            types(Tournament, "tournament_type"), [*bracket_types, "inhouse"]
+        )
+        self.assertEqual(types(Event, "tournament_type"), bracket_types)
+        self.assertEqual(types(TournamentBracket, "type"), bracket_types)
 
     def test_index_names(self) -> None:
         self.assertEqual(

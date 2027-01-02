@@ -17,6 +17,7 @@ from common.internal_api.auth import InternalServiceAuth, IsInternalService
 from common.internal_api.validation import validate_required
 from discordbot.models import DiscordTournamentLog
 from tournament.models import Game, Tournament
+from tournament.services.ownership import direct_organization_id
 
 _auth = [InternalServiceAuth]
 _perm = [IsInternalService]
@@ -34,7 +35,7 @@ def get_tournament_for_task(request: Request, tournament_id: int) -> Response:
         return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
     return Response(
         {
-            "organization_id": t.league.organization_id if t.league else None,
+            "organization_id": direct_organization_id(t),
             "id": t.pk,
             "name": t.name,
             "state": t.state,

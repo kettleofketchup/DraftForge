@@ -51,19 +51,25 @@ export default function TournamentTabs() {
   const discord = useTournamentDiscordAccess(tournament?.pk);
   const discordDenied =
     activeTab === 'discord' && !discord.allowed && !discord.pending;
+  // The store can still hold the previous tournament right after navigation.
+  const isInhouse =
+    tournament?.tournament_type === 'inhouse' && tournament.pk === Number(pk);
+  const tabDenied = discordDenied || (isInhouse && activeTab === 'bracket');
   useEffect(() => {
-    if (discordDenied) navigate(`/tournament/${pk}/players`, { replace: true });
-  }, [discordDenied, pk, navigate]);
-  const shownTab = discordDenied ? 'players' : activeTab;
+    if (tabDenied) navigate(`/tournament/${pk}/players`, { replace: true });
+  }, [tabDenied, pk, navigate]);
+  const shownTab = tabDenied ? 'players' : activeTab;
 
   const tabOptions = useMemo(
     () => [
       { value: 'players', label: `Players (${playerCount})` },
       { value: 'teams', label: `Teams (${teamCount})` },
-      { value: 'bracket', label: `Bracket (${gameCount})` },
+      ...(isInhouse
+        ? []
+        : [{ value: 'bracket', label: `Bracket (${gameCount})` }]),
       ...(discord.allowed ? [{ value: 'discord', label: 'Discord' }] : []),
     ],
-    [playerCount, teamCount, gameCount, discord.allowed],
+    [playerCount, teamCount, gameCount, isInhouse, discord.allowed],
   );
 
   // Register page-level nav tabs in the global navbar (mobile only)
@@ -91,13 +97,15 @@ export default function TournamentTabs() {
           >
             Teams ({teamCount})
           </TabsTrigger>
-          <TabsTrigger
-            className="flex-1 min-w-[100px] min-h-11"
-            value="bracket"
-            data-testid="bracketTab"
-          >
-            Bracket ({gameCount})
-          </TabsTrigger>
+          {!isInhouse && (
+            <TabsTrigger
+              className="flex-1 min-w-[100px] min-h-11"
+              value="bracket"
+              data-testid="bracketTab"
+            >
+              Bracket ({gameCount})
+            </TabsTrigger>
+          )}
           {discord.allowed && (
             <TabsTrigger
               className="flex-1 min-w-[100px] min-h-11"
@@ -118,10 +126,12 @@ export default function TournamentTabs() {
         {' '}
         <TeamsTab />
       </TabsContent>
-      <TabsContent value="bracket" data-testid="bracketTabContent">
-        {' '}
-        <GamesTab />
-      </TabsContent>
+      {!isInhouse && (
+        <TabsContent value="bracket" data-testid="bracketTabContent">
+          {' '}
+          <GamesTab />
+        </TabsContent>
+      )}
       {discord.allowed && (
         <TabsContent value="discord" data-testid="discordTabContent">
           <DiscordTab />

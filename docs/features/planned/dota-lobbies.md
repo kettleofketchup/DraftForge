@@ -268,8 +268,10 @@ that are still waiting.
 
 League staff who are not org staff can still edit the tournament and manage its lobbies from
 the match dialog, but the dialog leaves the password out for them (`password: null`) unless
-they play in that game. For a tournament created from an event, "org staff" means staff of
-the event's organization; for a standalone tournament, staff of its league's organization.
+they play in that game. For a tournament with its own organization set, "org staff" means
+staff of that organization, or of the league's organization when the league has one.
+Otherwise, for a tournament created from an event, it means staff of the event's
+organization; for a standalone tournament, staff of its league's organization.
 
 The password is write-only on the events API: it is never in event, series or tournament
 payloads (which are cached and public), in the data Celery tasks read, in websocket messages,

@@ -847,6 +847,7 @@ _TOURNAMENT_RETIRED_DEFS = {
         "_parse_int",
         "_parse_open_signups",
         "_parse_organizations",
+        "_parse_tournament_type",
         "archive_after_q",
         "build_cursor_envelope",
         "build_page_envelope",
@@ -889,6 +890,7 @@ _TOURNAMENT_RETIRED_DEFS = {
         "_b64",
     ),
     "app.tests.test_tournament_state_queries": (
+        "OwnOrganizationPrefetchTests",
         "TournamentResponseFreshTests",
         "TournamentResponseOutputTests",
         "TournamentResponseQueryCountTests",
@@ -913,6 +915,7 @@ _TOURNAMENT_RETIRED_DEFS = {
         "TeamLeadershipMessagesTests",
         "TeamLeadershipAuditTests",
         "TeamLegacyPatchTests",
+        "TeamTotalOwnershipTests",
         "_discord_ids",
     ),
     "app.views.bracket": (
@@ -972,6 +975,7 @@ _TOURNAMENT_RETIRED_DEFS = {
         "TournamentCSVImportTest",
         "TournamentCSVImportDotaRowTest",
         "TournamentCSVImportGameTest",
+        "OrganizationOwnedCSVImportTest",
     ),
     "app.tests.test_tournament_edit_config": (
         "TournamentEditConfigBase",
@@ -1046,6 +1050,7 @@ _TOURNAMENT_RETIRED_DEFS = {
     "app.tests.test_tournament_viewer": (
         "TournamentViewerTests",
         "LeaguelessEventTournamentViewerTests",
+        "OrganizationOwnedTournamentViewerTests",
     ),
     "app.tests.test_team_name_from_captain": ("TeamNameFromCaptainTest",),
     "app.views.admin_team": ("add_tournament_member",),
