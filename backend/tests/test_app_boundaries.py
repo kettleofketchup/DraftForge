@@ -584,6 +584,8 @@ LEAGUE = MovedSlice(
 )
 
 _TOURNAMENT_PERMISSION_NAMES = (
+    "event_tournament_admins",
+    "has_tournament_staff_access",
     "can_edit_tournament",
     "can_create_team",
     "_league_change_error",
@@ -1075,6 +1077,7 @@ _TOURNAMENT_VIEW_NAMES = (
     "TeamView",
     "_check_can_create_team",
     "TeamCreateView",
+    "_check_game_destination",
     "GameCreateView",
     "GameView",
 )
