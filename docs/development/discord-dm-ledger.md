@@ -18,7 +18,7 @@ recipient clicked.
 | `attempts` | Claims granted for this key (reclaims add one) |
 | `recipient`, `discord_user_id` | The user and their Discord id at send time |
 | `organization` | The org the DM belongs to, when there is one |
-| `subject_type`, `subject_id` | The domain object: `event`, `tournament`, `game_lobby` or `captain_snapshot` |
+| `subject_type`, `subject_id` | The domain object: `event`, `tournament`, `game_lobby`, `captain_snapshot` or `season` |
 | `tournament_log` | The `DiscordTournamentLog` for tournament and lobby DMs |
 | `context` | A small per-kind allow-list (below); never content |
 | `has_components` | The DM had buttons or selects |
@@ -47,6 +47,8 @@ row. `DiscordDM.delete()` and `DiscordDM.objects.delete()` raise
 | `test_notification` | the TEST-only `send_test_notification` view | `test_notification:event:{event_pk}:discord:{discord_id}:req:{uuid}` | none |
 | `profile_reminder` | `events/tasks.py send_profile_reminder` (and the manual profile-reminder fire) | `profile_reminder:event:{event_id}:user:{user_pk}` | `gaps` |
 | `friend_id_check` | the gateway bot, after a reaction signup whose Friend ID Steam could not find or could not reach | `friend_id_check:event:{event_id}:discord:{discord_id}:req:{uuid}` | `result` (`not_found` or `unconfirmed`) |
+| `post_event_survey` | `surveys/tasks.py dispatch_due_surveys` | `post_event_survey:invitation:{invitation_id}:{purpose}` | `survey_id`, `purpose` (`invitation` or `reminder`) |
+| `season_notice` | `seasons/tasks.py deliver_season_notice` | `season_notice:{notice_id}:user:{user_pk}` | `notice_id`, `message_key`, `match_id`, `team_id` |
 
 Keys are built by one helper per kind in `discordbot/dm/keys.py`, and `context` is
 validated per kind in `discordbot/dm/context.py`; unknown keys are refused. Tournament
@@ -140,7 +142,7 @@ every gateway view, modal and component callback and fails if a DM is sent outsi
 `send_interaction_dm`.
 
 Member messages (signup and profile reminders, draft and hero-draft links, lobby
-info) go one level higher, through `notifications.dispatch.send_member_message`, which
+info, season messages) go one level higher, through `notifications.dispatch.send_member_message`, which
 plans them against member preferences before it calls `send_dm`. Guard rule R7 fails
 when any module other than `notifications/dispatch.py` and `notifications/interaction.py`
 names one of those kinds (`notifications/delivery_map.py`, `discordbot/live/messages.py` and the

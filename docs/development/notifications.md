@@ -9,7 +9,7 @@ without a frontend change.
 !!! note
     The registry is the catalogue. Org policy, member preferences and the delivery
     record sit on top of it; see [Policy, preferences and deliveries](#policy-preferences-and-deliveries).
-    Sending through them is later work (epic #486).
+    Sending goes through [`send_member_message`](#sending-member-messages).
 
 ## Concepts
 
@@ -18,7 +18,7 @@ without a frontend change.
 | `MessageGroup` | A set of related messages that members opt out of together (`roster_changes`, `pre_game_reminders`, ...). `opt_outable_default` says whether members may opt out when the org has no policy. |
 | `MessageType` | One message: `key`, `group`, `label`, `description`, `audience`, `channels`, `essential_default`, `essential_locked`, `urgent`. |
 | `Channel` | Where it can be delivered: `dm`, `ephemeral` (an interaction reply) or `channel_post`. |
-| `Audience` | Who receives it: `signup`, `subscriber`, `tournament_participant`, `match_player`. |
+| `Audience` | Who receives it: `signup`, `subscriber`, `tournament_participant`, `match_player`, `season_member`. |
 | Essential | Delivered even when the member opted out. Orgs can change the essential set, except for `essential_locked` types. |
 | `conduct` group | Reserved and locked: every type in it must be `essential_locked`. |
 
@@ -94,8 +94,8 @@ The models live in `backend/notifications/models/`; the logic in
 ### Org policy
 
 With no policy row the registry defaults apply: members may opt out of
-`roster_changes`, `pre_game_reminders` and `series_updates`, and the essential messages
-are the types with `essential_default`.
+`roster_changes`, `pre_game_reminders`, `series_updates` and `season_updates`, and the
+essential messages are the types with `essential_default`.
 
 A policy row replaces those defaults. `opt_out_groups` is the complete set of groups
 members may opt out of, and `essential_keys` the complete set of essential types. A new
@@ -197,7 +197,7 @@ summary = send_member_message(
     organization_id=event.organization_id,
     event_id=event.pk,
     dedupe_scope=f"series.signup_reminder:{event.pk}",
-    render=render,          # (recipient, discord_user_id) -> MemberDM
+    render=render,          # (recipient, target) -> MemberDM
     on_outcome=on_outcome,  # optional, after each send
 )
 summary.delivered, summary.failed_labels(), summary.opted_out, summary.auth_rejected
@@ -205,7 +205,7 @@ summary.delivered, summary.failed_labels(), summary.opted_out, summary.auth_reje
 
 - Recipients are planned in chunks of 100. `render` runs only for recipients that
   are sent, and returns the ledger idempotency key, subject, context and message.
-  The Discord id comes from the plan.
+  `target` (`user_id`, `discord_user_id`) is the planned recipient.
 - `Recipient` takes a user pk or, when the caller has none, a Discord id; an
   unknown one is reported as `unknown_recipient` and not sent.
 - A `duplicate` whose earlier row is `pending` or `failed` is sent again with the same
@@ -225,6 +225,7 @@ summary.delivered, summary.failed_labels(), summary.opted_out, summary.auth_reje
 | `tournament.draft_link` | `tournament_draft_link` | `tournament.draft_link:<tournament>:<task run>` |
 | `tournament.herodraft_link` | `tournament_herodraft_link` | `tournament.herodraft_link:<hero draft>:<task run>` |
 | `lobby.info` | `lobby_info` | `lobby.info:<game lobby>:<task run>` |
+| `season.*` with a DM | `season_notice` | `season_notice:<notice>` |
 | `rsvp.signup_receipt`, `rsvp.reachability_check` | `signup_confirmation` | `interaction:<id>`, `reaction:<attempt>` or `web_signup:<attempt>` |
 
 Each scope matches its ledger key, so delivery rows and ledger rows pair one to one.
@@ -312,6 +313,77 @@ plain ephemeral messages outside the choke point.
 These records feed `undeliverable_members(event_id)`, which #542 turns into operations
 notices. The reply helpers live in `notifications/interaction.py` and
 `notifications/signup_replies.py`.
+
+### Season messages
+
+League seasons send the `season.*` types. What each one says to members, and its
+defaults, is in [League Seasons](../features/seasons.md#discord-messages).
+
+| Group | Types | Members may opt out |
+|---|---|---|
+| `season_actions` | `season.team_approved`, `season.team_rejected`, `season.result_review`, `season.reschedule_proposed` | no |
+| `season_updates` | `season.reschedule_declined`, `season.match_time_changed`, `season.roster_added`, `season.roster_removed`, `season.match_reminder` | yes |
+| `season_posts` | `season.registration_open`, `season.round_posted`, `season.results_posted`, `season.bracket_posted`, `season.champion_posted` | no: `channel_post` only |
+
+All of them have the audience `season_member`. `season.match_reminder` has the channels
+`dm` and `channel_post`; the other types in the first two groups are `dm` only.
+
+**Config.** `Season.notifications` and `SeasonTemplate.notifications` hold the same JSON,
+a `NotificationConfig` (`seasons/notices/schemas.py`). `seasons/notices/catalog.py` lists
+each type's options, placeholders, default and expiry. `resolve_config` reads a stored
+config: a missing type gets its default, and anything unreadable is off. The config only
+decides whether the season emits a message. The org policy and the member's preferences
+still apply when the DM is planned.
+
+**Outbox.** A service calls `emit` or `emit_many` (`seasons/notices/emit.py`) inside the
+action's transaction. That inserts a `SeasonNotice` row with a unique `key` and the ids
+that identify the fact, never text, and queues `seasons.tasks.deliver_season_notice`
+after commit. A failure to insert or queue is logged and never fails the action.
+
+```mermaid
+sequenceDiagram
+    participant S as Season action
+    participant D as SeasonNotice
+    participant W as Worker
+    participant B as Backend
+    S->>D: insert row (same transaction)
+    S->>W: queue after commit
+    W->>B: plan
+    B-->>W: DM part, channel part, or drop
+    W->>B: channel-start (just before the post)
+    W->>W: post, then send_member_message
+    W->>B: finish with the outcomes
+```
+
+- `plan` takes a 12-minute lease, reads the season, config and fact again, and drops the
+  notice when it expired, was turned off or is no longer true. It also applies the rate
+  caps in `seasons/notices/limits.py`. Over the cap on captains' moves it drops the
+  channel half and answers `refused` with the reason `held`; the sweep queues the notice
+  again once the new time has stood long enough.
+- DMs are safe to retry, because the dedupe scope and the ledger key name the notice.
+- A channel post goes out at most once. `channel-start` moves the row to `sending`; a
+  post that Discord did not confirm becomes `uncertain` and is never retried. A timeout
+  of our own rate limiter sends no request, so it is retried like any failure. That is
+  `limiter_timeout_fails=True`; other callers of the sender still get `uncertain`.
+- Retries wait 2, 10, 30 and 60 minutes; match reminders wait 1, 2 and 4.
+- `seasons.tasks.sweep_season_notices` runs every minute. It records the match reminders
+  that are due and queues pending notices whose task was lost. When the windows of
+  several lead times are open, only the shortest gets a reminder.
+- A late reminder's key ends with the moment the match was set or moved, so moving a
+  match back to an earlier time reminds again.
+- Channel posts go through `discordbot.utils.send_to_configured_channel` with
+  `source="season_notice"` and the notice id as `source_id` in `DiscordMessageLog`. With
+  `TEST=True` the worker posts nothing.
+
+To add a season message: follow [Adding a message type](#adding-a-message-type), then add
+the key to `SeasonMessageKeyLiteral`, `CATALOG`, the checks in `facts.py` and the text in
+`render.py`, map it in `notifications/delivery_map.py` if it is a DM, and call `emit`. A
+new DM type also needs a migration that keeps it off in running seasons (see
+`seasons/migrations/_quiet.py`).
+
+Logs: `season_notice_planned`, `season_notice_finished`, `season_notice_emit_failed` and
+`season_notice_enqueue_failed` (`system="seasons"`, `subsystem="notices"`). They carry
+ids, the message key, the status and the reason.
 
 ### Internal API
 
