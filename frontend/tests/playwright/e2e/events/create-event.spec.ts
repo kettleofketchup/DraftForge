@@ -48,6 +48,7 @@ const created = new CreatedEvents();
 const ONE_OFF_NAME = tempEventName('One-Off Test');
 const DOUBLE_ELIM_NAME = tempEventName('Double Elim Event');
 const CLEAR_LEAGUE_NAME = tempEventName('Clear-League Test');
+const EVENTS_PAGE_NAME = tempEventName('Events Page Test');
 
 test.describe('Events - Create Event (@cicd)', () => {
   test.beforeAll(async ({ browser }) => {
@@ -201,6 +202,42 @@ test.describe('Events - Create Event (@cicd)', () => {
     await expect(page.getByText(ONE_OFF_NAME).first()).toBeVisible({
       timeout: 10000,
     });
+  });
+
+  test('creates an event from the events page', async ({ page }) => {
+    await visitAndWaitForHydration(
+      page,
+      `/events?organization=${eventInfo.orgPk}`,
+    );
+    await page.getByTestId('create-event-btn').click();
+
+    await page.getByTestId('event-name-input').fill(EVENTS_PAGE_NAME);
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    await page
+      .getByTestId('event-scheduled-input')
+      .fill(tomorrow.toISOString().slice(0, 16));
+    await openTab(page, 'tournament');
+    await page
+      .getByTestId('event-tournament-name-input')
+      .fill('E2E Tournament');
+
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          new URL(r.url()).pathname === '/api/events/' &&
+          r.request().method() === 'POST',
+      ),
+      page.getByTestId('form-dialog-submit').click(),
+    ]);
+    expect(response.status()).toBe(201);
+    const event: { id: number; organization: number } = await response.json();
+    expect(event.organization).toBe(eventInfo.orgPk);
+
+    await expect(page.getByTestId('create-event-modal')).toHaveCount(0);
+    await expect(page.getByTestId(`event-card-${event.id}`)).toContainText(
+      EVENTS_PAGE_NAME,
+    );
   });
 
   test('creates event with double elimination bracket type', async ({

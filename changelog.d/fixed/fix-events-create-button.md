@@ -1,0 +1,1 @@
+- The **Create Event** button on the Events page opens the create-event form for the selected organization. It did nothing before.

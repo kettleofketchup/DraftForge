@@ -43,6 +43,7 @@ import {
 } from '~/components/ui/sheet';
 import { Switch } from '~/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
+import { LazyCreateEventModal } from '~/features/my-events/LazyEventModals';
 import { useDebouncedValue } from '~/hooks/useDebouncedValue';
 import { useEventRepeaters, useEvents } from '~/hooks/useEvent';
 import { useIsOrganizationStaff } from '~/hooks/usePermissions';
@@ -298,7 +299,7 @@ export default function EventsPage() {
     selectedOrgIdNum ? { organization: selectedOrgIdNum } : undefined,
   );
   const { organizations } = useOrganizations();
-  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [createOrgId, setCreateOrgId] = useState<number | null>(null);
 
   // Filters + sort
   const [searchQuery, setSearchQuery] = useState('');
@@ -416,7 +417,7 @@ export default function EventsPage() {
         </div>
         {canCreate && (
           <PrimaryButton
-            onClick={() => setCreateModalOpen(true)}
+            onClick={() => setCreateOrgId(selectedOrgIdNum)}
             data-testid="create-event-btn"
           >
             <Plus className="w-4 h-4 mr-2" />
@@ -522,6 +523,13 @@ export default function EventsPage() {
 
         <TabsContent value="series">{renderRepeaterGrid()}</TabsContent>
       </Tabs>
+
+      {createOrgId !== null && (
+        <LazyCreateEventModal
+          organizationId={createOrgId}
+          onClose={() => setCreateOrgId(null)}
+        />
+      )}
     </div>
   );
 }
