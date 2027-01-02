@@ -2,17 +2,18 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from unittest import mock
 
+from cacheops.conf import settings as cacheops_settings
 from django.apps import apps
 from django.contrib import admin
 from django.db import DatabaseError, models, transaction
 from django.db.models.deletion import Collector
 from django.db.models.signals import post_delete, pre_delete
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, TransactionTestCase
 from django.utils import timezone
 
 from app.models import CustomUser
 from league.models import League, LeagueUser
-from org.models import Organization, OrgUser
+from org.models import Organization, OrgUser, OrgUserGameMmr
 from tournament.models import Team, TeamLog, TeamState, Tournament
 from tournament.services import team_state_recording
 from tournament.services.team_state_deletion import (
@@ -20,7 +21,10 @@ from tournament.services.team_state_deletion import (
     TeamStateDeletionQuerySet,
     delete_with_team_states,
 )
-from tournament.services.team_state_recording import team_state_change
+from tournament.services.team_state_recording import (
+    ensure_current_team_state,
+    team_state_change,
+)
 
 ROUTED_ROOTS: tuple[str, ...] = (
     "app.CustomUser",
@@ -84,6 +88,13 @@ class TeamStateDeletionTests(TestCase):
         return Fixture(
             org, league, tournament, captain, deputy, player, other, team, side, *lus
         )
+
+    def own_directly(self, f: Fixture, owner: Organization) -> None:
+        f.tournament.league = None
+        f.tournament.organization = owner
+        f.tournament.save()
+        for team in (f.team, f.side):
+            ensure_current_team_state(team)
 
     def states(self, team: Team) -> list[TeamState]:
         return list(
@@ -247,6 +258,39 @@ class TeamStateDeletionTests(TestCase):
                 payload = self.assert_one_revision(f.team, before)
                 self.assertEqual(payload["league_user_ids"], [])
                 self.assertIn(f.player.pk, payload["member_ids"])
+
+    def test_owning_organization_deletion_records_surviving_teams(self) -> None:
+        f = self.build()
+        owner = Organization.objects.create(name="Direct owner")
+        self.own_directly(f, owner)
+        before = {team: self.states(team) for team in (f.team, f.side)}
+        for states in before.values():
+            self.assertEqual(
+                states[-1].payload["rating_context"]["organization_id"], owner.pk
+            )
+        owner.delete()
+        tournament = Tournament.objects.nocache().get(pk=f.tournament.pk)
+        self.assertIsNone(tournament.organization_id)
+        for team, states in before.items():
+            with self.subTest(team=team.name):
+                payload = self.assert_one_revision(team, states)
+                self.assertIsNone(payload["rating_context"]["organization_id"])
+
+    def test_org_user_deletion_records_teams_of_directly_owned_tournaments(
+        self,
+    ) -> None:
+        f = self.build()
+        org_user = OrgUser.objects.get(organization=f.org, user=f.player)
+        OrgUserGameMmr.objects.create(
+            org_user=org_user, game_type=f.tournament.game_type, mmr=4200
+        )
+        self.own_directly(f, f.org)
+        before = self.states(f.side)
+        player = str(f.player.pk)
+        self.assertEqual(before[-1].payload["draft_mmr_by_user_id"][player], 4200)
+        org_user.delete()
+        payload = self.assert_one_revision(f.side, before)
+        self.assertEqual(payload["draft_mmr_by_user_id"][player], 0)
 
     def test_empty_surviving_team_is_kept_and_recorded(self) -> None:
         f = self.build()
@@ -438,6 +482,25 @@ class TeamStateDeletionTests(TestCase):
                 for manager in (model._default_manager, model._base_manager):
                     self.assertIsInstance(manager.all(), TeamStateDeletionQuerySet)
                 self.assertIsNot(model.delete, models.Model.delete)
+
+
+class OwnedTournamentCacheTests(TransactionTestCase):
+    def setUp(self) -> None:
+        if not cacheops_settings.CACHEOPS_ENABLED:
+            self.skipTest("cacheops disabled")
+
+    def test_cached_tournament_reads_cleanly_after_its_organization_is_deleted(
+        self,
+    ) -> None:
+        owner = Organization.objects.create(name="Cached owner")
+        pk = Tournament.objects.create(
+            name="Cached", date_played=timezone.now(), organization=owner
+        ).pk
+        self.assertEqual(Tournament.objects.get(pk=pk).organization_id, owner.pk)
+        owner.delete()
+        tournament = Tournament.objects.get(pk=pk)
+        self.assertIsNone(tournament.organization_id)
+        self.assertIsNone(tournament.organization)
 
 
 def _plain_collect(objs: list[models.Model]) -> object:

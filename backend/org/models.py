@@ -6,7 +6,7 @@ from django.db import models, transaction
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
-from app.cache_utils import invalidate_obj
+from app.cache_utils import invalidate_after_commit, invalidate_obj
 from common.game import GameType
 from events.constants import PROOF_MAX_AGE_DAYS_DEFAULT
 from org.log_actions import ORG_LOG_ACTION_CHOICES
@@ -192,6 +192,7 @@ class Organization(TeamStateDeletionModel, models.Model):
         )
         for league in self.leagues.all():
             invalidate_obj(league)
+        invalidate_after_commit(*self.tournaments.nocache())
         return super().delete(using=using, keep_parents=keep_parents)
 
 

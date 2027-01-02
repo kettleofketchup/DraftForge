@@ -29,6 +29,10 @@ def owning_organization(tournament: str = "") -> Case:
             **{f"{prefix}league__organization__isnull": False},
             then=F(f"{prefix}league__organization_id"),
         ),
+        When(
+            **{f"{prefix}organization__isnull": False},
+            then=F(f"{prefix}organization_id"),
+        ),
         default=Subquery(latest_event),
         output_field=IntegerField(),
     )

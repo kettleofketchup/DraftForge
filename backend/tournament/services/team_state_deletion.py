@@ -128,6 +128,7 @@ class TeamStateCollector(Collector):
         user_ids = guarded["app.CustomUser"]
         league_user_ids = guarded["league.LeagueUser"]
         league_ids = self.collected_ids("league.League")
+        org_ids = self.collected_ids("org.Organization")
         team_ids = self.collected_ids("tournament.Team")
         query = Q()
         if user_ids:
@@ -136,8 +137,13 @@ class TeamStateCollector(Collector):
             query |= Q(league_users__in=league_user_ids)
         if league_ids:
             query |= Q(tournament__league_id__in=league_ids)
+        if org_ids:
+            query |= Q(tournament__organization_id__in=org_ids)
         for org_id, people in self._org_people(user_ids).items():
-            query |= _people_q(people) & Q(tournament__league__organization_id=org_id)
+            query |= _people_q(people) & (
+                Q(tournament__league__organization_id=org_id)
+                | Q(tournament__organization_id=org_id)
+            )
         if query:
             team_ids.update(
                 Team.objects.using(self.using)

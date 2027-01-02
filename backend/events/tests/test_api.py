@@ -44,6 +44,23 @@ class EventAPITests(EventTestCase):
         r = self.client.post("/api/events/", {})
         self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_event_create_rejects_the_inhouse_type(self) -> None:
+        self.client.force_authenticate(user=self.admin)
+        payload = {
+            "organization": self.org.pk,
+            "name": "Typed",
+            "scheduled_at": (tz.now() + timedelta(days=5)).isoformat(),
+        }
+        r = self.client.post(
+            "/api/events/", {**payload, "tournament_type": "inhouse"}, format="json"
+        )
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(list(r.json()), ["tournament_type"])
+        r = self.client.post(
+            "/api/events/", {**payload, "tournament_type": "swiss"}, format="json"
+        )
+        self.assertEqual(r.status_code, status.HTTP_201_CREATED, r.content)
+
     def test_rsvp_for_event(self):
         # Hits the unified /signup/ endpoint with intent=rsvp.
         event = self._create_event(state=EventState.SIGNUPS_OPEN)

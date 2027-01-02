@@ -32,8 +32,15 @@ class DotaLobbyLaunch(models.TextChoices):
     AUTO = "auto", "Automatic"
 
 
-TOURNAMENT_TYPE_CHOICES = [
+BRACKET_TYPE_CHOICES: list[tuple[str, str]] = [
     ("single_elimination", "Single Elimination"),
     ("double_elimination", "Double Elimination"),
     ("swiss", "Swiss Bracket"),
+]
+
+INHOUSE_TOURNAMENT_TYPE: str = "inhouse"
+
+TOURNAMENT_TYPE_CHOICES: list[tuple[str, str]] = [
+    *BRACKET_TYPE_CHOICES,
+    (INHOUSE_TOURNAMENT_TYPE, "Inhouse"),
 ]

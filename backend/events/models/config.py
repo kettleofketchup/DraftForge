@@ -30,7 +30,7 @@ from events.ready_check_constants import (
 )
 from lobby import passwords as lobby_passwords
 from tournament.choices import (
-    TOURNAMENT_TYPE_CHOICES,
+    BRACKET_TYPE_CHOICES,
     DotaLobbyLaunch,
     DotaLobbyMode,
     DraftStyles,
@@ -64,7 +64,7 @@ class TournamentTemplateMixin(models.Model):
     )
     tournament_type = models.CharField(
         max_length=30,
-        choices=TOURNAMENT_TYPE_CHOICES,
+        choices=BRACKET_TYPE_CHOICES,
         default="double_elimination",
     )
     game_type = models.IntegerField(choices=GameType.choices, default=GameType.DOTA2)
