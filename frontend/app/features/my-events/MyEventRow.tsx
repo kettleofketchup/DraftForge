@@ -6,7 +6,11 @@ import { toast } from 'sonner';
 import { eventNextAction } from '~/components/events/eventNextAction';
 import { EventStateBadge } from '~/components/events/EventStateBadge';
 import { EventState } from '~/components/events/schemas';
-import { brandAriaDisabled, PrimaryButton } from '~/components/ui/buttons';
+import {
+  brandAriaDisabled,
+  EditButton,
+  PrimaryButton,
+} from '~/components/ui/buttons';
 import type { DialogOpenerProps } from '~/hooks/useDialogOpener';
 import { invalidateEventLists, useEventActionMutation } from '~/hooks/useEvent';
 import { extractApiError } from '~/lib/apiError';
@@ -102,8 +106,16 @@ function NextStep({
 
 export function MyEventRow({
   event,
+  editOpener,
+  editLoading,
+  onEdit,
   ...actions
-}: RowActions & { event: ManagedEvent }) {
+}: RowActions & {
+  event: ManagedEvent;
+  editOpener: DialogOpenerProps;
+  editLoading: boolean;
+  onEdit: () => void;
+}) {
   const opensAt = upcomingOpening(event);
   const openingId = `my-events-opening-${event.id}`;
 
@@ -160,6 +172,18 @@ export function MyEventRow({
         </div>
       </div>
       <div className="flex gap-2 empty:hidden sm:shrink-0">
+        {event.user_can_edit && (
+          <EditButton
+            {...editOpener}
+            className={brandAriaDisabled}
+            aria-label={`Edit ${event.name}`}
+            aria-disabled={editLoading}
+            onClick={onEdit}
+            data-testid={`my-events-edit-${event.id}`}
+          >
+            Edit
+          </EditButton>
+        )}
         <NextStep
           event={event}
           describedBy={opensAt ? openingId : undefined}
