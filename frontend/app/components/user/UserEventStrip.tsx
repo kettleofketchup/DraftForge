@@ -149,7 +149,6 @@ export function EventStripRankBadges({
 
 /**
  * Event signup strip showing user info + Dota 2 profile data.
- * Used on the event page signups/waitlist tabs.
  *
  * Layout: [Avatar] [Name + Positions] [Medal/MMR] [Context] [Actions]
  */

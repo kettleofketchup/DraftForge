@@ -239,10 +239,9 @@ test.describe('MMR Approval Demo', () => {
     await page.waitForTimeout(800);
 
     // =========================================================================
-    // Step 3 — Click Approve on first player → modal opens
+    // Step 3 — Approve the first player from its row menu → modal opens
     // =========================================================================
     console.log('Step 3: Click Approve button');
-    // Open the first player's row menu and pick Approve
     const rowMenu = page.getByTestId(`board-row-menu-${firstSignupId}`);
     await rowMenu.waitFor({ state: 'visible', timeout: 5000 });
     await demoClick(page, rowMenu, 300);

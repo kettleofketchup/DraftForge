@@ -283,7 +283,6 @@ test.describe('Full Event Lifecycle (@cicd)', () => {
     // =========================================================================
     await visitAndWaitForHydration(page, `/events/${eventId}`);
 
-    // Roster tab should show players
     await expect(page.getByTestId('event-tab-roster')).toBeVisible({
       timeout: 10000,
     });
