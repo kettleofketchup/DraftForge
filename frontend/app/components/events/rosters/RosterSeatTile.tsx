@@ -44,7 +44,7 @@ export function RosterSeatTile({
   return (
     <li
       className={cn(
-        'flex min-h-16 items-center gap-3 rounded-md border p-3',
+        'flex h-16 items-center gap-3 overflow-hidden rounded-md border px-3',
         open
           ? 'border-dashed border-border bg-base-500/40'
           : 'border-primary/40 bg-primary/10',
@@ -64,9 +64,18 @@ export function RosterSeatTile({
         className="flex min-w-0 flex-1 flex-col"
         data-testid={`roster-seat-chip-${seat.id}`}
       >
-        <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1 text-xs font-medium text-muted-foreground">
           <Icon className="size-3.5 shrink-0" aria-hidden />
-          {name}
+          <span className="shrink-0">{name}</span>
+          {note && (
+            <span
+              className="min-w-0 truncate font-normal"
+              data-testid={`roster-seat-note-${seat.id}`}
+              title={note}
+            >
+              for {note}
+            </span>
+          )}
         </span>
         {occupant ? (
           <span className="truncate text-sm font-semibold text-foreground">
@@ -74,15 +83,6 @@ export function RosterSeatTile({
           </span>
         ) : (
           <span className="text-sm italic text-muted-foreground">Open</span>
-        )}
-        {note && (
-          <span
-            className="line-clamp-2 break-words text-xs text-muted-foreground"
-            data-testid={`roster-seat-note-${seat.id}`}
-            title={note}
-          >
-            for {note}
-          </span>
         )}
       </div>
       {canChange && (

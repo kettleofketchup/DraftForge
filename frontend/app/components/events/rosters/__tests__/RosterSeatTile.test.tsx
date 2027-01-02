@@ -46,6 +46,15 @@ describe('RosterSeatTile', () => {
     expect(screen.queryByTestId('roster-seat-release-7')).toBeNull();
   });
 
+  it('keeps a noted hold at the fixed tile height with the note on one line', () => {
+    const note = 'Returning coach who asked for a seat well ahead of time';
+    tile({ note });
+    expect(screen.getByTestId('roster-seat-tile-7')).toHaveClass('h-16');
+    const noteEl = screen.getByTestId('roster-seat-note-7');
+    expect(noteEl).toHaveClass('truncate');
+    expect(noteEl).toHaveAttribute('title', note);
+  });
+
   it('shows the occupant and Release on a filled seat', () => {
     const { onRelease } = tile({
       seat: CAPTAIN,
