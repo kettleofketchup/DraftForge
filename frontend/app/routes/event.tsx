@@ -535,6 +535,7 @@ export default function EventPage() {
                 onStartRollCallClick={() => setShowRollCallConfirm(true)}
                 onReopenSignupsClick={() => setShowReopenConfirm(true)}
                 onOpenRollCallClick={() => navigate(`/rollcall/${eventId}`)}
+                canEdit={isEventOrgStaff}
                 canDelete={isEventOrgStaff}
                 isOrganizationAdmin={isEventOrgAdmin}
                 onDelete={(options) => actions.deleteEvent.mutateAsync(options)}

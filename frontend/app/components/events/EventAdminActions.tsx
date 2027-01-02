@@ -50,6 +50,7 @@ interface EventAdminActionsProps {
   onStartRollCallClick: () => void;
   onReopenSignupsClick: () => void;
   onOpenRollCallClick: () => void;
+  canEdit: boolean;
   canDelete: boolean;
   isOrganizationAdmin: boolean;
   onDelete: (options?: DeleteEventOptions) => Promise<void>;
@@ -67,6 +68,7 @@ export function EventAdminActions({
   onStartRollCallClick,
   onReopenSignupsClick,
   onOpenRollCallClick,
+  canEdit,
   canDelete,
   isOrganizationAdmin,
   onDelete,
@@ -84,15 +86,17 @@ export function EventAdminActions({
   const nextAction = stateAction(event.state);
 
   // Mobile action IDs must stay distinct from the desktop IDs.
-  const dropdownActions: BrandDropdownAction[] = [
-    {
+  const dropdownActions: BrandDropdownAction[] = [];
+
+  if (canEdit) {
+    dropdownActions.push({
       key: 'edit',
       icon: <Pencil className="h-4 w-4 mr-1.5" />,
       label: 'Edit',
       onClick: onEditClick,
       variant: 'edit',
-    },
-  ];
+    });
+  }
 
   if (nextAction?.kind === 'open-signups') {
     dropdownActions.push({
@@ -176,17 +180,19 @@ export function EventAdminActions({
     <>
       {/* Desktop: button group — owns the canonical testids */}
       <div className="hidden md:flex items-center gap-2">
-        <EditButton
-          size="sm"
-          aria-haspopup="dialog"
-          onClick={onEditClick}
-          title="Edit settings"
-          aria-label="Edit event settings"
-          data-testid="event-edit-btn"
-        >
-          <Pencil className="h-4 w-4 mr-1.5" />
-          Edit
-        </EditButton>
+        {canEdit && (
+          <EditButton
+            size="sm"
+            aria-haspopup="dialog"
+            onClick={onEditClick}
+            title="Edit settings"
+            aria-label="Edit event settings"
+            data-testid="event-edit-btn"
+          >
+            <Pencil className="h-4 w-4 mr-1.5" />
+            Edit
+          </EditButton>
+        )}
 
         {nextAction?.kind === 'open-signups' && (
           <SecondaryButton

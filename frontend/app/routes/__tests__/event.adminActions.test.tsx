@@ -20,6 +20,7 @@ import { resetGameType } from '~/test-utils/gameType';
 
 const h = vi.hoisted(() => ({
   event: null as unknown,
+  organization: null as unknown,
   completeEvent: vi.fn(),
   startRollCall: vi.fn(),
 }));
@@ -52,7 +53,10 @@ vi.mock('~/hooks/useEvent', async (importOriginal) => {
 
 vi.mock('~/components/organization', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/components/organization')>()),
-  useOrganization: () => ({ organization: null, refetch: vi.fn() }),
+  useOrganization: () => ({
+    organization: h.organization,
+    refetch: vi.fn(),
+  }),
 }));
 vi.mock('~/features/org-features', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/features/org-features')>()),
@@ -71,6 +75,10 @@ vi.mock('~/features/promotion', () => ({
   canPromoteEvent: () => false,
   PromoteEventButton: () => null,
 }));
+vi.mock('~/features/rsvp-restrictions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/features/rsvp-restrictions')>()),
+  useRsvpRestrictionLookup: () => () => undefined,
+}));
 vi.mock('~/hooks/useMemberAccess', () => ({
   useMemberAccess: () => ({ canView: false, settled: false }),
 }));
@@ -85,13 +93,16 @@ vi.mock('~/hooks/useUserProfile', () => ({
 
 vi.mock('~/components/events/EventAdminActions', () => ({
   EventAdminActions: ({
+    canEdit,
     onCompleteConfirmed,
     onStartRollCallClick,
   }: {
+    canEdit: boolean;
     onCompleteConfirmed: () => void | Promise<void>;
     onStartRollCallClick: () => void;
   }) => (
     <>
+      {canEdit && <button>edit</button>}
       <button onClick={() => void onCompleteConfirmed()}>complete</button>
       <button onClick={onStartRollCallClick}>start roll call</button>
     </>
@@ -144,6 +155,7 @@ beforeEach(() => {
     state: 'signups_open',
     user_can_manage: true,
   } satisfies EventType;
+  h.organization = null;
   h.completeEvent.mockResolvedValue(h.event);
   h.startRollCall.mockResolvedValue(h.event);
   useUserStore.setState({
@@ -192,5 +204,38 @@ describe('EventPage admin action wiring', () => {
     );
     expect(h.startRollCall).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledWith('Roll call started');
+  });
+});
+
+describe('EventPage edit access', () => {
+  const VIEWER = 1;
+  const org = { pk: 1, owner_id: 9, admin_ids: [], staff_ids: [] };
+
+  it.each([
+    ['organization owner', { ...org, owner_id: VIEWER }],
+    ['organization admin', { ...org, admin_ids: [VIEWER] }],
+    ['organization staff', { ...org, staff_ids: [VIEWER] }],
+  ])('offers Edit to the %s', (_role, organization) => {
+    h.organization = organization;
+    renderPage();
+    expect(screen.getByText('edit')).toBeInTheDocument();
+  });
+
+  it('offers Edit to a site admin before the organization loads', () => {
+    useUserStore.setState({
+      currentUser: { pk: VIEWER, username: 'viewer', is_staff: true },
+    } as never);
+    renderPage();
+    expect(screen.getByText('edit')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['league staff', org],
+    ['a manager whose organization is still loading', null],
+  ])('keeps the other admin actions but not Edit for %s', (_role, value) => {
+    h.organization = value;
+    renderPage();
+    expect(screen.getByText('start roll call')).toBeInTheDocument();
+    expect(screen.queryByText('edit')).toBeNull();
   });
 });

@@ -1,0 +1,1 @@
+- The event page no longer offers **Edit** to league staff without an organization role. Saving always failed for them; their other event actions are unchanged.
