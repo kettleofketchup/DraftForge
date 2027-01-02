@@ -48,6 +48,11 @@ _beat_schedule = {
         "task": "surveys.tasks.dispatch_due_surveys",
         "schedule": 60.0,
     },
+    "sweep-season-notices": {
+        "task": "seasons.tasks.sweep_season_notices",
+        "schedule": 60.0,
+        "options": {"expires": 55},
+    },
     "sync-league-matches-every-minute": {
         "task": "steam.tasks.sync_all_steam_leagues_task",
         "schedule": 60.0,

@@ -2,6 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -52,3 +53,54 @@ def default_notifications() -> dict[str, object]:
 
 def disabled_notifications() -> dict[str, object]:
     return NotificationConfig(enabled=False).model_dump(mode="json")
+
+
+class NoticeFacts(NoticeSchema):
+    """Ids and frozen values that identify one fact; never names or free text."""
+
+    team_id: int | None = None
+    match_id: int | None = None
+    proposal_id: int | None = None
+    actor_id: int | None = None
+    decided_at: AwareDatetime | None = None
+    reported_at: AwareDatetime | None = None
+
+
+class DmPart(NoticeSchema):
+    user_ids: Annotated[list[int], Field(min_length=1)]
+    organization_id: int | None
+    season_id: int
+    content: str
+    components: list[dict[str, object]]
+    context: dict[str, object]
+
+
+class PlanOut(NoticeSchema):
+    action: Literal["send", "drop", "refused"]
+    message_key: str
+    attempt_token: str = ""
+    reason: str = ""
+    dm: DmPart | None = None
+
+
+class DmResult(NoticeSchema):
+    user_id: int
+    status: str
+    # False when the delivery plan decided and the DM ledger was never asked.
+    from_ledger: bool
+    ledger_status: str | None = None
+
+
+class DmReport(NoticeSchema):
+    results: list[DmResult]
+    auth_rejected: bool = False
+    unrecorded: Annotated[int, Field(ge=0)] = 0
+
+
+class FinishBody(NoticeSchema):
+    attempt_token: Annotated[str, Field(min_length=1)]
+    dm: DmReport | None = None
+
+
+class SweepOut(NoticeSchema):
+    notice_ids: list[int]

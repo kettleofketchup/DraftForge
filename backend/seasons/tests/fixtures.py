@@ -13,10 +13,11 @@ from seasons.models import (
     LeagueSeasonSettings,
     Season,
     SeasonMatch,
+    SeasonNotice,
     SeasonTeam,
     SeasonTeamMember,
 )
-from seasons.notices.schemas import disabled_notifications
+from seasons.notices.schemas import NoticeFacts, disabled_notifications
 from seasons.services.lifecycle import create_season, transition
 
 _seq = count(1)
@@ -178,3 +179,17 @@ def complete_round(season: Season, round_n: int) -> None:
         match.team_a_wins = (match.best_of + 2) // 2
         match.team_b_wins = 0
         match.save()
+
+
+def make_notice(
+    season: Season, message_key: str, facts: NoticeFacts, *, now: datetime, **kw: Any
+) -> SeasonNotice:
+    kw.setdefault("expires_at", now + timedelta(hours=24))
+    kw.setdefault("next_attempt_at", now)
+    return SeasonNotice.objects.create(
+        season=season,
+        message_key=message_key,
+        key=f"{message_key}:{_next()}",
+        facts=facts.model_dump(mode="json", exclude_none=True),
+        **kw,
+    )

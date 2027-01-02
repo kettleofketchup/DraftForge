@@ -94,6 +94,31 @@ class CelerySettingsBootTest(SimpleTestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr[-3000:])
 
+    def test_season_tasks_load_without_backend_modules(self) -> None:
+        env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings_celery"}
+        code = (
+            "import sys\n"
+            "from config.celery_light import app\n"
+            "app.loader.import_default_modules()\n"
+            "entry = app.conf.beat_schedule['sweep-season-notices']\n"
+            "assert entry['schedule'] == 60.0 and entry['options'] == {'expires': 55}\n"
+            "assert entry['task'] == 'seasons.tasks.sweep_season_notices'\n"
+            "assert entry['task'] in app.tasks\n"
+            "assert 'seasons.tasks.deliver_season_notice' in app.tasks\n"
+            "banned = ('seasons.services', 'seasons.views', 'seasons.notices.plan')\n"
+            "loaded = [n for n in sys.modules if n.startswith(banned)]\n"
+            "assert not loaded, loaded\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=BACKEND_DIR,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+
     def test_membership_dispatch_registered_and_scheduled(self) -> None:
         for module in ("config.celery", "config.celery_light"):
             env = {

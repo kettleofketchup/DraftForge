@@ -201,6 +201,7 @@ urlpatterns = [
     path("api/surveys/", include("surveys.urls")),
     path("api/seasons/", include("seasons.urls")),
     path("api/internal/surveys/", include("surveys.internal_urls")),
+    path("api/internal/seasons/", include("seasons.internal_urls")),
     path("api/mmr-requests/", include("org.mmr_requests.urls")),
     # Hero and team draft endpoints
     path("", include("draft.urls")),
