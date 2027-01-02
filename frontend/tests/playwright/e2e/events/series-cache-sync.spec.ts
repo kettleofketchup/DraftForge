@@ -149,6 +149,43 @@ test.describe('Events - series views stay in sync (@cicd)', () => {
     await expectSameDocument(page);
   });
 
+  test('a background refetch keeps typed changes in the series edit form', async ({
+    context,
+    page,
+  }) => {
+    const series = await createSeries(context, `E2E Sync Edit ${Date.now()}`);
+    let changedElsewhere = false;
+    await page.route(`**/api/events/repeaters/${series.id}/`, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({
+        response,
+        json: changedElsewhere ? { ...body, name: 'Renamed elsewhere' } : body,
+      });
+    });
+
+    await page.clock.install();
+    await visitAndWaitForHydration(page, `/event-series/${series.id}`);
+    await page.getByTestId('edit-series-btn').click();
+    const name = page.getByTestId('edit-series-name-input');
+    await name.fill('My unsaved name');
+
+    changedElsewhere = true;
+    await page.clock.fastForward('00:31');
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event('visibilitychange')),
+    );
+
+    await expect(
+      page.getByRole('heading', {
+        name: 'Renamed elsewhere',
+        includeHidden: true,
+      }),
+    ).toBeVisible();
+    await expect(name).toHaveValue('My unsaved name');
+  });
+
   test('subscribing on the series page updates the org series list', async ({
     context,
     page,
