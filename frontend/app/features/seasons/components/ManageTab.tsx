@@ -5,6 +5,7 @@ import { useSeasonTeams } from '../queries';
 import type { SeasonDetail } from '../schemas';
 import { ApprovalsSection } from './ApprovalsSection';
 import { DivisionsSection } from './DivisionsSection';
+import { GenerateRoundButton } from './GenerateRoundButton';
 import { LifecycleBar } from './LifecycleBar';
 import { SeasonFormDialog } from './SeasonFormDialog';
 
@@ -19,6 +20,7 @@ export function ManageTab({ season }: Props) {
   return (
     <div className="flex flex-col gap-6" data-testid="season-manage">
       <LifecycleBar season={season} />
+      <GenerateRoundButton season={season} />
       <div>
         <SecondaryButton
           size="sm"

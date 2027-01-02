@@ -3,6 +3,8 @@ import { useMemo } from 'react';
 import { cn } from '~/lib/utils';
 import { useSeasonMatches } from '../queries';
 import type { SeasonDetail } from '../schemas';
+import { hasMatchActions } from './matchActionRules';
+import { MatchActions } from './MatchActions';
 import { MatchCard } from './MatchCard';
 import { groupByRound } from './ScheduleTab';
 
@@ -75,6 +77,11 @@ export function PlayoffBracket({ season }: Props) {
               match={m}
               timezone={season.timezone}
               roundLabel={playoffRoundName(round, total)}
+              actions={
+                hasMatchActions(m, season) ? (
+                  <MatchActions season={season} match={m} />
+                ) : undefined
+              }
             />
           ))}
         </section>

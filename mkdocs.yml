@@ -92,6 +92,7 @@ nav:
       - Hero Draft: features/herodraft.md
       - Bracket: features/bracket.md
       - Team Management: features/team-management.md
+      - League Seasons: features/seasons.md
       - CSV Import: features/csv-import.md
       - Events:
           - Overview: features/events.md

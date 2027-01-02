@@ -3,40 +3,65 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { leagueKeys } from '~/components/league/hooks/leagueKeys';
 import { useUserStore } from '~/store/userStore';
 import {
   addTeamMember,
   assignTeamDivision,
+  cancelMatch,
   changeMemberRole,
+  confirmMatch,
   createDivision,
   createSeason,
   decideTeam,
   deleteDivision,
+  enterResult,
+  generateRound,
+  proposeReschedule,
   registerTeam,
+  rejectReport,
   removeTeamMember,
   renameTeam,
+  reportMatch,
+  respondReport,
+  respondReschedule,
+  setMatchTime,
   transitionSeason,
   updateDivision,
   updateSeason,
+  updateSeasonSettings,
+  withdrawReschedule,
   withdrawTeam,
 } from '../api';
 import {
   seasonErrorMessage,
   useAddMember,
   useAssignDivision,
+  useCancelMatch,
   useChangeRole,
+  useConfirmMatch,
   useCreateSeason,
   useDecideTeam,
   useDivisionMutations,
+  useEnterResult,
+  useGenerateRound,
+  useProposeReschedule,
   useRegisterTeam,
+  useRejectReport,
   useRemoveMember,
   useRenameTeam,
+  useReportMatch,
+  useRespondReport,
+  useRespondReschedule,
+  useSetMatchTime,
   useTransitionSeason,
   useUpdateSeason,
+  useUpdateSeasonSettings,
+  useWithdrawReschedule,
   useWithdrawTeam,
 } from '../mutations';
 import { seasonKeys } from '../queryKeys';
-import { seasonDetail, seasonTeam } from './fixtures';
+import { seasonDetail, seasonMatch, seasonTeam } from './fixtures';
 
 vi.mock('../api', () => ({
   createSeason: vi.fn(),
@@ -53,6 +78,18 @@ vi.mock('../api', () => ({
   changeMemberRole: vi.fn(),
   renameTeam: vi.fn(),
   withdrawTeam: vi.fn(),
+  reportMatch: vi.fn(),
+  respondReport: vi.fn(),
+  confirmMatch: vi.fn(),
+  rejectReport: vi.fn(),
+  enterResult: vi.fn(),
+  cancelMatch: vi.fn(),
+  setMatchTime: vi.fn(),
+  proposeReschedule: vi.fn(),
+  respondReschedule: vi.fn(),
+  withdrawReschedule: vi.fn(),
+  generateRound: vi.fn(),
+  updateSeasonSettings: vi.fn(),
 }));
 
 const season = seasonDetail({ pk: 7, league_id: 3 });
@@ -85,6 +122,30 @@ beforeEach(() => {
   vi.mocked(changeMemberRole).mockResolvedValue(seasonTeam(1));
   vi.mocked(renameTeam).mockResolvedValue(seasonTeam(1));
   vi.mocked(withdrawTeam).mockResolvedValue(seasonTeam(1));
+  for (const fn of [
+    reportMatch,
+    respondReport,
+    confirmMatch,
+    rejectReport,
+    enterResult,
+    cancelMatch,
+    setMatchTime,
+  ])
+    vi.mocked(fn).mockResolvedValue(seasonMatch(40));
+  const proposal = {
+    pk: 9,
+    match_id: 40,
+    proposed_at: '2026-12-08T01:30:00Z',
+    proposed_by_team_id: 1,
+    status: 'pending' as const,
+    created_at: '2026-12-01T00:00:00Z',
+    responded_at: null,
+  };
+  vi.mocked(proposeReschedule).mockResolvedValue(proposal);
+  vi.mocked(respondReschedule).mockResolvedValue(proposal);
+  vi.mocked(withdrawReschedule).mockResolvedValue(proposal);
+  vi.mocked(generateRound).mockResolvedValue([]);
+  vi.mocked(updateSeasonSettings).mockResolvedValue({ enabled: true });
 });
 
 describe('season admin mutations', () => {
@@ -280,6 +341,134 @@ describe('season captain mutations', () => {
       seasonKeys.list(V, 3),
       seasonKeys.matchesAll(V, 7),
       seasonKeys.standings(V, 7),
+    ]);
+  });
+});
+
+describe('season match mutations', () => {
+  const regular = { pk: 40, stage: 'regular' as const };
+  const playoff = { pk: 41, stage: 'playoff' as const };
+  const resultKeys = [
+    seasonKeys.season(V, 7),
+    seasonKeys.matchesAll(V, 7),
+    seasonKeys.standings(V, 7),
+  ];
+
+  it('result writes invalidate season, matches and standings', async () => {
+    const run = setup();
+    const { result } = renderHook(
+      () => ({
+        report: useReportMatch(season),
+        respond: useRespondReport(season),
+        confirm: useConfirmMatch(season),
+        reject: useRejectReport(season),
+        enter: useEnterResult(season),
+        cancel: useCancelMatch(season),
+      }),
+      { wrapper: run.wrapper },
+    );
+    const games = [{ winner_team_id: 1, steam_match_id: null }];
+    await act(() =>
+      result.current.report.mutateAsync({ match: regular, games }),
+    );
+    expect(reportMatch).toHaveBeenCalledWith(7, 40, { games });
+    await act(() =>
+      result.current.respond.mutateAsync({
+        match: regular,
+        agree: false,
+        reason: 'No',
+      }),
+    );
+    expect(respondReport).toHaveBeenCalledWith(7, 40, {
+      agree: false,
+      reason: 'No',
+    });
+    await act(() => result.current.confirm.mutateAsync({ match: regular }));
+    expect(confirmMatch).toHaveBeenCalledWith(7, 40);
+    await act(() => result.current.reject.mutateAsync({ match: regular }));
+    expect(rejectReport).toHaveBeenCalledWith(7, 40);
+    const body = { forfeit_by: 1, double_forfeit: false };
+    await act(() => result.current.enter.mutateAsync({ match: regular, body }));
+    expect(enterResult).toHaveBeenCalledWith(7, 40, body);
+    await act(() =>
+      result.current.cancel.mutateAsync({ match: regular, reason: 'Outage' }),
+    );
+    expect(cancelMatch).toHaveBeenCalledWith(7, 40, { reason: 'Outage' });
+    expect(run.invalidated()).toEqual(
+      Array.from({ length: 6 }, () => resultKeys).flat(),
+    );
+  });
+
+  it('playoff results also invalidate the list for the champion', async () => {
+    const run = setup();
+    const { result } = renderHook(() => useConfirmMatch(season), {
+      wrapper: run.wrapper,
+    });
+    await act(() => result.current.mutateAsync({ match: playoff }));
+    expect(run.invalidated()).toEqual([...resultKeys, seasonKeys.list(V, 3)]);
+  });
+
+  it('reschedules and set time invalidate the matches', async () => {
+    const run = setup();
+    const { result } = renderHook(
+      () => ({
+        propose: useProposeReschedule(season),
+        respond: useRespondReschedule(season),
+        withdraw: useWithdrawReschedule(season),
+        time: useSetMatchTime(season),
+      }),
+      { wrapper: run.wrapper },
+    );
+    const at = '2026-12-08T01:30:00.000Z';
+    await act(() =>
+      result.current.propose.mutateAsync({ matchId: 40, proposedAt: at }),
+    );
+    expect(proposeReschedule).toHaveBeenCalledWith(7, 40, { proposed_at: at });
+    await act(() =>
+      result.current.respond.mutateAsync({
+        matchId: 40,
+        proposalId: 9,
+        accept: true,
+      }),
+    );
+    expect(respondReschedule).toHaveBeenCalledWith(7, 40, 9, { accept: true });
+    await act(() =>
+      result.current.withdraw.mutateAsync({ matchId: 40, proposalId: 9 }),
+    );
+    expect(withdrawReschedule).toHaveBeenCalledWith(7, 40, 9);
+    await act(() =>
+      result.current.time.mutateAsync({ matchId: 40, scheduledAt: at }),
+    );
+    expect(setMatchTime).toHaveBeenCalledWith(7, 40, { scheduled_at: at });
+    expect(run.invalidated()).toEqual(
+      Array.from({ length: 4 }, () => seasonKeys.matchesAll(V, 7)),
+    );
+  });
+
+  it('useGenerateRound invalidates the season and matches', async () => {
+    const run = setup();
+    const { result } = renderHook(() => useGenerateRound(season), {
+      wrapper: run.wrapper,
+    });
+    await act(() => result.current.mutateAsync(3));
+    expect(generateRound).toHaveBeenCalledWith(7, { round: 3 });
+    expect(run.invalidated()).toEqual([
+      seasonKeys.season(V, 7),
+      seasonKeys.matchesAll(V, 7),
+    ]);
+  });
+
+  it('useUpdateSeasonSettings invalidates the league and its seasons list', async () => {
+    const run = setup();
+    const { result } = renderHook(() => useUpdateSeasonSettings(3), {
+      wrapper: run.wrapper,
+    });
+    await act(() => result.current.mutateAsync(true));
+    expect(updateSeasonSettings).toHaveBeenCalledWith(3, { enabled: true });
+    expect(run.invalidated()).toEqual([
+      seasonKeys.settings(V, 3),
+      leagueKeys.all,
+      seasonKeys.list(V, 3),
     ]);
   });
 });

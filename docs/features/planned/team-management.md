@@ -2,6 +2,15 @@
 
 Persistent team management within leagues, organized by seasons. Teams are formed per-season via draft or manual creation, then imported into tournaments.
 
+!!! info "Seasons shipped differently"
+    League seasons are built: see [League Seasons](../seasons.md). They live in
+    their own `seasons` app with captain-registered teams, a weekly schedule,
+    standings and playoffs, instead of the signup pool and tournament import
+    planned below. Two ideas on this page were not adopted: linking tournaments
+    to seasons (and importing season teams into them), and allowing only one
+    active season per league. The tournament team sections further down are
+    unaffected.
+
 ## Overview
 
 Currently, teams exist only within individual tournaments and are created during the draft process. This feature introduces **Seasons** as a container for teams within a league, allowing rosters to persist across multiple tournaments (group stages, playoffs, brackets) within a season.
@@ -41,7 +50,7 @@ A time-bounded chapter within a league. Contains a player pool (via signups) and
 **Constraints:**
 
 - `(league, number)` unique — no duplicate season numbers
-- One `active` season per league at a time
+- One `active` season per league at a time (not adopted: a league can run several seasons at once)
 
 **Status transitions:**
 
@@ -89,6 +98,10 @@ Teams that belong to a season. Rosters persist across all tournaments within the
 - A LeagueUser can only be on one SeasonTeam per season (enforced via validation)
 
 ### Tournament ↔ Season
+
+!!! note "Not adopted"
+    Shipped seasons schedule their own matches and do not link to tournaments.
+    Nothing in this section or in "Tournament Import" was built.
 
 The existing Tournament model gains:
 

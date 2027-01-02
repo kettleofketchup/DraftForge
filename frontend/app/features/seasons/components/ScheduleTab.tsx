@@ -2,13 +2,18 @@ import { Loader2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useSeasonMatches } from '../queries';
 import type { SeasonDetail, SeasonMatchOut } from '../schemas';
+import { GenerateRoundButton } from './GenerateRoundButton';
+import { hasMatchActions } from './matchActionRules';
+import { MatchActions } from './MatchActions';
 import { MatchCard } from './MatchCard';
+import { ReportedQueue } from './ReportedQueue';
 
 interface Props {
   season: SeasonDetail;
 }
 
 const REGULAR = { stage: 'regular' } as const;
+const PLAYOFF = { stage: 'playoff' } as const;
 
 export function groupByRound(
   matches: SeasonMatchOut[],
@@ -31,6 +36,14 @@ export function groupByRound(
 
 export function ScheduleTab({ season }: Props) {
   const { data, isLoading, isError } = useSeasonMatches(season.pk, REGULAR);
+  const { data: playoffs } = useSeasonMatches(
+    season.viewer.can_staff ? season.pk : undefined,
+    PLAYOFF,
+  );
+  const queued = useMemo(
+    () => [...(data ?? []), ...(playoffs ?? [])],
+    [data, playoffs],
+  );
   const rounds = useMemo(() => groupByRound(data ?? []), [data]);
   const divisionNames = useMemo(
     () => new Map(season.divisions.map((d) => [d.pk, d.name])),
@@ -64,6 +77,8 @@ export function ScheduleTab({ season }: Props) {
   }
   return (
     <div className="flex flex-col gap-6" data-testid="season-schedule">
+      <ReportedQueue season={season} matches={queued} />
+      <GenerateRoundButton season={season} />
       {rounds.map(([round, matches]) => (
         <section
           key={round}
@@ -81,6 +96,11 @@ export function ScheduleTab({ season }: Props) {
                   multiDivision
                     ? `Week ${round} · ${divisionNames.get(m.division_id) ?? ''}`
                     : undefined
+                }
+                actions={
+                  hasMatchActions(m, season) ? (
+                    <MatchActions season={season} match={m} />
+                  ) : undefined
                 }
               />
             ))}

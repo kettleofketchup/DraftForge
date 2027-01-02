@@ -2,12 +2,16 @@ import api from '~/components/api/axios';
 import {
   DivisionOutSchema,
   EligibleUsersOutSchema,
+  ProposalOutSchema,
   SeasonDetailSchema,
   SeasonListOutSchema,
   SeasonMatchListSchema,
+  SeasonMatchOutSchema,
+  SeasonSettingsOutSchema,
   SeasonTeamListSchema,
   SeasonTeamOutSchema,
   StandingsOutSchema,
+  type CancelRequest,
   type DivisionAssign,
   type DivisionCreate,
   type DivisionOut,
@@ -15,11 +19,21 @@ import {
   type EligibleUsersOut,
   type MemberAdd,
   type MemberRoleChange,
+  type ProposalOut,
+  type ReportRequest,
+  type ReportResponseRequest,
+  type RescheduleRequest,
+  type RescheduleRespond,
+  type ResultRequest,
+  type ScheduleGenerate,
+  type ScheduleSet,
   type SeasonCreate,
   type SeasonDetail,
   type SeasonListOut,
   type SeasonMatchFilters,
   type SeasonMatchOut,
+  type SeasonSettingsBody,
+  type SeasonSettingsOut,
   type SeasonTeamOut,
   type SeasonUpdatePatch,
   type StandingsOut,
@@ -224,4 +238,155 @@ export async function withdrawTeam(
     {},
   );
   return SeasonTeamOutSchema.parse(response.data);
+}
+
+export async function reportMatch(
+  seasonId: number,
+  matchId: number,
+  body: ReportRequest,
+): Promise<SeasonMatchOut> {
+  const response = await api.post(
+    `/seasons/${seasonId}/matches/${matchId}/report/`,
+    body,
+  );
+  return SeasonMatchOutSchema.parse(response.data);
+}
+
+export async function respondReport(
+  seasonId: number,
+  matchId: number,
+  body: ReportResponseRequest,
+): Promise<SeasonMatchOut> {
+  const response = await api.post(
+    `/seasons/${seasonId}/matches/${matchId}/report/respond/`,
+    body,
+  );
+  return SeasonMatchOutSchema.parse(response.data);
+}
+
+export async function confirmMatch(
+  seasonId: number,
+  matchId: number,
+): Promise<SeasonMatchOut> {
+  const response = await api.post(
+    `/seasons/${seasonId}/matches/${matchId}/confirm/`,
+    {},
+  );
+  return SeasonMatchOutSchema.parse(response.data);
+}
+
+export async function rejectReport(
+  seasonId: number,
+  matchId: number,
+): Promise<SeasonMatchOut> {
+  const response = await api.post(
+    `/seasons/${seasonId}/matches/${matchId}/reject-report/`,
+    {},
+  );
+  return SeasonMatchOutSchema.parse(response.data);
+}
+
+export async function enterResult(
+  seasonId: number,
+  matchId: number,
+  body: ResultRequest,
+): Promise<SeasonMatchOut> {
+  const response = await api.post(
+    `/seasons/${seasonId}/matches/${matchId}/result/`,
+    body,
+  );
+  return SeasonMatchOutSchema.parse(response.data);
+}
+
+export async function cancelMatch(
+  seasonId: number,
+  matchId: number,
+  body: CancelRequest,
+): Promise<SeasonMatchOut> {
+  const response = await api.post(
+    `/seasons/${seasonId}/matches/${matchId}/cancel/`,
+    body,
+  );
+  return SeasonMatchOutSchema.parse(response.data);
+}
+
+export async function setMatchTime(
+  seasonId: number,
+  matchId: number,
+  body: ScheduleSet,
+): Promise<SeasonMatchOut> {
+  const response = await api.put(
+    `/seasons/${seasonId}/matches/${matchId}/schedule/`,
+    body,
+  );
+  return SeasonMatchOutSchema.parse(response.data);
+}
+
+export async function proposeReschedule(
+  seasonId: number,
+  matchId: number,
+  body: RescheduleRequest,
+): Promise<ProposalOut> {
+  const response = await api.post(
+    `/seasons/${seasonId}/matches/${matchId}/reschedule/`,
+    body,
+  );
+  return ProposalOutSchema.parse(response.data);
+}
+
+export async function respondReschedule(
+  seasonId: number,
+  matchId: number,
+  proposalId: number,
+  body: RescheduleRespond,
+): Promise<ProposalOut> {
+  const response = await api.post(
+    `/seasons/${seasonId}/matches/${matchId}/reschedule/${proposalId}/respond/`,
+    body,
+  );
+  return ProposalOutSchema.parse(response.data);
+}
+
+export async function withdrawReschedule(
+  seasonId: number,
+  matchId: number,
+  proposalId: number,
+): Promise<ProposalOut> {
+  const response = await api.post(
+    `/seasons/${seasonId}/matches/${matchId}/reschedule/${proposalId}/withdraw/`,
+    {},
+  );
+  return ProposalOutSchema.parse(response.data);
+}
+
+export async function generateRound(
+  seasonId: number,
+  body: ScheduleGenerate,
+): Promise<SeasonMatchOut[]> {
+  const response = await api.post(
+    `/seasons/${seasonId}/schedule/generate/`,
+    body,
+  );
+  return SeasonMatchListSchema.parse(response.data);
+}
+
+export async function getSeasonSettings(
+  leagueId: number,
+  signal?: AbortSignal,
+): Promise<SeasonSettingsOut> {
+  const response = await api.get(`/leagues/${leagueId}/seasons/settings/`, {
+    signal,
+  });
+  return SeasonSettingsOutSchema.parse(response.data);
+}
+
+export async function updateSeasonSettings(
+  leagueId: number,
+  body: SeasonSettingsBody,
+): Promise<SeasonSettingsOut> {
+  const response = await api.put(
+    `/leagues/${leagueId}/seasons/settings/`,
+    body,
+  );
+  return SeasonSettingsOutSchema.parse(response.data);
 }

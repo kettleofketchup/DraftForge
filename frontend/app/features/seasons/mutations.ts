@@ -5,22 +5,35 @@ import {
   type QueryKey,
 } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { leagueKeys } from '~/components/league/hooks/leagueKeys';
 import { extractApiError, extractApiErrorCode } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
 import {
   addTeamMember,
   assignTeamDivision,
+  cancelMatch,
   changeMemberRole,
+  confirmMatch,
   createDivision,
   createSeason,
   decideTeam,
   deleteDivision,
+  enterResult,
+  generateRound,
+  proposeReschedule,
   registerTeam,
+  rejectReport,
   removeTeamMember,
   renameTeam,
+  reportMatch,
+  respondReport,
+  respondReschedule,
+  setMatchTime,
   transitionSeason,
   updateDivision,
   updateSeason,
+  updateSeasonSettings,
+  withdrawReschedule,
   withdrawTeam,
 } from './api';
 import { useSeasonViewerPk } from './queries';
@@ -30,8 +43,11 @@ import type {
   DivisionUpdate,
   MemberAdd,
   MemberRole,
+  ReportedGame,
+  ResultRequest,
   SeasonCreate,
   SeasonDetail,
+  SeasonMatchOut,
   SeasonStatus,
   SeasonUpdatePatch,
   TeamDecision,
@@ -263,6 +279,191 @@ export function useWithdrawTeam(season: SeasonRef) {
         ...teamWriteKeys(viewerPk, season),
         seasonKeys.matchesAll(viewerPk, season.pk),
         seasonKeys.standings(viewerPk, season.pk),
+      ]),
+  });
+}
+
+type MatchRef = Pick<SeasonMatchOut, 'pk' | 'stage'>;
+
+/** A decided or reported match changes the table; a playoff final also the list's champion. */
+function resultKeys(
+  viewerPk: number | null,
+  season: SeasonRef,
+  match: MatchRef,
+): QueryKey[] {
+  const keys: QueryKey[] = [
+    seasonKeys.season(viewerPk, season.pk),
+    seasonKeys.matchesAll(viewerPk, season.pk),
+    seasonKeys.standings(viewerPk, season.pk),
+  ];
+  if (match.stage === 'playoff')
+    keys.push(seasonKeys.list(viewerPk, season.league_id));
+  return keys;
+}
+
+function useResultMutation<V extends { match: MatchRef }>(
+  season: SeasonRef,
+  fn: (vars: V) => Promise<SeasonMatchOut>,
+) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (_data, vars) =>
+      invalidate(client, resultKeys(viewerPk, season, vars.match)),
+  });
+}
+
+export interface ReportMatchVars {
+  match: MatchRef;
+  games: ReportedGame[];
+}
+
+export function useReportMatch(season: SeasonRef) {
+  return useResultMutation(season, ({ match, games }: ReportMatchVars) =>
+    reportMatch(season.pk, match.pk, { games }),
+  );
+}
+
+export interface RespondReportVars {
+  match: MatchRef;
+  agree: boolean;
+  reason: string;
+}
+
+export function useRespondReport(season: SeasonRef) {
+  return useResultMutation(
+    season,
+    ({ match, agree, reason }: RespondReportVars) =>
+      respondReport(season.pk, match.pk, { agree, reason }),
+  );
+}
+
+export interface MatchVars {
+  match: MatchRef;
+}
+
+export function useConfirmMatch(season: SeasonRef) {
+  return useResultMutation(season, ({ match }: MatchVars) =>
+    confirmMatch(season.pk, match.pk),
+  );
+}
+
+export function useRejectReport(season: SeasonRef) {
+  return useResultMutation(season, ({ match }: MatchVars) =>
+    rejectReport(season.pk, match.pk),
+  );
+}
+
+export interface EnterResultVars {
+  match: MatchRef;
+  body: ResultRequest;
+}
+
+export function useEnterResult(season: SeasonRef) {
+  return useResultMutation(season, ({ match, body }: EnterResultVars) =>
+    enterResult(season.pk, match.pk, body),
+  );
+}
+
+export interface CancelMatchVars {
+  match: MatchRef;
+  reason: string;
+}
+
+export function useCancelMatch(season: SeasonRef) {
+  return useResultMutation(season, ({ match, reason }: CancelMatchVars) =>
+    cancelMatch(season.pk, match.pk, { reason }),
+  );
+}
+
+function useMatchTimeMutation<V, R>(
+  season: SeasonRef,
+  fn: (vars: V) => Promise<R>,
+) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () =>
+      invalidate(client, [seasonKeys.matchesAll(viewerPk, season.pk)]),
+  });
+}
+
+export interface SetMatchTimeVars {
+  matchId: number;
+  scheduledAt: string;
+}
+
+export function useSetMatchTime(season: SeasonRef) {
+  return useMatchTimeMutation(
+    season,
+    ({ matchId, scheduledAt }: SetMatchTimeVars) =>
+      setMatchTime(season.pk, matchId, { scheduled_at: scheduledAt }),
+  );
+}
+
+export interface ProposeRescheduleVars {
+  matchId: number;
+  proposedAt: string;
+}
+
+export function useProposeReschedule(season: SeasonRef) {
+  return useMatchTimeMutation(
+    season,
+    ({ matchId, proposedAt }: ProposeRescheduleVars) =>
+      proposeReschedule(season.pk, matchId, { proposed_at: proposedAt }),
+  );
+}
+
+export interface ProposalVars {
+  matchId: number;
+  proposalId: number;
+}
+
+export interface RespondRescheduleVars extends ProposalVars {
+  accept: boolean;
+}
+
+export function useRespondReschedule(season: SeasonRef) {
+  return useMatchTimeMutation(
+    season,
+    ({ matchId, proposalId, accept }: RespondRescheduleVars) =>
+      respondReschedule(season.pk, matchId, proposalId, { accept }),
+  );
+}
+
+export function useWithdrawReschedule(season: SeasonRef) {
+  return useMatchTimeMutation(season, ({ matchId, proposalId }: ProposalVars) =>
+    withdrawReschedule(season.pk, matchId, proposalId),
+  );
+}
+
+/** Generates the next Swiss round; `round` lets the server refuse a double click. */
+export function useGenerateRound(season: SeasonRef) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  return useMutation({
+    mutationFn: (round: number) => generateRound(season.pk, { round }),
+    onSuccess: () =>
+      invalidate(client, [
+        seasonKeys.season(viewerPk, season.pk),
+        seasonKeys.matchesAll(viewerPk, season.pk),
+      ]),
+  });
+}
+
+export function useUpdateSeasonSettings(leagueId: number) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  return useMutation({
+    mutationFn: (enabled: boolean) =>
+      updateSeasonSettings(leagueId, { enabled }),
+    onSuccess: () =>
+      invalidate(client, [
+        seasonKeys.settings(viewerPk, leagueId),
+        leagueKeys.all,
+        seasonKeys.list(viewerPk, leagueId),
       ]),
   });
 }

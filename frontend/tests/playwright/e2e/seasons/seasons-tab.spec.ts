@@ -2,7 +2,12 @@
  * League Seasons tab and the read-only season page, as an anonymous viewer.
  */
 
-import { expect, test, visitAndWaitForHydration } from '../../fixtures';
+import {
+  expect,
+  loginAsUser,
+  test,
+  visitAndWaitForHydration,
+} from '../../fixtures';
 import {
   resetSeasonScenario,
   type SeasonScenarioData,
@@ -77,5 +82,21 @@ test.describe('League seasons tab (@cicd)', () => {
     }
     await page.getByTestId('season-tab-schedule').click();
     await expect(page.getByTestId('season-schedule-round-2')).toBeVisible();
+  });
+
+  test('an admin enables seasons in Edit League and the tab appears', async ({
+    page,
+    context,
+  }) => {
+    await loginAsUser(context, data.users.admin.pk);
+    await visitAndWaitForHydration(page, `/leagues/${data.disabled_league_pk}`);
+    await expect(page.getByTestId('league-tab-seasons')).toHaveCount(0);
+    await page.getByTestId('edit-league-button').click();
+    await expect(page.getByTestId('edit-league-modal')).toBeVisible();
+    const toggle = page.getByTestId('league-seasons-enabled');
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('league-tab-seasons')).toBeVisible();
   });
 });

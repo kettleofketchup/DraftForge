@@ -1,8 +1,3 @@
----
-search:
-  exclude: true
----
-
 # League Seasons
 
 A season is a long team competition inside a league: teams register, play one
@@ -111,6 +106,17 @@ playoffs forfeits its next match and its opponent advances.
 League admins see a **New season** button on the league's Seasons tab and a
 **Manage** tab on every season page.
 
+### Enabling seasons
+
+Seasons are off for every league until someone turns them on. A league admin, or
+an admin of the league's organization, opens **Edit League** on the league page
+and switches on **Enable seasons**. The switch saves at once, without **Save
+Changes**, and the league page gains its **Seasons** tab.
+
+Switching seasons off again hides the tab and refuses any change to the league's
+seasons. Nothing is deleted: switch them back on and every season is where you
+left it.
+
 ### Creating a season
 
 **New season** opens a form grouped into Basics, Dates, Roster, Format, Schedule
@@ -212,3 +218,106 @@ only league admins can change the roster.
   starts, even after roster lock, so nobody is stuck on a team they were added
   to. Leaving an approved team sends it back to *pending*. The captain cannot
   leave; a league admin must make someone else captain first.
+
+## Results and match times
+
+Each match card on the Schedule and Playoffs tabs shows the buttons you can use on
+that match, and only those. A button that is missing means the action is not open
+to you right now, for example because the match time has not arrived yet.
+
+### Reporting results
+
+Once a match's time has arrived, either captain can select **Report result**. The
+dialog has one row per game: pick the winner of each game and, if you have it,
+paste the game's Steam match id. Enter the games in the order they were played,
+and stop when the match is decided: a Bo3 that ends 2-0 has two rows, not three. A
+Bo2 always has two games and can end 1-1.
+
+A reported match shows its score as *Reported*. It does not count in the
+standings until league staff confirm it.
+
+The other captain sees the report on the match card and answers it:
+
+- **Acknowledge:** the score is right.
+- **Dispute:** the score is wrong. Say why; staff read the reason before they
+  decide.
+
+Reporting a match also clears any open proposal to move it.
+
+### Confirmation and disputes
+
+League staff and league admins see **Reported**, a queue of every match waiting
+for them, at the top of the Schedule tab, and the same buttons on each reported
+match card:
+
+- **Confirm** accepts the reported score. The dialog says whether the opponent
+  acknowledged the report, disputed it (with their reason) or has not answered.
+  You can confirm without an answer.
+- **Reject report** throws the report away. The match goes back to scheduled and
+  the captains can report again.
+- **Set result** enters the result yourself instead.
+
+Staff can also use **Set result** on any scheduled match without waiting for a
+report. In the regular season the outcome can be the games, a **forfeit** by one
+team, or a **double forfeit**; playoff matches always need the games.
+
+Staff never act on a match involving a team they play for. That match shows them
+no staff buttons, and another staff member or a league admin has to handle it.
+League admins are the exception.
+
+Once a match is completed or forfeited, only league admins can change it, with
+**Correct result**. Regular-season results can be corrected while the regular
+season lasts.
+
+### Cancelling a match
+
+League admins can **Cancel match** on a scheduled regular-season match that will
+not be played. A reason is required (up to 500 characters) and is kept in the
+season's history. A cancelled match counts for neither team. Playoff matches
+cannot be cancelled; staff enter their result instead.
+
+### Rescheduling
+
+Every match starts at the season's weekly slot for its week. If both teams want
+to play at another time:
+
+1. Either captain selects **Propose new time** before the match starts and picks a
+   time. The dialog shows the allowed window: the default slot plus or minus the
+   season's reschedule window (3 days unless the admins changed it), and at least
+   an hour from now. Times are in the season's timezone.
+2. The other captain sees the proposal on the match card and selects **Accept
+   time** or **Decline**. Accepting moves the match.
+3. Until then, the proposing captain can **Withdraw proposal**.
+
+A match has at most one open proposal at a time. The window always counts from
+the original weekly slot, so moving a match twice does not let it drift further.
+
+League staff can **Set time** on any scheduled match, to any time, with no
+window and no agreement needed. Doing so clears an open proposal.
+
+### Generating Swiss rounds
+
+In a Swiss season only round 1 exists when the regular season starts. Each later
+round is paired from the standings, so it can only be made once the round before
+it is finished.
+
+When every match of the current round is completed, forfeited or cancelled, league
+admins select **Generate round n** on the Schedule or Manage tab (for example
+**Generate round 3**). Until then the button is disabled. The new round pairs
+teams with similar records who have not met yet, gives a bye where the count is
+odd, and is scheduled on the next weekly slot. The button disappears once the
+season's last Swiss round exists.
+
+### Playoff results
+
+Playoff matches are reported, confirmed and rescheduled like regular-season
+matches, with two differences:
+
+- They always have a winner. Playoff matches are best of 1, 3 or 5, so a draw is
+  impossible.
+- The winner moves on at once into the next round's match, which then shows both
+  teams. The other team is out.
+
+A playoff result can be corrected only until the next match has been played or
+reported. When the final has a winner, a league admin selects **Complete season**
+on the Manage tab and the winner becomes the season's champion.

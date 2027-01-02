@@ -19,6 +19,7 @@ import {
 } from '~/components/ui/form';
 import { Input } from '~/components/ui/input';
 import { Textarea } from '~/components/ui/textarea';
+import { SeasonsOptionSection } from '~/features/seasons';
 import { useDialogOpener } from '~/hooks/useDialogOpener';
 import {
   useIsLeagueAdmin,
@@ -220,6 +221,14 @@ export function EditLeagueModal({
       {/* Admin Team Section - outside Form to prevent button clicks from submitting the league edit form */}
       {isLeagueAdmin && (
         <AdminTeamSection league={league} onUpdate={onSuccess} />
+      )}
+
+      {(isLeagueAdmin || isOrgAdmin) && league.pk != null && (
+        <SeasonsOptionSection
+          leagueId={league.pk}
+          initialEnabled={league.seasons_enabled}
+          onUpdate={onSuccess}
+        />
       )}
 
       {isOrgAdmin && league.pk != null && (
