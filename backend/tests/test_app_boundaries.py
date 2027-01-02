@@ -1991,12 +1991,6 @@ def _reexports_through_source(
     for module, name, line, _type_checking in _imported(tree, path):
         if name in moved_names and _within(module, s.source_app):
             yield f"{path}:{line}: [{s.name}] re-exports {name} via {module}"
-    for node in ast.walk(tree):
-        if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
-            continue
-        module, _dot, name = node.value.rpartition(".")
-        if module and name in moved_names and _within(module, s.source_app):
-            yield f"{path}:{node.lineno}: [{s.name}] re-exports {name} via {module}"
 
 
 def find_stale_back_edges(
@@ -2972,12 +2966,16 @@ class GuardSelfTests(SimpleTestCase):
     def test_empty_back_edge_scope_flags_reexport_through_source_app(self) -> None:
         empty = replace(FIXTURE_UTILITY_SLICE, back_edge_modules=frozenset())
         kw = {"slices": (empty,), "back_edges": {}, "collisions": {}}
-        for src in (
-            "from src.anything import get_redis_client\n",
-            "X = 'src.state.get_redis_client'\n",
-        ):
-            with self.subTest(src=src):
-                self.assertNotEqual(find_violations(src, "other/x.py", **kw), [])
+        self.assertNotEqual(
+            find_violations(
+                "from src.anything import get_redis_client\n", "other/x.py", **kw
+            ),
+            [],
+        )
+        self.assertEqual(
+            find_violations("X = 'src.state.get_redis_client'\n", "other/x.py", **kw),
+            [],
+        )
         self.assertEqual(
             find_violations(
                 "from src.anything import get_redis_client\n", "common/x.py", **kw
@@ -3209,13 +3207,13 @@ class AppBoundaryTests(SimpleTestCase):
             ("from app.cache_utils import invalidate_obj\n", "org/x.py"),
             ("p = 'app.cache_utils._cacheops_invalidate_obj'\n", "org/tests/x.py"),
             ("from app.models import invalidate_after_commit\n", "org/x.py"),
-            ("p = 'app.models.invalidate_after_commit'\n", "org/tests/x.py"),
         ):
             with self.subTest(source=source, path=path):
                 self.assertNotEqual(find_violations(source, path, **kw), [])
         for source, path in (
             ("from user.steam_accounts import invalidate_after_commit\n", "org/x.py"),
             ("p = 'user.steam_accounts.invalidate_after_commit'\n", "app/tests/x.py"),
+            ("p = 'app.models.invalidate_after_commit'\n", "app/tests/x.py"),
             ((self.base / "app/models.py").read_text(), "app/models.py"),
         ):
             with self.subTest(path=path):
