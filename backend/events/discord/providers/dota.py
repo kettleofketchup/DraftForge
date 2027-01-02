@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 from django.core.exceptions import ValidationError as DjangoValidationError
 from structlog.contextvars import bind_contextvars
 
-from app.cache_utils import invalidate_obj
+from common.cache_utils import invalidate_obj
 from events.discord._shared import (
     _final_signup,
     _get_org_user,

@@ -497,7 +497,7 @@ class InitDraftEndpointTests(TestCase):
         order = MagicMock()
         with (
             patch("draft.views.team_setup.notify_draft_started") as notify,
-            patch("app.cache_utils.invalidate_obj") as invalidate,
+            patch("common.cache_utils.invalidate_obj") as invalidate,
             patch("draft.services.team_broadcast.broadcast_event") as broadcast,
         ):
             order.attach_mock(invalidate, "invalidate")

@@ -4,8 +4,8 @@ from unittest.mock import patch
 from django.test import TestCase
 from django.utils import timezone
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser, GameType
+from common.cache_utils import invalidate_obj
 from events.eligibility_contract.reasons import (
     EligibilityResult,
     Reason,
@@ -121,7 +121,7 @@ class CreateTentativeSignupTests(TestCase):
             with self.subTest(create=create.__name__):
                 user = CustomUser.objects.create(username=create.__name__)
                 with patch(
-                    "app.cache_utils.invalidate_obj", wraps=invalidate_obj
+                    "common.cache_utils.invalidate_obj", wraps=invalidate_obj
                 ) as invalidated:
 
                     def notify(event: Event) -> None:

@@ -15,8 +15,8 @@ from django.db import transaction
 from django.db.models.signals import m2m_changed, post_save, pre_delete, pre_save
 from django.dispatch import receiver
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from league.mmr_sync import league_mmr_seeds
 from league.models import LeagueUser
 from org.mmr import LEAGUE_GAME, org_mmr_map

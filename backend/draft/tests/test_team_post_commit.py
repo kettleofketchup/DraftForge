@@ -176,7 +176,7 @@ class PostCommitFailureTests(TransactionTestCase):
         fx = TimedDraftFixture(prefix="pcinv")
         with (
             patch(
-                "app.cache_utils._cacheops_invalidate_obj",
+                "common.cache_utils._cacheops_invalidate_obj",
                 side_effect=ResponseError("MISCONF"),
             ),
             patch("draft.services.team_broadcast.broadcast_event") as broadcast_mock,

@@ -20,8 +20,8 @@ from typing import Any
 
 from structlog.contextvars import bind_contextvars
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_obj
 from events.constants import Commitment, MaybePlacement
 from events.discord._shared import (
     _discord_user,

@@ -15,7 +15,7 @@
 # Draft catalog/configuration code and manifests are hashed too: HeroDraft.save
 # resolves and freezes its configuration snapshot through them.
 # Not the transitive closure: that is most of the backend, so every PR would
-# repopulate. Modules that never change rows (app/cache_utils.py) are left out.
+# repopulate. Modules that never change rows (common/cache_utils.py) are left out.
 # scripts/slot_tests/test_hash_test_db_sources.py fails when populate gains a
 # direct import that is not listed here.
 set -euo pipefail

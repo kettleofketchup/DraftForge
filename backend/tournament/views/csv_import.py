@@ -13,8 +13,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser, GameType
+from common.cache_utils import invalidate_obj
 from events.eligibility import apply_admin_steam_account_id
 from league.models import LeagueUser
 from org.mmr import (

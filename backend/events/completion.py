@@ -7,8 +7,8 @@ from django.db import transaction
 from django.utils import timezone
 
 import events.eligibility.store  # noqa: F401
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from discordbot.server_management import channels_service
 from events.constants import (
     EVENT_STATE_TRANSITIONS,

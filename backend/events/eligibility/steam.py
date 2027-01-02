@@ -10,8 +10,8 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from events.eligibility_contract.reasons import Reason, ReasonCode, Rule, Severity
 from events.eligibility_contract.requirements import steam_id_rule
 from events.models import Event

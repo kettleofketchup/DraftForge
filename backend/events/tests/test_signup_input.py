@@ -302,7 +302,7 @@ class ApplySignupInputTests(TestCase):
         # Spy on the inner cacheops.invalidate_obj that invalidate_after_commit
         # eventually calls via on_commit. On rollback, the callback is dropped, so
         # invalidate_obj is never called.
-        with mock_patch("app.cache_utils.invalidate_obj") as spy:
+        with mock_patch("common.cache_utils.invalidate_obj") as spy:
             try:
                 with transaction.atomic():
                     apply_signup_input(

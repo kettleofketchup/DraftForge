@@ -11,7 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from draft.models import Draft, DraftOptions, DraftRound, TeamDraftState
 from draft.services.team import (
     RESUME_COUNTDOWN_SECONDS,

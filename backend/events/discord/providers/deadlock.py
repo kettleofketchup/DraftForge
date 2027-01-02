@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 
-from app.cache_utils import invalidate_obj
+from common.cache_utils import invalidate_obj
 from events.discord._shared import _final_signup, _steam_friend_id_prefill
 from events.eligibility import (
     claim_friend_id,

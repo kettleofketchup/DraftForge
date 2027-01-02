@@ -14,7 +14,7 @@ from django.db import models, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from events.constants import (
     SEAT_HOLDING_STATUSES,
     Commitment,

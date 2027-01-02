@@ -8,8 +8,8 @@ from cacheops import invalidate_obj as cacheops_invalidate_obj
 from django.core.cache import cache
 from django.db import transaction
 
-from app.cache_utils import invalidate_after_commit, invalidate_model
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit, invalidate_model
 from discordbot.services.member_names import MemberNames, normalise_name
 from org.activity import enqueue_org_name_sync
 from org.models import Organization, OrgUser

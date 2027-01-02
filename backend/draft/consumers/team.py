@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from asgiref.sync import sync_to_async
 from django.utils import timezone
 
-from app.cache_utils import invalidate_obj
+from common.cache_utils import invalidate_obj
 from common.consumer_db import consumer_db
 from draft.consumers.base import BaseDraftConsumer
 from draft.models import Draft, DraftEvent

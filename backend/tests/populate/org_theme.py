@@ -9,8 +9,8 @@ from typing import Any
 from django.db import transaction
 from django.test import override_settings
 
-from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_model, invalidate_obj
 from draft.models import DraftTeam, HeroDraft
 from events.constants import EventState
 from events.models import Event

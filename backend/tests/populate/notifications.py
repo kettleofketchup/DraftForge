@@ -1,7 +1,7 @@
 from django.db import transaction
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_obj
 from notifications.models import Granularity, OrgNotificationPolicy
 from notifications.policy.store import update_policy
 from org.models import Organization

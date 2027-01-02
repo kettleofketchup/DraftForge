@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from django.db import models, transaction
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from draft.catalogs.schemas import DraftConfiguration
 from draft.catalogs.validation import ConfigurationError, validate_snapshot
 from draft.models import DraftTeam, HeroDraft, HeroDraftRound, HeroDraftState

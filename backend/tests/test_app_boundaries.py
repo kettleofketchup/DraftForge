@@ -28,7 +28,9 @@ class MovedSlice:
     # None when no models moved or the 0.24.0 squash removed the move migration.
     move_migration: tuple[str, str] | None
     cached_labels: frozenset[str]
-    # None: every import of new_app is a back-edge; otherwise only these modules.
+    # None: every import of new_app is a back-edge. Otherwise (package-only
+    # targets only) just imports of these modules are; frozenset() means none,
+    # and re-exporting a moved name through source_app is a violation.
     back_edge_modules: frozenset[str] | None = None
 
 
@@ -1506,6 +1508,23 @@ INTERNAL_API_AUTH = MovedSlice(
     back_edge_modules=frozenset({"common.internal_api"}),
 )
 
+CACHE_UTILS = MovedSlice(
+    name="cache-utils",
+    source_app="app",
+    new_app="common",
+    moved=frozenset(
+        {
+            ("app.cache_utils", n)
+            for n in ("invalidate_obj", "invalidate_model", "invalidate_after_commit")
+        }
+    ),
+    retired_modules=frozenset({"app.cache_utils"}),
+    model_labels=frozenset(),
+    move_migration=None,
+    cached_labels=frozenset(),
+    back_edge_modules=frozenset(),
+)
+
 STEAM_VERIFICATION = MovedSlice(
     name="steam-verification",
     source_app="app",
@@ -1565,6 +1584,7 @@ MOVED_SLICES: tuple[MovedSlice, ...] = (
     STEAM_VERIFICATION,
     INTERNAL_TRANSPORT,
     INTERNAL_API_AUTH,
+    CACHE_UTILS,
 )
 
 # Installed for the web only: nothing worker-reachable imports them.
@@ -1729,6 +1749,10 @@ def find_registration_violations(
 ) -> list[str]:
     violations: list[str] = []
     for s in slices:
+        if s.new_app not in PACKAGE_ONLY_TARGETS and s.back_edge_modules is not None:
+            violations.append(
+                f"[{s.name}] back_edge_modules set on a non-package-only target"
+            )
         if s.new_app in PACKAGE_ONLY_TARGETS:
             if s.model_labels or s.cached_labels or s.move_migration is not None:
                 violations.append(f"[{s.name}] package-only target has model state")
@@ -1937,6 +1961,8 @@ def find_violations(
                 found.append(
                     f"{path}:{node.lineno}: [{s.name}] string back-door {value!r}"
                 )
+        if s.back_edge_modules == frozenset() and not _within(module_name, s.new_app):
+            found.extend(_reexports_through_source(tree, path, s))
 
     for new_app, names in _back_edge_imports(tree, path, slices).items():
         allowed = back_edges.get(new_app, {}).get(path)
@@ -1956,6 +1982,15 @@ def find_violations(
                     "ALLOWED_BACK_EDGES allows it only under TYPE_CHECKING"
                 )
     return found
+
+
+def _reexports_through_source(
+    tree: ast.Module, path: str, s: MovedSlice
+) -> Iterator[str]:
+    moved_names = {name for _old, name in s.moved}
+    for module, name, line, _type_checking in _imported(tree, path):
+        if name in moved_names and _within(module, s.source_app):
+            yield f"{path}:{line}: [{s.name}] re-exports {name} via {module}"
 
 
 def find_stale_back_edges(
@@ -2898,7 +2933,9 @@ class GuardSelfTests(SimpleTestCase):
             )
 
     def test_arbitrary_model_less_target_still_requires_registration(self) -> None:
-        unclassified = replace(FIXTURE_UTILITY_SLICE, new_app="helpers")
+        unclassified = replace(
+            FIXTURE_UTILITY_SLICE, new_app="helpers", back_edge_modules=None
+        )
         self.assertNotEqual(self.registration(unclassified), [])
         self.assertNotEqual(
             self.registration(
@@ -2914,6 +2951,53 @@ class GuardSelfTests(SimpleTestCase):
         self.assertEqual(self.registration(FIXTURE_DOMAIN_SLICE), [])
         self.assertNotEqual(
             self.registration(FIXTURE_DOMAIN_SLICE, model_apps=frozenset({"src"})),
+            [],
+        )
+
+    def test_back_edge_modules_only_on_package_only_targets(self) -> None:
+        for scope in (frozenset(), _FIXTURE_HELPER_MODULES):
+            with self.subTest(scope=scope):
+                scoped = replace(FIXTURE_DOMAIN_SLICE, back_edge_modules=scope)
+                self.assertTrue(
+                    any("back_edge_modules" in v for v in self.registration(scoped))
+                )
+        self.assertEqual(self.registration(FIXTURE_DOMAIN_SLICE), [])
+
+    def test_empty_back_edge_scope_flags_reexport_through_source_app(self) -> None:
+        empty = replace(FIXTURE_UTILITY_SLICE, back_edge_modules=frozenset())
+        kw = {"slices": (empty,), "back_edges": {}, "collisions": {}}
+        self.assertNotEqual(
+            find_violations(
+                "from src.anything import get_redis_client\n", "other/x.py", **kw
+            ),
+            [],
+        )
+        self.assertEqual(
+            find_violations("X = 'src.state.get_redis_client'\n", "other/x.py", **kw),
+            [],
+        )
+        self.assertEqual(
+            find_violations(
+                "from src.anything import get_redis_client\n", "common/x.py", **kw
+            ),
+            [],
+        )
+        self.assertEqual(
+            find_violations(
+                "from elsewhere.mod import get_redis_client\n", "other/x.py", **kw
+            ),
+            [],
+        )
+
+    def test_scoped_back_edge_slice_has_no_reexport_rule(self) -> None:
+        self.assertEqual(
+            find_violations(
+                "from src.anything import get_redis_client\n",
+                "other/x.py",
+                slices=(FIXTURE_UTILITY_SLICE,),
+                back_edges={},
+                collisions={},
+            ),
             [],
         )
 
@@ -3108,6 +3192,32 @@ class AppBoundaryTests(SimpleTestCase):
             [],
         )
         self.assertNotIn("common", ALLOWED_BACK_EDGES)
+
+    def test_cache_utils_retired_and_not_reexported_through_app(self) -> None:
+        kw = dict(slices=(CACHE_UTILS,), back_edges={}, collisions={})
+        self.assertEqual(
+            collect_back_edges(
+                "from common.cache_utils import invalidate_after_commit\n",
+                "app/models.py",
+                slices=(CACHE_UTILS,),
+            ),
+            {},
+        )
+        for source, path in (
+            ("from app.cache_utils import invalidate_obj\n", "org/x.py"),
+            ("p = 'app.cache_utils._cacheops_invalidate_obj'\n", "org/tests/x.py"),
+            ("from app.models import invalidate_after_commit\n", "org/x.py"),
+        ):
+            with self.subTest(source=source, path=path):
+                self.assertNotEqual(find_violations(source, path, **kw), [])
+        for source, path in (
+            ("from user.steam_accounts import invalidate_after_commit\n", "org/x.py"),
+            ("p = 'user.steam_accounts.invalidate_after_commit'\n", "app/tests/x.py"),
+            ("p = 'app.models.invalidate_after_commit'\n", "app/tests/x.py"),
+            ((self.base / "app/models.py").read_text(), "app/models.py"),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(find_violations(source, path, **kw), [])
 
     def test_name_collisions_not_stale(self) -> None:
         moved = {name for s in MOVED_SLICES for _old, name in s.moved}

@@ -2,7 +2,7 @@
 
 from django.db import transaction
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from telemetry.logging import get_logger
 from tournament.models import Game, Tournament
 

@@ -3,8 +3,8 @@ from datetime import datetime
 from django.db import transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from events.models import Event
 from events.signups.capacity import lock_event
 from org.conduct.constants import AUTOMATIC_SOURCES

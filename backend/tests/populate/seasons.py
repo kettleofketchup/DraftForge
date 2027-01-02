@@ -5,8 +5,8 @@ from typing import Any, Final, NoReturn
 from django.db import connection, transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_obj
 from common.utils import isTestEnvironment
 from league.models import League, LeagueUser
 from org.models import Organization, OrgUser

@@ -6,7 +6,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone as tz
 from rest_framework.test import APIClient
 
-from app.cache_utils import invalidate_obj
+from common.cache_utils import invalidate_obj
 from events.constants import RepeatFrequency, SignupStatus
 from events.models import EventRepeater, EventRosterSeat, EventSignup, OrgEventDefaults
 from events.rosters.materialize import materialize_rosters

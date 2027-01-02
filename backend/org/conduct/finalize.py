@@ -5,8 +5,8 @@ from datetime import datetime, timedelta
 
 from django.db import transaction
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from events.constants import SignupStatus
 from events.models import Event, EventSignup, ReadyCheck
 from events.ready_check_constants import ReadyCheckOutcome

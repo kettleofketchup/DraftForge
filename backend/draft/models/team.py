@@ -7,8 +7,8 @@ from django.db import models, router, transaction
 from django.db.models import QuerySet
 from django.db.utils import IntegrityError
 
-from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit, invalidate_obj
 from draft.models.history import (
     CheckpointKind,
     DraftCheckpoint,

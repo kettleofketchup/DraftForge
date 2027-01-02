@@ -10,8 +10,8 @@ from typing import Any
 
 from django.db import transaction
 
-from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_model, invalidate_obj
 from common.game import GameType
 from org.features import FeatureKey, set_org_feature
 from org.mmr import set_org_mmr

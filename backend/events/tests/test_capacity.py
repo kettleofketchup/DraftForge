@@ -8,8 +8,8 @@ from django.utils import timezone as tz
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
 from events.rosters.placement import refill_event

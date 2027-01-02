@@ -37,8 +37,8 @@ from rest_framework.serializers import BaseSerializer
 from rest_framework.utils.serializer_helpers import ReturnDict, ReturnList
 from rest_framework.views import APIView
 
-from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit, invalidate_obj
 from discordbot.models import (
     DiscordEvent,
     DiscordEventDM,

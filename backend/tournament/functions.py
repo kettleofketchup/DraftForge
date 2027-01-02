@@ -4,8 +4,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_obj
 from org.display_names import guild_nicknames, org_nicknames_public
 from telemetry.logging import get_logger
 from tournament.broadcast import tournament_changed_on_commit

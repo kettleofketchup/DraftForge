@@ -578,7 +578,7 @@ class CheckSignupFriendIdTransportTests(_Helpers, TransactionTestCase):
     def test_record_outside_transaction(self) -> None:
         user = self.user_with(820030)
         self.assertFalse(connection.in_atomic_block)
-        with patch("app.cache_utils.invalidate_obj") as invalidate:
+        with patch("common.cache_utils.invalidate_obj") as invalidate:
             record_friend_id_lookup(user, True)
         self.assertIn(user, [c.args[0] for c in invalidate.call_args_list])
         self.assertIsNotNone(self.outcomes(user)["steam_account_exists_checked_at"])

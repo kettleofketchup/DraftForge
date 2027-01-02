@@ -2,8 +2,8 @@ from django.db import transaction
 from django.db.models import QuerySet
 from pydantic import ValidationError
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from org.models import Organization, OrgLog, OrgTheme
 from org.theme.schemas import (
     OrgThemeConfig,

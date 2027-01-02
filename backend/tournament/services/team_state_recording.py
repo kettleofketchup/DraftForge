@@ -13,7 +13,7 @@ from django.db import connections, transaction
 from django.db.backends.base.base import BaseDatabaseWrapper
 from django.db.models import Model, OuterRef, Q, Subquery
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from tournament.models.team_state import TeamState
 from tournament.state_types import TeamStatePayload
 

@@ -10,8 +10,8 @@ from datetime import time, timedelta
 from cacheops import invalidate_obj
 from django.utils import timezone as tz
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser, GameType
+from common.cache_utils import invalidate_after_commit
 from discordbot.models import DiscordEvent
 from events.constants import (
     SEAT_HOLDING_STATUSES,

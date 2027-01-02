@@ -8,8 +8,8 @@ from enum import StrEnum
 from django.db import transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from common.game import GameType
 from org.mmr import clear_dota_mmr_verification, mark_org_mmr_verified
 from org.models import OrgUser, OrgUserGameMmr

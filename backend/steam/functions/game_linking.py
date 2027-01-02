@@ -5,8 +5,8 @@ from typing import Any
 from django.db import transaction
 from django.db.models import QuerySet
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from steam.models import GameMatchSuggestion, Match
 from telemetry.logging import get_logger
 from tournament.models import Game, Team, TeamState, Tournament

@@ -1,8 +1,8 @@
 from django.db import transaction
 from django.db.models import Model, Q
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from draft.services.hero_chat import repoint_chat_attribution
 from draft.services.team_history import repoint_draft_identity
 from events.eligibility import apply_admin_steam_account_id

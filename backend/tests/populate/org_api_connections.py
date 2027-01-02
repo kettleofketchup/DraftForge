@@ -15,8 +15,8 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_model, invalidate_obj
 from common.game import GameType
 from org.api_connections.runs import run_summary
 from org.features import FeatureKey, set_org_feature

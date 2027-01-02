@@ -5,8 +5,8 @@ from django.db import transaction
 from django.db.models.signals import pre_delete, pre_save
 from django.dispatch import receiver
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from draft.models import Draft, DraftRound, HeroDraft, HeroDraftState
 from draft.services.configuration.reset import (
     reset_for_lineup_correction,

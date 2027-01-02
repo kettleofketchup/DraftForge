@@ -361,7 +361,7 @@ class OrgSettingsServiceTest(TestCase):
     def test_update_invalidates_cache(self) -> None:
         get_org_settings(self.org)
         with (
-            mock.patch("app.cache_utils._cacheops_invalidate_obj") as invalidate,
+            mock.patch("common.cache_utils._cacheops_invalidate_obj") as invalidate,
             self.captureOnCommitCallbacks(execute=True),
         ):
             row = update_org_settings(
@@ -762,7 +762,7 @@ class OrgSettingsAdminTest(TestCase):
     def test_admin_change_routes_through_service(self) -> None:
         row = get_org_settings(self.org)
         with (
-            mock.patch("app.cache_utils._cacheops_invalidate_obj") as invalidate,
+            mock.patch("common.cache_utils._cacheops_invalidate_obj") as invalidate,
             self.captureOnCommitCallbacks(execute=True),
         ):
             response = self._post_change(
@@ -787,7 +787,7 @@ class OrgSettingsAdminTest(TestCase):
 
     def test_admin_add_creates_row(self) -> None:
         with (
-            mock.patch("app.cache_utils._cacheops_invalidate_obj") as invalidate,
+            mock.patch("common.cache_utils._cacheops_invalidate_obj") as invalidate,
             self.captureOnCommitCallbacks(execute=True),
         ):
             response = self.client.post(

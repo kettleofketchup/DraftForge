@@ -11,8 +11,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit, invalidate_obj
 from common.game import GameType
 from discordbot.server_management.hooks import roster_guard_active
 from events.eligibility import (

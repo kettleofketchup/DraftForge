@@ -7,8 +7,8 @@ import datetime
 from django.db import transaction
 from django.utils import timezone
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit
 from org.models import OrgLog, OrgUser
 from org.models_restrictions import MemberRsvpRestriction
 from org.restrictions.queries import active_restriction

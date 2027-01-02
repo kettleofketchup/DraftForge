@@ -10,8 +10,8 @@ from typing import Any, Literal
 from django.db import transaction
 from django.db.models import Q, QuerySet
 
-from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
+from common.cache_utils import invalidate_after_commit, invalidate_obj
 from draft.models import (
     Draft,
     DraftTeam,

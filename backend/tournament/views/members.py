@@ -7,7 +7,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.cache_utils import invalidate_after_commit, invalidate_obj
+from common.cache_utils import invalidate_after_commit, invalidate_obj
 from org.member_resolution import resolve_member_user
 from tournament.broadcast import tournament_changed_on_commit
 from tournament.functions import serialize_tournament

@@ -9,7 +9,7 @@ Idempotent; safe to re-run.
 from django.core.management.base import BaseCommand, CommandParser
 from django.db import transaction
 
-from app.cache_utils import invalidate_after_commit
+from common.cache_utils import invalidate_after_commit
 from events.constants import EventState, SignupStatus
 from events.discord.dispatch import notify_signup_changed
 from events.models import Event, EventSignup
