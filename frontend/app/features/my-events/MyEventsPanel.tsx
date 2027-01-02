@@ -1,9 +1,9 @@
 import { ChevronRight } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { SecondaryButton } from '~/components/ui/buttons';
+import { brandAriaDisabled, SecondaryButton } from '~/components/ui/buttons';
 import { useDialogOpener } from '~/hooks/useDialogOpener';
-import { ARIA_DISABLED, MyEventRow } from './MyEventRow';
+import { MyEventRow } from './MyEventRow';
 import {
   PendingConfirmation,
   type PendingConfirm,
@@ -98,7 +98,7 @@ export function MyEventsPanel(): React.JSX.Element | null {
             </p>
             <SecondaryButton
               aria-disabled={view.retrying}
-              className={ARIA_DISABLED}
+              className={brandAriaDisabled}
               onClick={() => {
                 if (!view.retrying) view.retry();
               }}

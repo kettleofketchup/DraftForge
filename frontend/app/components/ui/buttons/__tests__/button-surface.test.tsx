@@ -32,11 +32,13 @@ import {
   TrashIconButton,
   ViewIconButton,
   WarningButton,
+  brandAriaDisabled,
   brandGlowLift,
   brandGradient,
   buttonDisabled,
   buttonLift,
 } from '../index';
+import { brandGradientDisabled } from '../styles';
 
 const GRADIENT = '[background-image:var(--brand-gradient)]';
 const ANNOUNCED = '[--control-image:var(--brand-gradient)]';
@@ -222,4 +224,18 @@ it('the lift replaces a stock shadow and keeps its tint', () => {
 
 it('the disabled opacity replaces the one of Button', () => {
   expect(cn('disabled:opacity-50', buttonDisabled)).not.toContain('opacity-50');
+});
+
+it('an aria-disabled button looks like a disabled main action', () => {
+  const { classList } = control(
+    <SecondaryButton className={brandAriaDisabled} aria-disabled />,
+  );
+  expect([...classList]).toEqual(
+    expect.arrayContaining(
+      brandGradientDisabled
+        .split(' ')
+        .map((name) => name.replace(/^disabled:/, 'aria-disabled:')),
+    ),
+  );
+  expect(classList).toContain('aria-disabled:[filter:none]');
 });

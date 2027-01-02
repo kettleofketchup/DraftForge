@@ -108,6 +108,11 @@ export const buttonDisabled =
 export const brandGradientDisabled =
   'disabled:bg-none disabled:bg-base-200 disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none disabled:inset-ring disabled:inset-ring-border disabled:[text-shadow:none] disabled:[&_svg]:text-muted-foreground disabled:[&_svg]:drop-shadow-none';
 
+// The same look for a busy button that uses aria-disabled to keep keyboard focus.
+// Such a button still hovers, so the hover filter goes too.
+export const brandAriaDisabled =
+  'aria-disabled:cursor-not-allowed aria-disabled:bg-none aria-disabled:bg-base-200 aria-disabled:text-muted-foreground aria-disabled:opacity-100 aria-disabled:shadow-none aria-disabled:inset-ring aria-disabled:inset-ring-border aria-disabled:[filter:none] aria-disabled:[text-shadow:none] aria-disabled:[&_svg]:text-muted-foreground aria-disabled:[&_svg]:drop-shadow-none';
+
 // Icon styling to ensure icons inherit text color
 export const iconOnFill =
   '[&_svg]:text-current [&_svg]:drop-shadow-[var(--icon-shadow-soft)]';

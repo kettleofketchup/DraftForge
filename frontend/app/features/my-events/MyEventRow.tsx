@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { eventNextAction } from '~/components/events/eventNextAction';
 import { EventStateBadge } from '~/components/events/EventStateBadge';
 import { EventState } from '~/components/events/schemas';
-import { PrimaryButton } from '~/components/ui/buttons';
+import { brandAriaDisabled, PrimaryButton } from '~/components/ui/buttons';
 import type { DialogOpenerProps } from '~/hooks/useDialogOpener';
 import { invalidateEventLists, useEventActionMutation } from '~/hooks/useEvent';
 import { extractApiError } from '~/lib/apiError';
@@ -32,10 +32,6 @@ function upcomingOpening(event: ManagedEvent): string | null {
 
 const CUE = 'inline-flex items-center gap-1 font-medium text-warning';
 
-// Native `disabled` would drop keyboard focus.
-export const ARIA_DISABLED =
-  'aria-disabled:cursor-not-allowed aria-disabled:opacity-(--disabled-opacity)';
-
 interface RowActions {
   viewerPk: number;
   confirmOpener: DialogOpenerProps;
@@ -56,7 +52,7 @@ function NextStep({
   if (!action) return null;
 
   const shared = {
-    className: `flex-1 sm:flex-none ${ARIA_DISABLED}`,
+    className: `flex-1 sm:flex-none ${brandAriaDisabled}`,
     'aria-label': `${action.label} for ${event.name}`,
     'data-next-step': '',
     'data-testid': `my-events-next-${event.id}`,
