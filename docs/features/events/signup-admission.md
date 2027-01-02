@@ -269,7 +269,7 @@ To roll back, deploy the previous release and leave the columns in place.
 
 ## Staff placement
 
-Staff add a member from the event's Signups tab (**Add User**,
+Staff add a member from the event's Roster tab (**Add User**,
 `POST /api/events/<pk>/admin-signup/`). Placement overrides every eligibility rule:
 membership, sign-up windows and close, Steam ID, profile and MMR requirements,
 proof, conduct and RSVP restrictions. The backend decides which rules a placement

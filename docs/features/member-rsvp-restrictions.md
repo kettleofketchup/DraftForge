@@ -18,7 +18,7 @@ card. It opens the member's restriction dialog:
 
 A member has at most one active restriction. An expired restriction stops applying
 on its own and stays in the history. Restricted members carry an **RSVP restricted**
-badge on their member card and on the event signups tab, visible to org staff only.
+badge on their member card and on the event's Roster tab, visible to org staff only.
 
 Adding and lifting are written to the organization log (`add_rsvp_restriction`,
 `lift_rsvp_restriction`). A profile merge moves the restrictions to the kept profile; if both profiles had an
