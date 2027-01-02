@@ -53,7 +53,7 @@ export const discordEventDMSchema = z.object({
   avatar: z.string().nullable(),
   discord_user_id: z.string().nullable(),
   can_send: z.boolean(),
-  message_id: z.string(),
+  message_id: z.string().nullable(),
   sent_at: z.string().nullable(),
   delivered: z.boolean(),
   created_at: z.string(),

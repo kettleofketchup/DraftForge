@@ -1,0 +1,1 @@
+- An event's Discord tab no longer shows "Unable to load Discord activity" when one of its DMs could not be delivered.
