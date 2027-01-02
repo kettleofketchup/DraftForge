@@ -17,6 +17,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.models import CustomUser
+from common.celery_publish import publish_task
 from discordbot.models_server_management import (
     LIVE_STATES,
     DiscordManagedCategory,
@@ -43,7 +44,6 @@ from discordbot.server_management.constants import (
     CATEGORY_CHILD_LIMIT,
     scope_job_key,
 )
-from discordbot.server_management.hooks import publish_task
 from discordbot.server_management.move_tasks import move_players
 from discordbot.server_management.schemas_channels import (
     ChannelJobOutcome,
