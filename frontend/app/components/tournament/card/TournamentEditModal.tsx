@@ -290,30 +290,35 @@ export function TournamentEditModal({
           )}
         />
 
-        <FormField
-          control={form.control}
-          name="tournament_type"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Tournament Type</FormLabel>
-              <Select onValueChange={field.onChange} value={field.value ?? ''}>
-                <FormControl>
-                  <SelectTrigger data-testid="tournament-type-select">
-                    <SelectValue placeholder="Select tournament type" />
-                  </SelectTrigger>
-                </FormControl>
-                <SelectContent>
-                  {TOURNAMENT_TYPE_CHOICES.map((type) => (
-                    <SelectItem key={type.value} value={type.value}>
-                      {type.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        {tournament.tournament_type !== 'inhouse' && (
+          <FormField
+            control={form.control}
+            name="tournament_type"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Tournament Type</FormLabel>
+                <Select
+                  onValueChange={field.onChange}
+                  value={field.value ?? ''}
+                >
+                  <FormControl>
+                    <SelectTrigger data-testid="tournament-type-select">
+                      <SelectValue placeholder="Select tournament type" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {TOURNAMENT_TYPE_CHOICES.map((type) => (
+                      <SelectItem key={type.value} value={type.value}>
+                        {type.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
 
         {/* Date & Time Picker */}
         <FormField

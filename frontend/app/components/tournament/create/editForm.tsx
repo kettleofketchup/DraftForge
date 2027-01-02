@@ -375,20 +375,22 @@ export const TournamentEditForm: React.FC<Props> = ({
           )}
         />
 
-        <BracketTypeField
-          control={form.control}
-          label="Tournament Type"
-          description={null}
-          placeholder="Select tournament type"
-          triggerTestId="tournament-type-select"
-          itemTestIds={{
-            single_elimination: 'tournament-type-single',
-            double_elimination: 'tournament-type-double',
-            swiss: 'tournament-type-swiss',
-          }}
-          optionLabels={{ swiss: 'Swiss System' }}
-          order={['single_elimination', 'double_elimination', 'swiss']}
-        />
+        {tourn?.tournament_type !== 'inhouse' && (
+          <BracketTypeField
+            control={form.control}
+            label="Tournament Type"
+            description={null}
+            placeholder="Select tournament type"
+            triggerTestId="tournament-type-select"
+            itemTestIds={{
+              single_elimination: 'tournament-type-single',
+              double_elimination: 'tournament-type-double',
+              swiss: 'tournament-type-swiss',
+            }}
+            optionLabels={{ swiss: 'Swiss System' }}
+            order={['single_elimination', 'double_elimination', 'swiss']}
+          />
+        )}
 
         <TournamentDateTimeField
           control={form.control}

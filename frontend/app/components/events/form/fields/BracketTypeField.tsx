@@ -1,5 +1,5 @@
 import type { Control, FieldValues } from 'react-hook-form';
-import type { TournamentTypeValue } from '~/components/tournament/schemas';
+import type { BracketTypeValue } from '~/components/tournament/schemas';
 import {
   FormControl,
   FormDescription,
@@ -20,13 +20,13 @@ interface BracketFields {
   tournament_type: string;
 }
 
-const DEFAULT_LABELS: Record<TournamentTypeValue, string> = {
+const DEFAULT_LABELS: Record<BracketTypeValue, string> = {
   double_elimination: 'Double Elimination',
   single_elimination: 'Single Elimination',
   swiss: 'Swiss Bracket',
 };
 
-const DEFAULT_ORDER: readonly TournamentTypeValue[] = [
+const DEFAULT_ORDER: readonly BracketTypeValue[] = [
   'double_elimination',
   'single_elimination',
   'swiss',
@@ -40,9 +40,9 @@ interface Props<T extends FieldValues & BracketFields> {
   placeholder?: string;
   triggerTestId?: string;
   /** Defaults to `${triggerTestId}-option-${value}` when triggerTestId is set. */
-  itemTestIds?: Partial<Record<TournamentTypeValue, string>>;
-  optionLabels?: Partial<Record<TournamentTypeValue, string>>;
-  order?: readonly TournamentTypeValue[];
+  itemTestIds?: Partial<Record<BracketTypeValue, string>>;
+  optionLabels?: Partial<Record<BracketTypeValue, string>>;
+  order?: readonly BracketTypeValue[];
 }
 
 export function BracketTypeField<T extends FieldValues & BracketFields>({
@@ -57,7 +57,7 @@ export function BracketTypeField<T extends FieldValues & BracketFields>({
 }: Props<T>) {
   const control = parentControl as unknown as Control<BracketFields>;
   const labels = { ...DEFAULT_LABELS, ...optionLabels };
-  const itemTestId = (v: TournamentTypeValue) =>
+  const itemTestId = (v: BracketTypeValue) =>
     itemTestIds?.[v] ??
     (triggerTestId ? `${triggerTestId}-option-${v}` : undefined);
   return (
