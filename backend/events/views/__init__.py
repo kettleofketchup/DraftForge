@@ -82,6 +82,7 @@ from events.lobby_password import (
     log_lobby_password_changed,
     regenerate_event_lobby_password,
 )
+from events.managed import managed_events_payload
 from events.models import (
     Event,
     EventRepeater,
@@ -1547,6 +1548,18 @@ class EventViewSet(EventSignupActionsMixin, RosterSeatHoldMixin, viewsets.ModelV
                 {"key": m.key, "label": m.label, "default_unit": m.default_unit}
                 for m in GATE_METRICS.values()
             ]
+        )
+
+    @action(
+        detail=False,
+        methods=["get"],
+        permission_classes=[permissions.IsAuthenticated],
+    )
+    def managed(self, request: Request) -> Response:
+        """GET /api/events/managed/: active events the viewer runs as org or league staff."""
+        return Response(
+            managed_events_payload(request.user, timezone.now()),
+            headers={"Cache-Control": "private, no-store"},
         )
 
     @action(

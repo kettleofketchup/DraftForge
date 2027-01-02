@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from rest_framework import permissions, serializers
 from rest_framework.request import Request
 
@@ -57,6 +57,22 @@ def has_league_staff_access(user: CustomUser | AnonymousUser, league: League) ->
         return True
 
     return False
+
+
+def league_staff_q(uid: int) -> Q:
+    """League rows where `uid` is league admin or staff (no site-admin shortcut)."""
+    return not_departed_q(uid, "organization_id") & (
+        Exists(
+            League.admins.through.objects.filter(
+                league_id=OuterRef("pk"), customuser_id=uid
+            )
+        )
+        | Exists(
+            League.staff.through.objects.filter(
+                league_id=OuterRef("pk"), customuser_id=uid
+            )
+        )
+    )
 
 
 def _is_league_member(user: CustomUser, league_pk: int) -> bool:

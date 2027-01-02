@@ -603,6 +603,43 @@ class EventSlimSerializer(serializers.ModelSerializer):
         read_only_fields = ["ends_at", *READY_CHECK_SETTINGS_FIELDS]
 
 
+class ManagedEventSerializer(serializers.ModelSerializer):
+    """Row of GET /api/events/managed/; the flags are set by events.managed."""
+
+    organization_name = serializers.CharField(
+        source="organization.name", read_only=True
+    )
+    signup_count = serializers.IntegerField(read_only=True)
+    confirmed_count = serializers.IntegerField(read_only=True)
+    pending_count = serializers.IntegerField(read_only=True)
+    is_overdue = serializers.BooleanField(read_only=True)
+    user_can_edit = serializers.BooleanField(read_only=True)
+    user_can_manage_event_staff = serializers.BooleanField(read_only=True)
+    completion_awards_points = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = Event
+        fields = [
+            "id",
+            "organization",
+            "organization_name",
+            "name",
+            "state",
+            "scheduled_at",
+            "ends_at",
+            "signups_open_at",
+            "tournament",
+            "signup_count",
+            "confirmed_count",
+            "pending_count",
+            "is_overdue",
+            "user_can_edit",
+            "user_can_manage_event_staff",
+            "completion_awards_points",
+        ]
+        read_only_fields = fields
+
+
 class EventSerializer(
     RosterTemplateFieldMixin,
     HeroDraftOwnerMixin,
