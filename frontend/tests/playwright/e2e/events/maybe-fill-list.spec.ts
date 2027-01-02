@@ -14,6 +14,7 @@ import {
   getEventsTestData,
   loginEventAdmin,
   loginEventPlayer,
+  openRosterTab,
   resetEventsData,
   test,
   visitAndWaitForHydration,
@@ -134,8 +135,8 @@ test.describe('Maybe RSVPs on the fill list (@cicd)', () => {
       'fill',
     ]);
 
-    await page.getByTestId('event-tab-waitlist').click();
-    const panel = page.locator('[role="tabpanel"][data-state="active"]');
+    await openRosterTab(page);
+    const panel = page.getByTestId('roster-fill-main');
     await expect(panel.getByTestId(`signup-maybe-${maybe!.id}`)).toHaveText(
       'Maybe',
     );

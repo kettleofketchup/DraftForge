@@ -98,7 +98,7 @@ When an event reaches `max_players`, new RSVPs go to the waitlist:
 
 - **Position tracking** — a waitlisted player's position is their rank among the waitlisted players in line order (see [The line is the queue](signup-ledger.md#the-line-is-the-queue))
 - **Automatic promotion** — when someone cancels, is rejected or switches to Maybe, the next waitlisted player in line is promoted. A seat freed by staff moving a player to the waitlist stays open for staff to fill
-- **Waitlist tab** — always visible on the event page with count, even when empty
+- **Waitlist track** — each roster's Waitlist is a track on the event page's [Roster board](rosters.md#roster-board), shown with its count even when empty
 
 ---
 

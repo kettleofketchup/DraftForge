@@ -69,7 +69,7 @@ form opens as before and the server's answer is shown when it is submitted.
 
 ## What staff see
 
-On the **Signups** tab, a signup held for approval shows **At last check:** and the
+On the **Roster** tab, a signup held for approval shows **At last check:** and the
 unmet rules, or **No unmet rules** when it waits only for approval. Proof reasons name
 each metric and, when out of date, the age limit. Clicking it opens
 the stored reasons, when they last changed, and a **Re-check** button. Profile and rank

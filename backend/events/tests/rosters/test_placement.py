@@ -182,7 +182,7 @@ class PlacementTests(RosterTestCase):
         seated = self.rsvp(event, self.member(4500))
         low_fill = self.rsvp(event, self.member(1200))
         out = self.rsvp(event, self.member(500))
-        view = roster_view(event)
+        view = roster_view(event, staff=True)
         by_key = {r.key: r for r in view.rosters}
         self.assertEqual([e.signup for e in by_key["high"].main], [seated.pk])
         self.assertEqual(by_key["high"].open_seats, 1)
@@ -197,7 +197,7 @@ class PlacementTests(RosterTestCase):
         self.assertEqual(len(response.json()["rosters"]), 2)
         client.force_authenticate(self.unrelated_user)
         self.assertEqual(
-            client.get(f"/api/events/{event.pk}/rosters/").status_code, 403
+            client.get(f"/api/events/{event.pk}/rosters/").status_code, 200
         )
 
 

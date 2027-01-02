@@ -1565,14 +1565,13 @@ class EventViewSet(EventSignupActionsMixin, RosterSeatHoldMixin, viewsets.ModelV
     @action(
         detail=True,
         methods=["get"],
-        permission_classes=[permissions.IsAuthenticated],
+        permission_classes=[permissions.AllowAny],
     )
     def rosters(self, request: Request, pk: str | None = None) -> Response:
-        """GET /api/events/<pk>/rosters/: each roster's lists, for event staff."""
+        """GET /api/events/<pk>/rosters/: roster lists; held details for staff."""
         event = self.get_object()
-        if not has_event_staff_access(request.user, event):
-            return Response(status=status.HTTP_403_FORBIDDEN)
-        return Response(roster_view(event).model_dump(mode="json"))
+        staff = has_event_staff_access(request.user, event)
+        return Response(roster_view(event, staff=staff).model_dump(mode="json"))
 
     @action(detail=True, methods=["get"])
     def discord(self, request: Request, pk: str | None = None) -> Response:

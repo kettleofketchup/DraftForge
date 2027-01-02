@@ -58,7 +58,7 @@ const CASES: PlayerCase[] = [
     // Admin: edit and view-profile actions in the header.
     name: 'event-signups',
     login: loginAdmin,
-    path: (d) => `/events/${d.event_pk}/signups`,
+    path: (d) => `/events/${d.event_pk}/roster`,
     opener: firstTrigger,
     hasCard: true,
     modalControl: '[data-testid="edit-user-btn"]',

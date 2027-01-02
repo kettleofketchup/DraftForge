@@ -13,7 +13,11 @@ import type { BrowserContext } from '@playwright/test';
 import { expect, test } from '../../fixtures';
 import { loginAsUser } from '../../fixtures/auth';
 import { API_URL } from '../../fixtures/base-url';
-import { getCsrfToken } from '../../fixtures/events';
+import {
+  boardRowAction,
+  getCsrfToken,
+  openRosterTab,
+} from '../../fixtures/events';
 import {
   resetProofRequirementsData,
   type ProofRequirementsData,
@@ -48,10 +52,13 @@ test.describe('Steam ID and proof requirements (@cicd)', () => {
   }) => {
     await loginAsUser(context, data.viewer_pk);
     await page.goto(`/events/${data.proof_event_pk}`);
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     await expect(
       page.getByTestId(`event-signup-row-${data.held_signup_pk}`),
     ).toBeVisible();
+    await expect(
+      page.getByTestId(`board-row-menu-${data.held_signup_pk}`),
+    ).toHaveCount(0);
     await expect(
       page.getByTestId(`approve-signup-${data.held_signup_pk}`),
     ).toHaveCount(0);
@@ -110,11 +117,15 @@ test.describe('Steam ID and proof requirements (@cicd)', () => {
   }) => {
     await loginAsUser(context, data.host_pk);
     await page.goto(`/events/${data.proof_event_pk}`);
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     const hold = page.getByTestId(`signup-hold-reason-${data.held_signup_pk}`);
     await expect(hold).toContainText('Proof not validated');
 
-    await page.getByTestId(`approve-signup-${data.held_signup_pk}`).click();
+    await boardRowAction(
+      page,
+      data.held_signup_pk,
+      `approve-signup-${data.held_signup_pk}`,
+    );
     const dialog = page.locator('[role="dialog"]');
     const panel = dialog.getByTestId('proof-rank_medal');
     await expect(panel).toBeVisible();

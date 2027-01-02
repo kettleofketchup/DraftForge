@@ -41,7 +41,7 @@ export function meta({ data }: Route.MetaArgs) {
 }
 
 import { Bell, BellOff, Building2, Clock, Loader2, Repeat } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -57,12 +57,19 @@ import { fastPathSignup } from '~/components/events/EventSignupModal/fastPathSig
 import { EventStaffSection } from '~/components/events/EventStaffCard';
 import {
   eventTabOptions,
+  isLegacyRosterTab,
   resolveEventTab,
+  rosterTabCount,
+  showMaybeTab,
 } from '~/components/events/eventTabs';
 import { MySignupActions } from '~/components/events/MySignupActions';
 import { OnBehalfSignupPicker } from '~/components/events/OnBehalfSignupPicker';
+import { AddSignupButton } from '~/components/events/page/AddSignupButton';
 import { EventDetailsTab } from '~/components/events/page/EventDetailsTab';
 import { EventSignupsTab } from '~/components/events/page/EventSignupsTab';
+import { SignupActionsProvider } from '~/components/events/page/SignupActionsProvider';
+import { RosterBoard } from '~/components/events/rosters/RosterBoard';
+import { useRosterBoard } from '~/components/events/rosters/useRosterBoard';
 import type {
   EligibilityReason,
   EventSignupType,
@@ -89,6 +96,7 @@ import { SubscriberList } from '~/components/events/SubscriberList';
 import { TransferSpotDialog } from '~/components/events/TransferSpotDialog';
 import { useOnBehalfDeepLink } from '~/components/events/useOnBehalfDeepLink';
 import { useSignupPrecheck } from '~/components/events/useSignupPrecheck';
+import { staffCanPlace } from '~/components/events/useStaffPlacement';
 import { toGameType } from '~/components/game/constants';
 import { useOrganization } from '~/components/organization';
 import {
@@ -152,12 +160,17 @@ export default function EventPage() {
 
   const { data: event, isLoading, error } = useEvent(id);
   const { data: signups } = useEventSignups(id);
+  const { data: rosterView } = useRosterBoard(id ?? 0, { enabled: !!id });
   useEventSignupUsers(signups, undefined, toGameType(event?.game_type));
   const currentUser = useUserStore((state) => state.currentUser);
   const ownSignupOpening = useOwnSignupOpening(event);
   const onBehalfLink = useOnBehalfDeepLink();
 
   const [activeTab, setActiveTab] = useState(tab || 'details');
+  useEffect(() => {
+    if (isLegacyRosterTab(tab))
+      navigate(`/events/${eventId}/roster`, { replace: true });
+  }, [tab, eventId, navigate]);
   const [showRollCallConfirm, setShowRollCallConfirm] = useState(false);
   const [showReopenConfirm, setShowReopenConfirm] = useState(false);
   const [showCancelRsvpConfirm, setShowCancelRsvpConfirm] = useState(false);
@@ -327,12 +340,14 @@ export default function EventPage() {
     );
   }, [signups, currentUser?.pk]);
 
+  const partitions = useMemo(() => partitionSignups(signups ?? []), [signups]);
   const {
     active: activeSignups,
     tentative: tentativeSignups,
-    waitlisted: waitlistedSignups,
     removed: removedSignups,
-  } = useMemo(() => partitionSignups(signups ?? []), [signups]);
+  } = partitions;
+  const rosterCount = rosterTabCount(rosterView, partitions);
+  const showMaybe = event ? showMaybeTab(event) : true;
 
   const handleTabChange = useCallback(
     (newTab: string) => {
@@ -348,25 +363,27 @@ export default function EventPage() {
       eventTabOptions(
         isAdmin,
         {
-          active: activeSignups.length,
+          roster: rosterCount,
           tentative: tentativeSignups.length,
-          waitlisted: waitlistedSignups.length,
           removed: removedSignups.length,
         },
         canManageChannels,
+        { showMaybe },
       ),
     [
       isAdmin,
       canManageChannels,
-      activeSignups.length,
+      rosterCount,
       tentativeSignups.length,
-      waitlistedSignups.length,
       removedSignups.length,
+      showMaybe,
     ],
   );
-  const shownTab = event
+  const resolvedTab = event
     ? resolveEventTab(activeTab, isAdmin, canManageChannels)
     : activeTab;
+  const shownTab =
+    resolvedTab === 'tentative' && !showMaybe ? 'roster' : resolvedTab;
   usePageNav(event ? pageNavOptions : null, shownTab, handleTabChange);
 
   const [historyFor, setHistoryFor] = useState<HistorySubject | null>(null);
@@ -655,166 +672,143 @@ export default function EventPage() {
       <EventLeadershipBanner event={event} access={eventOrgAccess} />
 
       <div>
-        <Tabs value={shownTab} onValueChange={handleTabChange}>
-          {/* Below md the PageNavBar dropdown drives tab switching. */}
-          <TabsList className="hidden md:inline-flex flex-wrap">
-            <TabsTrigger value="details" data-testid="event-tab-details">
-              Details
-            </TabsTrigger>
-            <TabsTrigger value="signups" data-testid="event-tab-signups">
-              Signups ({activeSignups.length})
-            </TabsTrigger>
-            {tentativeSignups.length > 0 && (
-              <TabsTrigger value="tentative" data-testid="event-tab-tentative">
-                Maybe ({tentativeSignups.length})
+        <SignupActionsProvider
+          event={event}
+          isAdmin={isAdmin}
+          signupActions={signupActions}
+          signups={signups ?? []}
+          currentUserId={currentUser?.pk}
+          organization={eventOrg}
+          spotTransfer={spotTransfer}
+          onShowHistory={setHistoryFor}
+        >
+          <Tabs value={shownTab} onValueChange={handleTabChange}>
+            {/* Below md the PageNavBar dropdown drives tab switching. */}
+            <TabsList className="hidden md:inline-flex flex-wrap">
+              <TabsTrigger value="details" data-testid="event-tab-details">
+                Details
               </TabsTrigger>
-            )}
-            <TabsTrigger value="waitlist" data-testid="event-tab-waitlist">
-              Waitlist ({waitlistedSignups.length})
-            </TabsTrigger>
-            {removedSignups.length > 0 && (
-              <TabsTrigger value="removed" data-testid="event-tab-removed">
-                Removed ({removedSignups.length})
+              <TabsTrigger value="roster" data-testid="event-tab-roster">
+                Roster ({rosterCount})
               </TabsTrigger>
-            )}
-            {(isAdmin || canManageChannels) && (
-              <TabsTrigger value="discord" data-testid="event-tab-discord">
-                Discord
-              </TabsTrigger>
-            )}
-            {isAdmin && (
-              <TabsTrigger value="history" data-testid="event-tab-history">
-                History
-              </TabsTrigger>
-            )}
-          </TabsList>
+              {showMaybe && tentativeSignups.length > 0 && (
+                <TabsTrigger
+                  value="tentative"
+                  data-testid="event-tab-tentative"
+                >
+                  Maybe ({tentativeSignups.length})
+                </TabsTrigger>
+              )}
+              {removedSignups.length > 0 && (
+                <TabsTrigger value="removed" data-testid="event-tab-removed">
+                  Removed ({removedSignups.length})
+                </TabsTrigger>
+              )}
+              {(isAdmin || canManageChannels) && (
+                <TabsTrigger value="discord" data-testid="event-tab-discord">
+                  Discord
+                </TabsTrigger>
+              )}
+              {isAdmin && (
+                <TabsTrigger value="history" data-testid="event-tab-history">
+                  History
+                </TabsTrigger>
+              )}
+            </TabsList>
 
-          <TabsContent value="details">
-            <EventOpsNoticesSlot event={event} />
-            <EventConductSection
-              event={event}
-              org={eventOrg ?? undefined}
-              access={eventOrgAccess}
-            />
-            <EventLeadershipSection event={event} access={eventOrgAccess} />
-            <EventSurveySelection eventId={event.id} access={surveyAccess} />
-            <EventDetailsTab
-              event={event}
-              signedIn={!!currentUser?.pk}
-              staff={
-                <EventStaffSection
-                  event={event}
-                  access={eventOrgAccess}
-                  hasDiscordServer={!!eventOrg?.discord_server_id}
-                />
-              }
-            />
-            {isAdmin && event.event_repeater && (
-              <div className="mt-4">
-                <SubscriberList repeaterId={event.event_repeater} />
-              </div>
-            )}
-          </TabsContent>
-
-          <TabsContent value="signups">
-            <EventSignupsTab
-              signups={activeSignups}
-              seatRosters={event.rosters ?? []}
-              allSignups={signups ?? []}
-              spotTransfer={spotTransfer}
-              autoApprove={event.auto_approve}
-              isAdmin={isAdmin}
-              signupActions={signupActions}
-              organization={eventOrg}
-              currentUserId={currentUser?.pk}
-              staffReasonPolicy={event.staff_reason_policy}
-              conductMemberFor={conductMemberFor}
-              restrictionFor={restrictionFor}
-              eventId={event.id}
-              orgId={event.organization}
-              hasDiscordServer={!!eventOrg?.discord_server_id}
-              state={event.state}
-              signupCloseMode={event.signup_close_mode}
-              eventTimezone={event.timezone}
-              onShowHistory={setHistoryFor}
-            />
-          </TabsContent>
-
-          <TabsContent value="tentative">
-            <EventSignupsTab
-              signups={tentativeSignups}
-              spotTransfer={spotTransfer}
-              isAdmin={isAdmin}
-              signupActions={signupActions}
-              organization={eventOrg}
-              currentUserId={currentUser?.pk}
-              staffReasonPolicy={event.staff_reason_policy}
-              conductMemberFor={conductMemberFor}
-              restrictionFor={restrictionFor}
-              state={event.state}
-              signupCloseMode={event.signup_close_mode}
-              eventTimezone={event.timezone}
-              onShowHistory={setHistoryFor}
-            />
-          </TabsContent>
-
-          <TabsContent value="waitlist">
-            <EventSignupsTab
-              signups={waitlistedSignups}
-              rosters={event.rosters ?? []}
-              spotTransfer={spotTransfer}
-              isAdmin={isAdmin}
-              signupActions={signupActions}
-              organization={eventOrg}
-              currentUserId={currentUser?.pk}
-              staffReasonPolicy={event.staff_reason_policy}
-              conductMemberFor={conductMemberFor}
-              restrictionFor={restrictionFor}
-              state={event.state}
-              signupCloseMode={event.signup_close_mode}
-              eventTimezone={event.timezone}
-              onShowHistory={setHistoryFor}
-            />
-          </TabsContent>
-
-          <TabsContent value="removed">
-            <EventSignupsTab
-              signups={removedSignups}
-              isAdmin={isAdmin}
-              signupActions={signupActions}
-              organization={eventOrg}
-              currentUserId={currentUser?.pk}
-              staffReasonPolicy={event.staff_reason_policy}
-              conductMemberFor={conductMemberFor}
-              state={event.state}
-              signupCloseMode={event.signup_close_mode}
-              eventTimezone={event.timezone}
-              onShowHistory={setHistoryFor}
-            />
-          </TabsContent>
-
-          {(isAdmin || canManageChannels) && (
-            <TabsContent value="discord">
-              <EventDiscordTab
+            <TabsContent value="details">
+              <EventOpsNoticesSlot event={event} />
+              <EventConductSection
                 event={event}
-                isAdmin={isAdmin}
-                guildId={eventOrg?.discord_server_id ?? null}
-                canCheckPermissions={isAdmin && Boolean(eventOrg)}
+                org={eventOrg ?? undefined}
+                access={eventOrgAccess}
               />
+              <EventLeadershipSection event={event} access={eventOrgAccess} />
+              <EventSurveySelection eventId={event.id} access={surveyAccess} />
+              <EventDetailsTab
+                event={event}
+                signedIn={!!currentUser?.pk}
+                staff={
+                  <EventStaffSection
+                    event={event}
+                    access={eventOrgAccess}
+                    hasDiscordServer={!!eventOrg?.discord_server_id}
+                  />
+                }
+              />
+              {isAdmin && event.event_repeater && (
+                <div className="mt-4">
+                  <SubscriberList repeaterId={event.event_repeater} />
+                </div>
+              )}
             </TabsContent>
-          )}
 
-          {isAdmin && currentUser && (
-            <TabsContent value="history">
-              <SignupHistorySection
-                eventId={event.id}
+            <TabsContent value="roster">
+              <RosterBoard
+                event={event}
+                signups={signups ?? []}
                 isAdmin={isAdmin}
-                eventTimezone={event.timezone}
-                memberOptions={historyMemberOptions}
+                conductMemberFor={conductMemberFor}
+                restrictionFor={restrictionFor}
+                headerActions={
+                  isAdmin &&
+                  staffCanPlace(event.state, event.signup_close_mode) ? (
+                    <AddSignupButton
+                      signups={activeSignups}
+                      orgId={event.organization}
+                      hasDiscordServer={!!eventOrg?.discord_server_id}
+                    />
+                  ) : undefined
+                }
               />
             </TabsContent>
-          )}
-        </Tabs>
+
+            {showMaybe && (
+              <TabsContent value="tentative">
+                <EventSignupsTab
+                  surface="maybe"
+                  signups={tentativeSignups}
+                  isAdmin={isAdmin}
+                  conductMemberFor={conductMemberFor}
+                  restrictionFor={restrictionFor}
+                  eventTimezone={event.timezone}
+                />
+              </TabsContent>
+            )}
+
+            <TabsContent value="removed">
+              <EventSignupsTab
+                surface="removed"
+                signups={removedSignups}
+                isAdmin={isAdmin}
+                conductMemberFor={conductMemberFor}
+                eventTimezone={event.timezone}
+              />
+            </TabsContent>
+
+            {(isAdmin || canManageChannels) && (
+              <TabsContent value="discord">
+                <EventDiscordTab
+                  event={event}
+                  isAdmin={isAdmin}
+                  guildId={eventOrg?.discord_server_id ?? null}
+                  canCheckPermissions={isAdmin && Boolean(eventOrg)}
+                />
+              </TabsContent>
+            )}
+
+            {isAdmin && currentUser && (
+              <TabsContent value="history">
+                <SignupHistorySection
+                  eventId={event.id}
+                  isAdmin={isAdmin}
+                  eventTimezone={event.timezone}
+                  memberOptions={historyMemberOptions}
+                />
+              </TabsContent>
+            )}
+          </Tabs>
+        </SignupActionsProvider>
       </div>
 
       <SignupHistorySheet

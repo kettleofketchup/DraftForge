@@ -194,6 +194,7 @@ test.describe('MMR Approval Demo', () => {
     const eventId = event.id;
 
     // RSVP as player 1 (Legend 3, screenshot), then player 2 (Ancient 1).
+    const signupIds: number[] = [];
     for (const [role, label] of [
       ['player', 'event player'],
       ['player_2', 'event player 2'],
@@ -209,7 +210,9 @@ test.describe('MMR Approval Demo', () => {
           `${label} signup failed: ${resp.status()} ${await resp.text()}`,
         );
       }
+      signupIds.push((await resp.json()).id);
     }
+    const [firstSignupId] = signupIds;
 
     await loginEventUser(context, 'admin', 'event admin');
 
@@ -227,20 +230,24 @@ test.describe('MMR Approval Demo', () => {
     await page.waitForTimeout(800);
 
     // =========================================================================
-    // Step 2 — Click Signups tab
+    // Step 2 — Click Roster tab
     // =========================================================================
-    console.log('Step 2: Click Signups tab');
-    const signupsTab = page.getByTestId('event-tab-signups');
-    await signupsTab.waitFor({ state: 'visible', timeout: 5000 });
-    await demoClick(page, signupsTab, 300);
+    console.log('Step 2: Click Roster tab');
+    const rosterTab = page.getByTestId('event-tab-roster');
+    await rosterTab.waitFor({ state: 'visible', timeout: 5000 });
+    await demoClick(page, rosterTab, 300);
     await page.waitForTimeout(800);
 
     // =========================================================================
-    // Step 3 — Click Approve on first player → modal opens
+    // Step 3 — Approve the first player from its row menu → modal opens
     // =========================================================================
     console.log('Step 3: Click Approve button');
-    // Find the first Approve button in the signups list
-    const approveBtn = page.getByText('Approve').first();
+    const rowMenu = page.getByTestId(`board-row-menu-${firstSignupId}`);
+    await rowMenu.waitFor({ state: 'visible', timeout: 5000 });
+    await demoClick(page, rowMenu, 300);
+    const approveBtn = page
+      .getByRole('menuitem')
+      .and(page.getByTestId(`approve-signup-${firstSignupId}`));
     await approveBtn.waitFor({ state: 'visible', timeout: 5000 });
     await demoClick(page, approveBtn, 300);
 

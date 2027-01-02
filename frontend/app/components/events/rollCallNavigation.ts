@@ -28,6 +28,10 @@ export function isApprovableSignup(status: string): boolean {
   return approvableStatuses.has(status);
 }
 
+export function rollCallVisible(signups: EventSignupType[]): EventSignupType[] {
+  return signups.filter((s) => s.placement !== 'out_of_range');
+}
+
 export function splitRollCallRows(signups: EventSignupType[]): RollCallRows {
   const confirmed: EventSignupType[] = [];
   const awaiting: EventSignupType[] = [];

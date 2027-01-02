@@ -16,6 +16,7 @@ import {
   expect,
   getEventsTestData,
   loginEventAdmin,
+  openRosterTab,
   resetEventsData,
   test,
   visitAndWaitForHydration,
@@ -315,11 +316,13 @@ test.describe('Event Signup Management (@cicd)', () => {
     // =========================================================================
     await visitAndWaitForHydration(page, `/events/${eventId}`);
 
-    // Signups tab should show confirmed + approved players
-    await expect(page.getByTestId('event-tab-signups')).toContainText('10');
-
-    // Waitlist tab should show 2
-    await expect(page.getByTestId('event-tab-waitlist')).toContainText('2');
+    // The board seats the confirmed + approved players and waitlists 2
+    await expect(page.getByTestId('event-tab-roster')).toContainText('(12)');
+    await openRosterTab(page);
+    await expect(page.getByTestId('roster-main-count-main')).toHaveText(
+      /^10[/ ]/,
+    );
+    await expect(page.getByTestId('roster-fill-count-main')).toHaveText('2');
   });
 
   test('staff can admin-add a user during roll_call (@cicd)', async ({
@@ -333,8 +336,8 @@ test.describe('Event Signup Management (@cicd)', () => {
     );
     expect(startResp.ok()).toBeTruthy();
 
-    // Route is /events/:eventId/:tab? — plural; navigate directly to the signups tab.
-    await visitAndWaitForHydration(page, `/events/${eventInfo.pk}/signups`);
+    // Route is /events/:eventId/:tab?; navigate directly to the roster tab.
+    await visitAndWaitForHydration(page, `/events/${eventInfo.pk}/roster`);
     await expect(page.getByTestId('event-state-badge')).toHaveText(
       /Roll Call/i,
     );

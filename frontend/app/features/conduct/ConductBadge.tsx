@@ -15,6 +15,15 @@ const TIER_BADGES: Partial<Record<Tier, { label: string; className: string }>> =
     },
   };
 
+/** Text of `ConductBadge`, for tooltips that stand in for it. */
+export function conductBadgeLabels(
+  member: ForecastMember | undefined,
+): string[] {
+  if (!member) return [];
+  const tier = TIER_BADGES[member.tier];
+  return [`Show rate ${formatShowRate(member)}`, ...(tier ? [tier.label] : [])];
+}
+
 export function ConductBadge({
   member,
   className,

@@ -122,7 +122,7 @@ test.describe('Events - Detail Page', () => {
 
     // Tabs visible on desktop
     await expect(page.getByTestId('event-tab-details')).toBeVisible();
-    await expect(page.getByTestId('event-tab-signups')).toBeVisible();
+    await expect(page.getByTestId('event-tab-roster')).toBeVisible();
   });
 
   test('admin sees action buttons for signups_open state', async ({
@@ -169,11 +169,14 @@ test.describe('Events - Detail Page', () => {
   test('tab navigation via URL', async ({ context, page }) => {
     await loginEventAdmin(context);
 
-    // Navigate directly to signups tab via URL
+    // The legacy signups URL lands on the Roster tab
     await visitAndWaitForHydration(page, `/events/${eventInfo.pk}/signups`);
 
-    // Signups tab should be active
-    await expect(page.getByText('No Signups Yet')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/events/${eventInfo.pk}/roster$`));
+    await expect(page.getByTestId('roster-board')).toBeVisible();
+    await expect(
+      page.getByTestId('roster-main-main').getByText('No sign ups yet.'),
+    ).toBeVisible();
   });
 
   test('cancel event transitions state', async ({ context, page }) => {
@@ -204,10 +207,12 @@ test.describe('Events - Signup Flow', () => {
 
   test('player can RSVP for event via UI button', async ({ context, page }) => {
     await loginEventPlayer(context);
-    await visitAndWaitForHydration(page, `/events/${eventInfo.pk}/signups`);
+    await visitAndWaitForHydration(page, `/events/${eventInfo.pk}/roster`);
 
     // Initially no signups
-    await expect(page.getByText('No Signups Yet')).toBeVisible();
+    await expect(
+      page.getByTestId('roster-main-main').getByText('No sign ups yet.'),
+    ).toBeVisible();
 
     // Click the signup button (appears after signups data loads)
     const rsvpBtn = page.getByTestId('event-signup-btn');
@@ -236,10 +241,7 @@ test.describe('Events - Signup Flow', () => {
     const adminCtx = await browser.newContext({ ignoreHTTPSErrors: true });
     const adminPage = await adminCtx.newPage();
     await loginEventAdmin(adminCtx);
-    await visitAndWaitForHydration(
-      adminPage,
-      `/events/${eventInfo.pk}/signups`,
-    );
+    await visitAndWaitForHydration(adminPage, `/events/${eventInfo.pk}/roster`);
 
     // Should see the signup with approved status (auto_approve is enabled on test event)
     await expect(adminPage.getByText('EventPlayer1').first()).toBeVisible({

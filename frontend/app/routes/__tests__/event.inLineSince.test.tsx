@@ -15,10 +15,13 @@ import {
 
 import { baseEvent } from '~/components/events/__tests__/readyCheckModalFixtures';
 import type { EventSignupType, EventType } from '~/components/events/schemas';
+import { SharedPopoverProvider } from '~/components/ui/shared-popover-context';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import type { UserType } from '~/index';
 import { useUserStore } from '~/store/userStore';
 import { resetGameType } from '~/test-utils/gameType';
+
+import { rosterViewFor } from './rosterViewHarness';
 
 const h = vi.hoisted(() => ({
   event: null as unknown,
@@ -28,6 +31,12 @@ const h = vi.hoisted(() => ({
   pageNavActive: null as null | string,
   getEventSignupHistory: vi.fn(),
   adminAddSignup: vi.fn(),
+  getRosterView: vi.fn(),
+}));
+
+vi.mock('~/components/api/eventsAPI', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/components/api/eventsAPI')>()),
+  getRosterView: h.getRosterView,
 }));
 
 vi.mock('~/components/api/api', async (importOriginal) => ({
@@ -88,6 +97,7 @@ vi.mock('~/features/org-features', async (importOriginal) => ({
 
 vi.mock('~/features/conduct', () => ({
   ConductBadge: () => null,
+  conductBadgeLabels: () => [],
   EventConductSection: () => null,
   useEventConduct: () => ({ memberFor: undefined }),
 }));
@@ -221,18 +231,20 @@ function signup(id: number, user: number): EventSignupType {
   } as unknown as EventSignupType;
 }
 
-function renderPage(tab = 'signups') {
+function renderPage(tab = 'roster') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <MemoryRouter initialEntries={[`/events/${EVENT_ID}/${tab}`]}>
-          <Routes>
-            <Route path="events/:eventId/:tab?" element={<EventPage />} />
-          </Routes>
-        </MemoryRouter>
+        <SharedPopoverProvider>
+          <MemoryRouter initialEntries={[`/events/${EVENT_ID}/${tab}`]}>
+            <Routes>
+              <Route path="events/:eventId/:tab?" element={<EventPage />} />
+            </Routes>
+          </MemoryRouter>
+        </SharedPopoverProvider>
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -253,6 +265,9 @@ beforeEach(() => {
     results: [],
   });
   h.adminAddSignup.mockResolvedValue({ user_data: null });
+  h.getRosterView.mockImplementation(async () =>
+    rosterViewFor(h.signups as EventSignupType[]),
+  );
   useUserStore.setState({
     currentUser: { pk: 1, username: 'viewer' } as UserType,
   } as never);
@@ -264,7 +279,7 @@ afterEach(() => {
 });
 
 describe('EventPage in line since', () => {
-  it('shows when a waitlisted signup joined the line', () => {
+  it('shows when a waitlisted signup joined the line', async () => {
     h.signups = [
       {
         ...signup(103, 23),
@@ -274,10 +289,10 @@ describe('EventPage in line since', () => {
         signed_up_at: '2026-11-25T19:42:00Z',
       },
     ];
-    renderPage('waitlist');
+    renderPage('roster');
 
-    const line = screen.getByTestId('signup-in-line-since-103');
-    expect(line).toHaveTextContent(/in line since/i);
+    const line = await screen.findByTestId('board-signed-up-at-103');
+    expect(line).toHaveTextContent(/signed up/i);
     expect(line.querySelector('time')).toHaveAttribute(
       'dateTime',
       '2026-11-25T19:42:00Z',

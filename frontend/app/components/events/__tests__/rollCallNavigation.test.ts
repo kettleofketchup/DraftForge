@@ -5,6 +5,7 @@ import {
   resolveRollCallFocus,
   rollCallFocusAfterAction,
   rollCallRowActions,
+  rollCallVisible,
   splitRollCallRows,
 } from '../rollCallNavigation';
 import type { EventSignupType } from '../schemas';
@@ -14,6 +15,24 @@ function signup(id: number, status: string): EventSignupType {
 }
 
 const ids = (list: EventSignupType[]) => list.map((s) => s.id);
+
+describe('rollCallVisible', () => {
+  it('drops out-of-range rows and keeps awaiting-sort rows', () => {
+    const placed = (id: number, placement: string) =>
+      ({ id, status: 'approved', placement }) as unknown as EventSignupType;
+    expect(
+      ids(
+        rollCallVisible([
+          placed(1, 'main'),
+          placed(2, 'out_of_range'),
+          placed(3, 'awaiting_sort'),
+          placed(4, 'fill'),
+          placed(5, 'none'),
+        ]),
+      ),
+    ).toEqual([1, 3, 4, 5]);
+  });
+});
 
 const rows = splitRollCallRows([
   signup(1, 'approved'),

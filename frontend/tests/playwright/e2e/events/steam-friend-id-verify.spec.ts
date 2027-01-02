@@ -1,7 +1,9 @@
 import type { BrowserContext } from '@playwright/test';
 import {
+  boardRowAction,
   expect,
   loginEventAdmin,
+  openRosterTab,
   test,
   visitAndWaitForHydration,
 } from '../../fixtures';
@@ -75,11 +77,11 @@ test.describe('Events - verify a self-reported Friend ID (@cicd)', () => {
     );
 
     await visitAndWaitForHydration(page, `/events/${eventId}`);
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     await expect(page.getByTestId(`event-signup-row-${signup.id}`)).toBeVisible(
       { timeout: 10000 },
     );
-    await page.getByTestId(`approve-signup-${signup.id}`).click();
+    await boardRowAction(page, signup.id, `approve-signup-${signup.id}`);
 
     const dialog = page.locator('[role="dialog"]');
     await expect(dialog).toBeVisible({ timeout: 5000 });
@@ -113,8 +115,8 @@ test.describe('Events - verify a self-reported Friend ID (@cicd)', () => {
     const signup = await signupFor(context, eventId, STEAM_VERIFY_VERIFIED_PK);
 
     await visitAndWaitForHydration(page, `/events/${eventId}`);
-    await page.getByTestId('event-tab-signups').click();
-    await page.getByTestId(`approve-signup-${signup.id}`).click();
+    await openRosterTab(page);
+    await boardRowAction(page, signup.id, `approve-signup-${signup.id}`);
 
     const dialog = page.locator('[role="dialog"]');
     await expect(dialog).toBeVisible({ timeout: 5000 });

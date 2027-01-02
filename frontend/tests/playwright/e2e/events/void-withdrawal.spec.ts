@@ -10,6 +10,7 @@ import {
   expect,
   getEventsTestData,
   loginEventAdmin,
+  openRosterTab,
   postWithCsrf,
   test,
   visitAndWaitForHydration,
@@ -231,8 +232,8 @@ test.describe('Void withdrawal (@cicd)', () => {
     expect(promoted.status).toBe('approved');
     expect(restored.line_rank!).toBeLessThan(promoted.line_rank!);
 
-    await page.getByTestId('event-tab-signups').click();
-    const panel = page.getByRole('tabpanel');
+    await openRosterTab(page);
+    const panel = page.getByTestId('roster-main-main');
     const rowA = panel.getByTestId(`event-signup-row-${a.id}`);
     const rowC = panel.getByTestId(`event-signup-row-${c.id}`);
     await expect(rowA).toBeVisible();
@@ -265,9 +266,11 @@ test.describe('Void withdrawal (@cicd)', () => {
     await expect(page.getByTestId('override-warning-dialog')).toHaveCount(0);
 
     await expectStatus(context, eventId, a.id, 'waitlisted');
-    await page.getByTestId('event-tab-waitlist').click();
+    await openRosterTab(page);
     await expect(
-      page.getByRole('tabpanel').getByTestId(`event-signup-row-${a.id}`),
+      page
+        .getByTestId('roster-fill-main')
+        .getByTestId(`event-signup-row-${a.id}`),
     ).toBeVisible();
   });
 

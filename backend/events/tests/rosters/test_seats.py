@@ -324,7 +324,7 @@ class HoldTests(SeatTestCase):
         third = self.rsvp(event, self.make_user())
         self.assertEqual(third.status, SignupStatus.WAITLISTED)
 
-        view = roster_view(event).rosters[0]
+        view = roster_view(event, staff=True).rosters[0]
         self.assertEqual([h.id for h in view.held], [seat.pk])
         self.assertEqual(view.seats, [])
         self.assertEqual(view.open_seats, 0)

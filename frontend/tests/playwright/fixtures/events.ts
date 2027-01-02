@@ -11,7 +11,7 @@
  *   (rank_status="never", battle_cup_tier=5), event_player_no_profile
  */
 
-import type { Browser, BrowserContext, Page } from '@playwright/test';
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 import { loginAdmin } from './auth';
 import { API_URL } from './base-url';
 import { isCsrfCookie } from './cookies';
@@ -344,4 +344,31 @@ export async function verifyDiscordMessages(
     `${API_URL}/tests/events/${eventId}/discord-verify/`,
   );
   return resp.json();
+}
+
+/** Open the event page's Roster tab and wait for the board. */
+export async function openRosterTab(page: Page): Promise<void> {
+  await page.getByTestId('event-tab-roster').click();
+  await page.getByTestId('roster-board').waitFor();
+}
+
+/** Open a board row's action menu; returns the open menu. */
+export async function openBoardRowMenu(
+  page: Page,
+  signupId: number,
+): Promise<Locator> {
+  await page.getByTestId(`board-row-menu-${signupId}`).click();
+  const menu = page.getByRole('menu');
+  await menu.waitFor();
+  return menu;
+}
+
+/** Run one action from a board row's menu by its test id. */
+export async function boardRowAction(
+  page: Page,
+  signupId: number,
+  testId: string,
+): Promise<void> {
+  const menu = await openBoardRowMenu(page, signupId);
+  await menu.getByRole('menuitem').and(page.getByTestId(testId)).click();
 }

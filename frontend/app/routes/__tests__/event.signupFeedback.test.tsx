@@ -20,6 +20,8 @@ import { TooltipProvider } from '~/components/ui/tooltip';
 import type { UserType } from '~/index';
 import { useUserStore } from '~/store/userStore';
 
+import { rosterViewFor } from './rosterViewHarness';
+
 const h = vi.hoisted(() => ({
   manage: false,
   allowTransfer: true,
@@ -29,6 +31,11 @@ const h = vi.hoisted(() => ({
   signup: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  getRosterView: vi.fn(),
+}));
+vi.mock('~/components/api/eventsAPI', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/components/api/eventsAPI')>()),
+  getRosterView: h.getRosterView,
 }));
 vi.mock('sonner', () => ({
   toast: { error: h.toastError, success: h.toastSuccess },
@@ -117,6 +124,7 @@ vi.mock('~/features/org-features', async (importOriginal) => ({
 }));
 vi.mock('~/features/conduct', () => ({
   ConductBadge: () => null,
+  conductBadgeLabels: () => [],
   EventConductSection: () => null,
   useEventConduct: () => ({ memberFor: undefined }),
 }));
@@ -201,7 +209,7 @@ function renderPage(viewerPk: number) {
     >
       <TooltipProvider>
         <SharedPopoverProvider>
-          <MemoryRouter initialEntries={[`/events/${baseEvent.id}/signups`]}>
+          <MemoryRouter initialEntries={[`/events/${baseEvent.id}/roster`]}>
             <Routes>
               <Route path="events/:eventId/:tab?" element={<EventPage />} />
             </Routes>
@@ -222,6 +230,11 @@ const reason = eligibilityReasonSchema.parse({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.getRosterView.mockResolvedValue(
+    rosterViewFor([
+      { id: 101, user: 21, status: 'approved', holds_seat: true },
+    ]),
+  );
   h.manage = false;
   h.allowTransfer = true;
   h.allowUserSignups = true;

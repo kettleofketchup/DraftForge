@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventTabOptions } from '../eventTabs';
+import { eventTabOptions, rosterTabCount, showMaybeTab } from '../eventTabs';
 import type { EventSignupType } from '../schemas';
 import {
   canRestoreSignup,
@@ -143,14 +143,19 @@ describe('Maybe rows on the fill list', () => {
     const parts = partitionSignups([maybe, signup(2, 'approved')]);
     expect(parts.waitlisted).toEqual([maybe]);
     expect(parts.tentative).toEqual([]);
-    const values = eventTabOptions(false, {
-      active: parts.active.length,
-      tentative: parts.tentative.length,
-      waitlisted: parts.waitlisted.length,
-      removed: parts.removed.length,
-    }).map((o) => o.value);
+    const values = eventTabOptions(
+      false,
+      {
+        roster: rosterTabCount(undefined, parts),
+        tentative: parts.tentative.length,
+        removed: parts.removed.length,
+      },
+      false,
+      { showMaybe: showMaybeTab({ maybe_placement: 'fill_list' }) },
+    ).map((o) => o.value);
     expect(values).not.toContain('tentative');
-    expect(values).toContain('waitlist');
+    expect(values).toContain('roster');
+    expect(rosterTabCount(undefined, parts)).toBe(2);
   });
 
   it('counts them as waiting Maybes, like tentative rows', () => {

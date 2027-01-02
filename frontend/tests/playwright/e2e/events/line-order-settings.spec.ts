@@ -20,7 +20,11 @@ import {
   type EventInfo,
 } from '../../fixtures';
 import { API_URL } from '../../fixtures/base-url';
-import { getCsrfToken, getEventsSeedData } from '../../fixtures/events';
+import {
+  getCsrfToken,
+  getEventsSeedData,
+  openRosterTab,
+} from '../../fixtures/events';
 
 const KEEP_PLACE_EVENT_NAME = 'Line Order Keep Place Event';
 const ROLL_CALL_EVENT_NAME = 'Demo Roll Call Event';
@@ -205,9 +209,9 @@ test.describe('Signup line-order rules (@cicd)', () => {
       (await rowFor(context, eventId, users.player_4))!.line_rank!,
     );
 
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     await expect(
-      page.getByTestId(`signup-in-line-since-${before!.id}`),
+      page.getByTestId(`board-signed-up-at-${before!.id}`).locator('time'),
     ).toBeVisible({ timeout: 10000 });
   });
 

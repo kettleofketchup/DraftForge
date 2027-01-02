@@ -69,6 +69,62 @@ describe('GrantSeatDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('preselects initialSignupId so only a reason is needed', async () => {
+    const onGrant = vi.fn().mockResolvedValue(true);
+    render(
+      <GrantSeatDialog
+        open
+        onOpenChange={vi.fn()}
+        seat={CAPTAIN}
+        candidates={[
+          candidate(10, 1, 'alice', 'waitlisted'),
+          candidate(11, 2, 'bob', 'approved'),
+        ]}
+        submitting={false}
+        onGrant={onGrant}
+        initialSignupId={11}
+      />,
+    );
+    expect(screen.getByTestId('grant-seat-picked').textContent).toBe('bob');
+    fireEvent.change(screen.getByTestId('grant-seat-reason'), {
+      target: { value: 'Sorted' },
+    });
+    const confirm = screen.getByTestId(
+      'grant-seat-confirm',
+    ) as HTMLButtonElement;
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    await act(async () => {
+      fireEvent.click(confirm);
+    });
+    expect(onGrant).toHaveBeenCalledWith({ signup_id: 11, reason: 'Sorted' });
+  });
+
+  it('keeps confirm disabled without initialSignupId until a pick', async () => {
+    render(
+      <GrantSeatDialog
+        open
+        onOpenChange={vi.fn()}
+        seat={CAPTAIN}
+        candidates={[candidate(10, 1, 'alice', 'waitlisted')]}
+        submitting={false}
+        onGrant={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('grant-seat-picked')).toBeNull();
+    fireEvent.change(screen.getByTestId('grant-seat-reason'), {
+      target: { value: 'Sorted' },
+    });
+    const confirm = screen.getByTestId(
+      'grant-seat-confirm',
+    ) as HTMLButtonElement;
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId('grant-seat-reason') as HTMLInputElement).value,
+      ).toBe('Sorted'),
+    );
+    expect(confirm.disabled).toBe(true);
+  });
+
   it('lists Maybe RSVPs under their own heading', () => {
     render(
       <GrantSeatDialog

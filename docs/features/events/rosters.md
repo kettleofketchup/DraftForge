@@ -24,7 +24,7 @@ The engine's "fill list" is the **waitlist** in every member-facing string. A wa
 always a status, never something a member picks. Maybe and Waitlist never stand in for
 each other: Maybe is what a member said, the Waitlist is where someone waits for a seat.
 A Maybe with `maybe_placement=separate` is listed under **Maybe**, not on the waitlist;
-with `fill_list` they are on the waitlist with a **Maybe** badge. The Waitlist tab's badges carry a
+with `fill_list` they are on the waitlist with a **Maybe** badge. The roster board's badges carry a
 tooltip with the meaning above (`frontend/app/components/events/waitlistOrder.ts`).
 
 ## Roster template
@@ -266,7 +266,7 @@ commitment `maybe`. A member restricted to Maybe-only RSVPs joins the fill list 
 so only staff can seat them. `may_take_special_seat(signup, seat)` refuses a Maybe a
 special seat unless the seat has `maybe_allowed` (rule maybe-no-special-seat).
 
-The Waitlist tab and the Discord waitlist mark Maybe rows (`Maybe` badge,
+The roster board's Waitlist track and the Discord waitlist mark Maybe rows (`Maybe` badge,
 `*(Maybe)*` or `*(tier 1, Maybe)*`), and the Maybe tab and field are left out while
 nobody is under Maybe. The Maybe button replies "You're signed up as a Maybe and on the
 waitlist. You can move up if a seat opens." and the event page shows "You said Maybe ·
@@ -275,11 +275,69 @@ and **🚫 Outside skill range**.
 
 ### Read model
 
-`roster_view(event)` (`rosters/read_model.py`) returns each roster's capacity, special
-seats, open seats, main list and fill list (in promotion order), plus the event's
-awaiting-sort and out-of-range lists. Event staff read it at
-`GET /api/events/<id>/rosters/`. `ready_check_population(event, scope)` is the members
-in the check's scope, never those out of range.
+`roster_view(event, staff=...)` (`rosters/read_model.py`) returns each roster's capacity,
+special seats, open seats, main list and fill list, plus the event's awaiting-sort and
+out-of-range lists. Anyone who can see the event reads it at
+`GET /api/events/<id>/rosters/`; the response schemas (`RosterView`, `RosterListView`,
+`RosterEntry`, `RosterSeatView`) live in `rosters/schemas.py` and are generated into
+`frontend/app/components/events/rosters.generated.ts` (`just py::gen-event-rosters`).
+
+- **Fill is line order** for every viewer: fill tier, then `line_seq`, then signup id. This
+  is the order of `line_rank`, `waitlist_position` and the Discord post. It is not the
+  engine's promotion order: with the conduct gate's `back_of_line` on, the member promoted
+  next can sit below `#1`. Promotion order stays private because it would reveal a
+  conduct deferral.
+- **Held-seat details are staff-only.** For everyone else `held_for_note` and
+  `held_for_discord_id` are blank; the held seat itself is still listed.
+- **Entries** carry only fields the public signup payload already has: signup and user ids,
+  status, commitment, the placement fields, `line_seq`, `signed_up_at`, `placed_at` and the
+  seat kind. No username, MMR or Discord id.
+- **Priority seats** carry `role_id`, `role_name` and `role_color` (the Discord role's
+  name and colour, empty and `0` when the guild cannot be read; a failed guild read is
+  remembered for 60 seconds).
+
+`ready_check_population(event, scope)` is the members in the check's scope, never those
+out of range.
+
+## Roster board
+
+The event page's **Roster** tab renders the read model as a board
+(`frontend/app/components/events/rosters/RosterBoard.tsx`). It replaces the old Signups
+and Waitlist tabs; `/events/<id>/signups` and `/events/<id>/waitlist` redirect to
+`/events/<id>/roster`. Each roster is one row of tracks:
+
+```text
+┌ Sign Ups  5/10 · 2 open  [Hold seat] ┐ ┌ Waitlist  3 ────────────────┐ ┌ Priority ─────┐
+│ 1 of 4 filled                        │ │ Tier 0                      │ │ @Veterans     │
+│ [Captain  alice        ] [Release]   │ │ #1 bob      Maybe  [Place]  │ │ carol  [Rel.] │
+│ [Captain  Open         ] [Grant]     │ │ #2 dave            [Place]  │ │ [Open] [Grant]│
+│ Held                                 │ │ Tier 1                      │ └───────────────┘
+│ [Held for Returning coach] [Grant][x]│ │ #3 erin            [Place]  │
+│ frank Approved  3,200        [⋮]     │ └─────────────────────────────┘
+└──────────────────────────────────────┘
+┌ Awaiting roster ─────────────────────┐ ┌ Outside skill range ────────┐
+└──────────────────────────────────────┘ └─────────────────────────────┘
+```
+
+| Track | What it lists |
+|---|---|
+| **Sign Ups** (Main) | The roster's staff seat tiles and held seats, then everyone holding a general seat. The count is seated / capacity and open seats. |
+| **Waitlist** | The roster's fill list in line order, grouped by fill tier when there is more than one tier. `#n` is the place in that roster's line across tiers. |
+| **Priority** | Priority seat groups with their Discord role name and colour, when the roster has any. A right rail at wide widths, a row above the tracks otherwise. |
+| **Awaiting roster** / **Outside skill range** | Event-level holding panels, hidden when empty. |
+
+The wording is the member wording above: **Sign Up**, **Maybe** and **Waitlist**. The
+board shows the server's order and never re-sorts: it is line order, not promotion order.
+A Maybe kept separate (`maybe_placement=separate`) is listed under the **Maybe** tab, which
+shows only under `separate`; the Removed tab keeps a plain list.
+
+Every row and every seat tile has one fixed height. Rows show the avatar, name, status
+badges and the signed-up and placed times on one line; rank and MMR, conduct, RSVP
+restriction, Friend ID and held-reason badges show when the track is wide enough and
+otherwise move into the row's tooltip. Staff get **Sort** / **Place** on held and
+waitlisted rows plus a row menu with every signup action (approve, confirm, waitlist,
+restore, void withdrawal, transfer, Friend ID, remove); the history button stays inline.
+A held seat's note is clamped to one line with the full text in its tooltip.
 
 ## Staff seats
 
@@ -325,9 +383,9 @@ empty seats in their own fields, "Open staff seats" and "Held seats", with the r
 when the event has more than one. The note and Discord id are never shown. An event without
 special seats posts exactly as before.
 
-On the web, staff see a seat board at the top of the Signups tab (`RosterSeatsPanel`): each
-seat as a `RosterSeatChip` with Grant, Release and Cancel hold, and Hold seat per roster.
-Occupants carry the chip in the signup list.
+On the web, staff manage seats from the [roster board](#roster-board): each seat is a tile
+with Grant, Release and Cancel hold, and each roster's Sign Ups track has **Hold seat**.
+Occupants carry a `RosterSeatChip` on their row.
 
 ## API
 
@@ -343,6 +401,8 @@ Occupants carry the chip in the signup list.
   event list does not.
 - Series and org-default endpoints read and write the template and settings.
 - Signup payloads carry the placement fields read-only.
+- `GET /api/events/<id>/rosters/` returns the [read model](#read-model) to anyone who can see
+  the event; held-seat notes and Discord ids are filled in for event staff only.
 
 ## Test data
 

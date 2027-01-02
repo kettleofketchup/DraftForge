@@ -52,7 +52,7 @@ const DIALOGS: DialogCase[] = [
   {
     name: 'signup-history-sheet',
     viewports: ALL,
-    path: (d) => `/events/${d.event_pk}/signups`,
+    path: (d) => `/events/${d.event_pk}/roster`,
     opener: '[data-testid^="signup-history-btn-user-"]',
   },
   {
@@ -86,7 +86,7 @@ const DIALOGS: DialogCase[] = [
   {
     name: 'event-add-signup',
     viewports: ALL,
-    path: (d) => `/events/${d.event_pk}/signups`,
+    path: (d) => `/events/${d.event_pk}/roster`,
     opener: '[data-testid="admin-add-signup-btn"]',
   },
   {

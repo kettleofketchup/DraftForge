@@ -28,6 +28,32 @@ export interface GrantCandidate {
   user: UserType;
 }
 
+const GRANTABLE_STATUSES: ReadonlySet<string> = new Set([
+  'rsvp',
+  'pending_approval',
+  'approved',
+  'confirmed',
+  'waitlisted',
+]);
+
+/** Members who may take `seat`: not already seated, and Maybe only where allowed. */
+export function grantCandidates(
+  signups: readonly EventSignupType[],
+  userByPk: ReadonlyMap<number, UserType>,
+  seatedIds: ReadonlySet<number>,
+  seat: SeatLike | null,
+): GrantCandidate[] {
+  return signups.flatMap((signup) => {
+    const user = userByPk.get(signup.user);
+    if (!user || seatedIds.has(signup.id)) return [];
+    const maybe =
+      signup.status === 'tentative' || signup.commitment === 'maybe';
+    if (maybe ? !seat?.maybe_allowed : !GRANTABLE_STATUSES.has(signup.status))
+      return [];
+    return [{ signup, user }];
+  });
+}
+
 const GROUPS: { heading: string; statuses: readonly string[] }[] = [
   { heading: 'Waitlist', statuses: ['waitlisted'] },
   {
@@ -45,6 +71,7 @@ export function GrantSeatDialog({
   candidates,
   submitting,
   onGrant,
+  initialSignupId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -52,6 +79,8 @@ export function GrantSeatDialog({
   candidates: GrantCandidate[];
   submitting: boolean;
   onGrant: (values: GrantSeatFormValues) => Promise<boolean>;
+  /** Preselects this member when the dialog opens. */
+  initialSignupId?: number;
 }) {
   const form = useForm<GrantSeatFormValues>({
     resolver: zodResolver(grantSeatFormSchema),
@@ -61,9 +90,9 @@ export function GrantSeatDialog({
   const [query, setQuery] = useState('');
   const { reset } = form;
   useEffect(() => {
-    reset({ reason: '' });
+    reset({ reason: '', signup_id: initialSignupId });
     setQuery('');
-  }, [open, seat?.id, reset]);
+  }, [open, seat?.id, initialSignupId, reset]);
 
   const byPk = useMemo(
     () => new Map(candidates.map((c) => [c.user.pk, c.signup])),

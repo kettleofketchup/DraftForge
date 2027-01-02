@@ -28,6 +28,7 @@ import {
   getEventsTestData,
   loginEventPlayer,
   loginEventPlayerNoProfile,
+  openRosterTab,
   resetEventsData,
   type EventInfo,
 } from '../../fixtures';
@@ -88,9 +89,9 @@ async function playerSignupId(
 }
 
 async function expectInLineSince(page: Page, signupId: number): Promise<void> {
-  await page.getByTestId('event-tab-signups').click();
+  await openRosterTab(page);
   await expect(
-    page.getByTestId(`signup-in-line-since-${signupId}`),
+    page.getByTestId(`board-signed-up-at-${signupId}`).locator('time'),
   ).toBeVisible({ timeout: 10000 });
 }
 

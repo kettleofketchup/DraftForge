@@ -49,6 +49,7 @@ import {
   resolveRollCallFocus,
   rollCallFocusAfterAction,
   rollCallRowActions,
+  rollCallVisible,
   splitRollCallRows,
 } from '~/components/events/rollCallNavigation';
 import type { EventSignupType } from '~/components/events/schemas';
@@ -182,14 +183,21 @@ export default function RollCallPage() {
     null,
   );
 
-  const userPks = useMemo(() => signups.map((s) => s.user), [signups]);
+  const visibleSignups = useMemo(() => rollCallVisible(signups), [signups]);
+  const userPks = useMemo(
+    () => visibleSignups.map((s) => s.user),
+    [visibleSignups],
+  );
   const resolvedUsers = useResolvedUsers(userPks);
   const userMap = useMemo(
     () => new Map(resolvedUsers.map((u) => [u.pk, u])),
     [resolvedUsers],
   );
 
-  const rows = useMemo(() => splitRollCallRows(signups), [signups]);
+  const rows = useMemo(
+    () => splitRollCallRows(visibleSignups),
+    [visibleSignups],
+  );
   const [focusedId, setFocusedId] = useState<number | null>(null);
   const activeId = resolveRollCallFocus(rows, focusedId);
   const scrollOnFocus = useRef(false);
@@ -486,7 +494,7 @@ export default function RollCallPage() {
           </div>
         </div>
 
-        {isAdmin && signups.length > 0 && (
+        {isAdmin && visibleSignups.length > 0 && (
           <p
             data-testid="rollcall-keyboard-legend"
             className="hidden sm:flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
@@ -545,7 +553,7 @@ export default function RollCallPage() {
           </div>
         )}
 
-        {signups.length === 0 && (
+        {visibleSignups.length === 0 && (
           <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
             <Users className="w-12 h-12 mb-3 opacity-50" />
             <p>No signups to review</p>

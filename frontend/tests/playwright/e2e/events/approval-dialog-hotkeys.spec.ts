@@ -1,9 +1,12 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 import {
+  boardRowAction,
   expect,
   getEventsTestData,
   loginEventAdmin,
   loginEventPlayer,
+  openBoardRowMenu,
+  openRosterTab,
   postWithCsrf,
   test,
   visitAndWaitForHydration,
@@ -79,10 +82,11 @@ async function openApprovalDialog(
   signupId: number,
 ) {
   await visitAndWaitForHydration(page, `/events/${eventId}`);
-  await page.getByTestId('event-tab-signups').click();
-  const approve = page.getByTestId(`approve-signup-${signupId}`);
-  await expect(approve).toBeVisible({ timeout: 10000 });
-  await approve.click();
+  await openRosterTab(page);
+  await expect(page.getByTestId(`event-signup-row-${signupId}`)).toBeVisible({
+    timeout: 10000,
+  });
+  await boardRowAction(page, signupId, `approve-signup-${signupId}`);
   const dialog = page.locator('[role="dialog"]');
   await expect(dialog).toBeVisible({ timeout: 5000 });
   return dialog;
@@ -161,13 +165,14 @@ test.describe('Events - approval dialog keyboard shortcuts (@cicd)', () => {
 
     await expect(confirm).not.toBeVisible({ timeout: 10000 });
     await expect(dialog).not.toBeVisible({ timeout: 10000 });
-    await expect(page.getByTestId(`approve-signup-${signup.id}`)).toHaveCount(
-      0,
-      { timeout: 10000 },
-    );
     await expect
       .poll(() => signupStatus(context, eventId, signup.id))
       .toBe('approved');
+    const menu = await openBoardRowMenu(page, signup.id);
+    await expect(menu.getByTestId(`signup-confirm-${signup.id}`)).toBeVisible();
+    await expect(menu.getByTestId(`approve-signup-${signup.id}`)).toHaveCount(
+      0,
+    );
   });
 
   test('plain r does nothing and Shift+R rejects', async ({

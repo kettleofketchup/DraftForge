@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import {
   expect,
   loginOrgFeatures,
+  openRosterTab,
   orgFeaturesApi,
   resetOrgFeatures,
   test,
@@ -53,14 +54,14 @@ test.describe('Org features: event conduct @cicd', () => {
     await expect(page.getByTestId('conduct-forecast-summary')).toContainText(
       '6 signed up',
     );
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     await expect(page.getByTestId('conduct-badge')).toHaveCount(6);
 
     await loginOrgFeatures(context, 'member');
     await visitAndWaitForHydration(page, `/events/${eventPk}`);
-    await expect(page.getByTestId('event-tab-signups')).toBeVisible();
+    await expect(page.getByTestId('event-tab-roster')).toBeVisible();
     await expect(page.getByTestId('conduct-forecast')).toHaveCount(0);
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     await expect(page.getByTestId('conduct-badge')).toHaveCount(0);
   });
 

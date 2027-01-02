@@ -1,12 +1,10 @@
 import {
   useMutation,
-  useQuery,
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
 import {
   cancelRosterSeatHold,
-  getStaffRosterSeats,
   grantRosterSeat,
   holdRosterSeat,
   releaseRosterSeat,
@@ -17,25 +15,10 @@ import type {
 } from '~/components/events/rosters.generated';
 import { invalidateSignupHistory } from '~/hooks/useEvent';
 
-export const staffRosterSeatsKey = (eventId: number) =>
-  ['event-roster-seats', eventId] as const;
-
 function invalidateSeats(queryClient: QueryClient, eventId: number): void {
   void queryClient.invalidateQueries({ queryKey: ['event', eventId] });
   void queryClient.invalidateQueries({ queryKey: ['event-signups', eventId] });
-  void queryClient.invalidateQueries({
-    queryKey: staffRosterSeatsKey(eventId),
-  });
   invalidateSignupHistory(queryClient, eventId);
-}
-
-/** Staff-only: every roster's special seats, with who a held seat is for. */
-export function useStaffRosterSeats(eventId: number, enabled: boolean) {
-  return useQuery({
-    queryKey: staffRosterSeatsKey(eventId),
-    queryFn: () => getStaffRosterSeats(eventId),
-    enabled,
-  });
 }
 
 export function useRosterSeatMutations(eventId: number) {

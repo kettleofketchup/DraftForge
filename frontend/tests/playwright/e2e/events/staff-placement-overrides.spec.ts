@@ -8,7 +8,12 @@
  */
 
 import type { Page } from '@playwright/test';
-import { expect, test, visitAndWaitForHydration } from '../../fixtures';
+import {
+  expect,
+  openRosterTab,
+  test,
+  visitAndWaitForHydration,
+} from '../../fixtures';
 import { loginAsUser } from '../../fixtures/auth';
 import { signupsFor } from '../../fixtures/signup-refusals';
 import {
@@ -23,7 +28,7 @@ let data: StaffPlacementData;
 
 async function openAddUser(page: Page, username: string): Promise<void> {
   await visitAndWaitForHydration(page, `/events/${data.event_pk}`);
-  await page.getByTestId('event-tab-signups').click();
+  await openRosterTab(page);
   await page.getByTestId('admin-add-signup-btn').click();
   await waitForAddUserModal(page);
   await searchUser(page, username);
@@ -131,7 +136,7 @@ test.describe('Staff placement overrides (@cicd)', () => {
     await context.clearCookies();
     await loginAsUser(context, data.outsider_pk);
     await visitAndWaitForHydration(page, `/events/${data.event_pk}`);
-    await page.getByTestId('event-tab-signups').click();
+    await openRosterTab(page);
     await expect(page.getByTestId('event-tab-history')).toHaveCount(0);
     await expect(page.getByTestId('admin-add-signup-btn')).toHaveCount(0);
     await expect(page.getByTestId('signup-history-rules-chip')).toHaveCount(0);

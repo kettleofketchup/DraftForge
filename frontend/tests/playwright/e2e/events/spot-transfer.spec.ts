@@ -7,9 +7,11 @@
 
 import type { BrowserContext, Page } from '@playwright/test';
 import {
+  boardRowAction,
   expect,
   getEventsTestData,
   loginEventAdmin,
+  openRosterTab,
   postWithCsrf,
   test,
   visitAndWaitForHydration,
@@ -262,11 +264,8 @@ test.describe('Spot transfer (@cicd)', () => {
 
     await loginEventAdmin(context);
     await visitAndWaitForHydration(page, `/events/${eventId}`);
-    await page.getByTestId('event-tab-signups').click();
-    await page
-      .getByTestId(`event-signup-row-${a.id}`)
-      .getByTestId('signup-transfer-btn')
-      .click();
+    await openRosterTab(page);
+    await boardRowAction(page, a.id, 'signup-transfer-btn');
     const dialog = await pickRecipient(page, 'event_player_4', users.player_4);
     await dialog.getByTestId('transfer-spot-confirm').click();
 

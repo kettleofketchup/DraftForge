@@ -63,9 +63,92 @@ export function dotaProfileToPositions(
   };
 }
 
+function battleCupTier(profile: DotaProfileData | null | undefined) {
+  return !profile?.rank_medal && profile?.rank_status === 'never'
+    ? profile.battle_cup_tier
+    : null;
+}
+
+/** Text of `EventStripRankBadges`, for tooltips that stand in for them. */
+export function eventStripRankLabels(
+  dotaProfile: DotaProfileData | null | undefined,
+  selfReportedRank?: string | null,
+): string[] {
+  const tier = battleCupTier(dotaProfile);
+  return [
+    selfReportedRank,
+    dotaProfile?.rank_medal,
+    tier ? `BC T${tier}` : null,
+    dotaProfile?.mmr ? `MMR ${dotaProfile.mmr.toLocaleString()}` : null,
+    dotaProfile?.rank_screenshot ? 'Screenshot verified' : null,
+  ].filter((l): l is string => !!l);
+}
+
+/** Rank (medal, Battle Cup tier or self-reported), MMR and screenshot badges. */
+export function EventStripRankBadges({
+  dotaProfile,
+  selfReportedRank,
+}: {
+  dotaProfile?: DotaProfileData | null;
+  selfReportedRank?: string | null;
+}) {
+  const tier = battleCupTier(dotaProfile);
+  return (
+    <>
+      {selfReportedRank && (
+        <Badge
+          data-testid="event-strip-self-reported-rank"
+          variant="outline"
+          className="shrink-0 px-1.5 py-0 text-xs font-medium text-rank-ranked border-rank-ranked/30"
+        >
+          {selfReportedRank}
+        </Badge>
+      )}
+      {dotaProfile?.rank_medal && (
+        <Badge
+          variant="outline"
+          className="shrink-0 px-1.5 py-0 text-xs font-medium text-rank-ranked border-rank-ranked/30"
+        >
+          {dotaProfile.rank_medal}
+        </Badge>
+      )}
+      {tier ? (
+        <Badge
+          variant="outline"
+          className="shrink-0 px-1.5 py-0 text-xs font-medium text-rank-unranked border-rank-unranked/30"
+        >
+          BC T{tier}
+        </Badge>
+      ) : null}
+      {dotaProfile?.mmr ? (
+        <Badge
+          variant="secondary"
+          className="shrink-0 px-1.5 py-0 text-xs font-mono text-foreground-strong"
+        >
+          {dotaProfile.mmr.toLocaleString()}
+        </Badge>
+      ) : null}
+      {dotaProfile?.rank_screenshot && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Badge
+              variant="outline"
+              className="shrink-0 px-1 py-0 text-[10px] text-success border-success/30 cursor-help"
+            >
+              ✓ SS
+            </Badge>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="text-xs">
+            Screenshot verified
+          </TooltipContent>
+        </Tooltip>
+      )}
+    </>
+  );
+}
+
 /**
  * Event signup strip showing user info + Dota 2 profile data.
- * Used on the event page signups/waitlist tabs.
  *
  * Layout: [Avatar] [Name + Positions] [Medal/MMR] [Context] [Actions]
  */
@@ -94,82 +177,15 @@ export const UserEventStrip = memo(
       return { ...user, positions } as UserType;
     }, [user, dotaProfile?.positions]);
 
-    // Rank (medal or self-reported) + MMR display
-    const rankDisplay = useMemo(() => {
-      const parts: React.ReactNode[] = [];
-
-      if (selfReportedRank) {
-        parts.push(
-          <Badge
-            key="self-reported-rank"
-            data-testid="event-strip-self-reported-rank"
-            variant="outline"
-            className="px-1.5 py-0 text-xs font-medium text-rank-ranked border-rank-ranked/30"
-          >
-            {selfReportedRank}
-          </Badge>,
-        );
-      }
-
-      if (dotaProfile?.rank_medal) {
-        parts.push(
-          <Badge
-            key="medal"
-            variant="outline"
-            className="px-1.5 py-0 text-xs font-medium text-rank-ranked border-rank-ranked/30"
-          >
-            {dotaProfile.rank_medal}
-          </Badge>,
-        );
-      } else if (
-        dotaProfile?.rank_status === 'never' &&
-        dotaProfile.battle_cup_tier
-      ) {
-        parts.push(
-          <Badge
-            key="tier"
-            variant="outline"
-            className="px-1.5 py-0 text-xs font-medium text-rank-unranked border-rank-unranked/30"
-          >
-            BC T{dotaProfile.battle_cup_tier}
-          </Badge>,
-        );
-      }
-
-      if (dotaProfile?.mmr) {
-        parts.push(
-          <Badge
-            key="mmr"
-            variant="secondary"
-            className="px-1.5 py-0 text-xs font-mono text-foreground-strong"
-          >
-            {dotaProfile.mmr.toLocaleString()}
-          </Badge>,
-        );
-      }
-
-      if (dotaProfile?.rank_screenshot) {
-        parts.push(
-          <Tooltip key="ss">
-            <TooltipTrigger asChild>
-              <Badge
-                variant="outline"
-                className="px-1 py-0 text-[10px] text-success border-success/30 cursor-help"
-              >
-                ✓ SS
-              </Badge>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="text-xs">
-              Screenshot verified
-            </TooltipContent>
-          </Tooltip>,
-        );
-      }
-
-      return parts.length > 0 ? (
-        <div className="flex items-center gap-1">{parts}</div>
+    const rankDisplay =
+      eventStripRankLabels(dotaProfile, selfReportedRank).length > 0 ? (
+        <div className="flex items-center gap-1">
+          <EventStripRankBadges
+            dotaProfile={dotaProfile}
+            selfReportedRank={selfReportedRank}
+          />
+        </div>
       ) : null;
-    }, [dotaProfile, selfReportedRank]);
 
     return (
       <div

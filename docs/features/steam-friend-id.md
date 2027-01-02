@@ -115,7 +115,7 @@ is not shown inside the Discord Activity.
 
 ## Staff marker on signups
 
-On an event that needs a Friend ID, the Signups tab marks signups whose ID has a problem:
+On an event that needs a Friend ID, the Roster tab marks signups whose ID has a problem:
 
 | Marker | Meaning |
 |--------|---------|

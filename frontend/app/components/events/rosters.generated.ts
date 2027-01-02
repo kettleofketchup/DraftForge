@@ -64,15 +64,57 @@ export const ReleaseSeatInSchema = z
   .strict();
 export type ReleaseSeatIn = z.infer<typeof ReleaseSeatInSchema>;
 
+export const RosterEntrySchema = z.object({
+  signup: z.number().int(),
+  user: z.number().int(),
+  status: z.string(),
+  commitment: z.string(),
+  fill_tier: z.union([z.number().int(), z.null()]),
+  placement_locked: z.boolean(),
+  forced: z.boolean(),
+  priority_role_id: z.string(),
+  line_seq: z.union([z.number().int(), z.null()]),
+  signed_up_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+  placed_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+  in_special_seat: z.boolean(),
+  seat_kind: z.union([z.string(), z.null()]),
+});
+export type RosterEntry = z.infer<typeof RosterEntrySchema>;
+
 export const RosterSeatViewSchema = z.object({
   id: z.number().int(),
   kind: z.enum(['reserved', 'held', 'captain', 'priority']),
   label: z.string(),
+  role_id: z.string(),
+  role_name: z.string(),
+  role_color: z.number().int(),
   signup: z.union([z.number().int(), z.null()]),
   held_for_discord_id: z.string(),
   held_for_note: z.string(),
 });
 export type RosterSeatView = z.infer<typeof RosterSeatViewSchema>;
+
+export const RosterListViewSchema = z.object({
+  id: z.number().int(),
+  key: z.string(),
+  name: z.string(),
+  capacity: z.union([z.number().int(), z.null()]),
+  special_seats: z.number().int(),
+  general_capacity: z.union([z.number().int(), z.null()]),
+  open_seats: z.union([z.number().int(), z.null()]),
+  main: z.array(RosterEntrySchema),
+  fill: z.array(RosterEntrySchema),
+  seats: z.array(RosterSeatViewSchema),
+  held: z.array(RosterSeatViewSchema),
+});
+export type RosterListView = z.infer<typeof RosterListViewSchema>;
+
+export const RosterViewSchema = z.object({
+  rosters: z.array(RosterListViewSchema),
+  awaiting_sort: z.array(RosterEntrySchema),
+  out_of_range: z.array(RosterEntrySchema),
+});
+export type RosterView = z.infer<typeof RosterViewSchema>;
 
 export const SpecialSeatSpecSchema = z
   .object({
@@ -106,6 +148,7 @@ export const EventRostersApiSchema = z.object({
   roster_template: RosterTemplateSchema,
   event_roster: EventRosterOutSchema,
   roster_seat_view: RosterSeatViewSchema,
+  roster_view: RosterViewSchema,
   hold_seat_in: HoldSeatInSchema,
   grant_seat_in: GrantSeatInSchema,
   release_seat_in: ReleaseSeatInSchema,

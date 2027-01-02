@@ -220,6 +220,13 @@ The **Signup Line** settings decide whether a returning or switching signup keep
 | **Switching Main/Maybe gives up your place** (`line_switch_restamps`) | on | Moving between Main and Maybe sends the signup to the back of the line | It keeps its place |
 | **Allow spot transfer** (`allow_spot_transfer`) | off | Members can give their place to another eligible member, or swap with one who holds a place. See [Spot transfer](#spot-transfer) | The action is hidden and the API refuses it |
 
+The event page lists signups on the **Roster** tab, a board of each roster's Sign Ups,
+Waitlist and Priority tracks plus the Awaiting roster and Outside skill range panels: see
+[Roster board](events/rosters.md#roster-board). It replaces the old Signups and Waitlist
+tabs, whose links redirect to it. The **Maybe** tab shows only when Maybe RSVPs are kept
+separate (`maybe_placement=separate`), and the **Removed** tab lists cancelled, declined
+and rejected signups.
+
 With both on, which is the default, the order is the same as before these settings existed. Signup rows on the event page and the roll call page show **in line since**: the time the signup took its current place.
 
 #### Staff reasons
@@ -437,6 +444,8 @@ helpers updates the ledger immediately, and so does changing its name, `schedule
 ## Roll Call
 
 See [Roll Call](events/roll-call.md) for the dedicated roll call feature documentation.
+Members outside every roster's skill range are left off the roll call page; staff seat
+them from the roster board first.
 
 ---
 

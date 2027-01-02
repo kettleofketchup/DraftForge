@@ -138,9 +138,49 @@ class RosterSeatView(_Response):
     id: int
     kind: SeatKindValue
     label: str
+    role_id: str
+    role_name: str = ""
+    role_color: int = 0
     signup: int | None
     held_for_discord_id: str
     held_for_note: str
+
+
+class RosterEntry(_Response):
+    signup: int
+    user: int
+    status: str
+    commitment: str
+    fill_tier: int | None
+    placement_locked: bool
+    forced: bool
+    priority_role_id: str
+    line_seq: int | None
+    signed_up_at: datetime | None
+    placed_at: datetime | None
+    in_special_seat: bool
+    seat_kind: str | None
+
+
+class RosterListView(_Response):
+    id: int
+    key: str
+    name: str
+    capacity: int | None
+    special_seats: int
+    general_capacity: int | None
+    open_seats: int | None
+    main: list[RosterEntry]
+    fill: list[RosterEntry]
+    # Reserved, captain and priority seats; their occupants are also in main.
+    seats: list[RosterSeatView]
+    held: list[RosterSeatView]
+
+
+class RosterView(_Response):
+    rosters: list[RosterListView]
+    awaiting_sort: list[RosterEntry]
+    out_of_range: list[RosterEntry]
 
 
 class HoldSeatIn(_Request):
@@ -162,6 +202,7 @@ class EventRostersApi(BaseModel):
     roster_template: RosterTemplate
     event_roster: EventRosterOut
     roster_seat_view: RosterSeatView
+    roster_view: RosterView
     hold_seat_in: HoldSeatIn
     grant_seat_in: GrantSeatIn
     release_seat_in: ReleaseSeatIn

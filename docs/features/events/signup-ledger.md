@@ -22,7 +22,7 @@ A member has one signup per event, and every change happens on that signup. Sign
 The line is the only queue an event has:
 
 - **Promotion** takes the next waitlisted signup in line order. Its role, member class and commitment don't change the order.
-- **`waitlist_position`** in the signup API is worked out on each read: the signup's 1-based rank among the event's waitlisted signups, in line order. It is empty for a signup that is not waitlisted. The website's waitlist tab and the Discord signup post both use it, so they show the same order.
+- **`waitlist_position`** in the signup API is worked out on each read: the signup's 1-based rank among the event's waitlisted signups, in line order. It is empty for a signup that is not waitlisted. The roster board's Waitlist track and the Discord signup post both use it, so they show the same order.
 - **Moving a signup to the waitlist** (demote) sends it to the back of the line.
 
 The upgrade that made the line the queue reorders any waitlist whose line order differed from its old stored waitlist order, so every waitlist keeps the order it showed before. It changes only `line_seq`, never `signed_up_at`, and writes no ledger entries.

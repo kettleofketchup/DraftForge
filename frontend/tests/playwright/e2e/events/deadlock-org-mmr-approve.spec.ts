@@ -6,7 +6,14 @@
  * (8007) per test, so reruns start from the same state.
  */
 
-import { expect, test, visitAndWaitForHydration } from '../../fixtures';
+import {
+  boardRowAction,
+  expect,
+  openBoardRowMenu,
+  openRosterTab,
+  test,
+  visitAndWaitForHydration,
+} from '../../fixtures';
 import {
   getOrgMembership,
   setupDeadlockApprove,
@@ -46,10 +53,15 @@ test.describe('Deadlock org MMR approval (@cicd)', () => {
     expect(before.game_mmrs['2'] ?? 0).toBe(0);
 
     await visitAndWaitForHydration(page, `/events/${setup.event_pk}`);
-    await page.getByTestId('event-tab-signups').click();
-    const approve = page.getByTestId(`approve-signup-${setup.signup_pk}`);
-    await expect(approve).toBeVisible({ timeout: 10000 });
-    await approve.click();
+    await openRosterTab(page);
+    await expect(
+      page.getByTestId(`event-signup-row-${setup.signup_pk}`),
+    ).toBeVisible({ timeout: 10000 });
+    await boardRowAction(
+      page,
+      setup.signup_pk,
+      `approve-signup-${setup.signup_pk}`,
+    );
 
     const dialog = page.locator('[role="dialog"]');
     await expect(dialog).toBeVisible({ timeout: 5000 });
@@ -68,7 +80,14 @@ test.describe('Deadlock org MMR approval (@cicd)', () => {
     await expect(confirmBox).toBeVisible({ timeout: 5000 });
     await confirmBox.getByTestId('mmr-confirm-approve').click();
     await expect(dialog).not.toBeVisible({ timeout: 10000 });
-    await expect(approve).toHaveCount(0, { timeout: 10000 });
+    const menu = await openBoardRowMenu(page, setup.signup_pk);
+    await expect(
+      menu.getByTestId(`signup-confirm-${setup.signup_pk}`),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      menu.getByTestId(`approve-signup-${setup.signup_pk}`),
+    ).toHaveCount(0);
+    await page.keyboard.press('Escape');
 
     const after = await orgUser(context, setup.user_pk, setup.org_pk);
     expect(after.game_mmrs['2']).toBe(APPROVED_MMR);
