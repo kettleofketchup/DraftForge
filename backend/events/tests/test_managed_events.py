@@ -340,6 +340,12 @@ class ManagedEventsScopeTest(EventTestCase):
     def test_anonymous_rejected(self) -> None:
         self.assertIn(APIClient().get(URL).status_code, (401, 403))
 
+    def test_read_only(self) -> None:
+        client = self.client_for(self.admin)
+        for method in ("post", "put", "patch", "delete"):
+            with self.subTest(method):
+                self.assertEqual(getattr(client, method)(URL).status_code, 405)
+
     def test_internal_principal_gets_empty_payload(self) -> None:
         user = InternalServiceUser()
         data = self.managed(user)
