@@ -26,7 +26,7 @@ The cluster side (ARC runners, BuildKit, Zot) lives in the home GitOps repo:
 | `playwright/prepare` | `ubuntu-latest`; `draftforge-home-prepare` for allowlisted same-repo PRs when `SELF_HOSTED_RUNNERS` is `true` | Builds missing stack images and the test DB once per hash; every test job waits for it |
 | `changelog`, `shellcheck/shellcheck`, `shellcheck/runs-on-guard`, `pr-labeler/label` | `ubuntu-latest`; `draftforge-home` under the same guard and switch as `prepare` | Short, image-free and npm-free; moving them frees hosted slots for the test jobs ([below](#small-jobs-on-the-home-runner)) |
 | `unit-tests/typecheck`, `frontend-format/prettier`, `frontend-shadcn-lint/shadcn-lint` | GitHub | Each runs `npm ci`, which makes it 3-5x slower on the 1-CPU home runner ([below](#npm-jobs-stay-hosted)) |
-| 15 stack jobs (chromium ×4, mobile ×2, herodraft ×2, layout, events ×2, org-features, backend ×3) and `unit-tests/unit` | GitHub | Execution-bound; the home cluster is far too small to run them |
+| 15 stack jobs (chromium ×4, mobile ×2, herodraft ×2, layout, events ×2, org-features, backend ×3), `unit-tests/vitest` ×2 and `unit-tests/checks` | GitHub | Execution-bound; the home cluster is far too small to run them |
 | `preview-images/build` | GitHub | A 2-runner pool would saturate on every push and `npm run build` is uncached; it reads `main`'s GHCR `:buildcache` read-only instead |
 | `preview-images/report` (`pull_request`), `preview-queue` (`schedule`, `workflow_run`) | GitHub | Write permissions |
 | `build-docker-images` | GitHub | Pushes prod `:latest` and GHCR `:buildcache`; trusted builds never touch the shared BuildKit |
@@ -203,8 +203,8 @@ Each has `prepare`'s `runs-on` expression verbatim except for the label
 (`'draftforge-home'`, see the guard above), so the kill switch, the author allowlist and the same-repo rule apply unchanged; pushes to `main`,
 forks, other authors and an unset `SELF_HOSTED_RUNNERS` all resolve to `ubuntu-latest`.
 `issue-labeler` stays hosted: it runs on `issues` events, which the runner's
-job-started hook refuses. `unit-tests.yml` `unit` needs the toolchain and a registry
-login, so it stays hosted too.
+job-started hook refuses. `unit-tests.yml` `vitest` and `checks` need the
+toolchain and a registry login, so they stay hosted too.
 
 ### npm jobs stay hosted
 
@@ -223,7 +223,7 @@ Measured on the home pool:
 Holding a home runner for 2-4 minutes each, these three backed the small lane up to 30
 queued jobs on a burst of PR pushes, which delayed the short jobs they shared it with.
 Only jobs that stay short on 1 CPU belong on `draftforge-home`. `typecheck` stays a job
-of its own, separate from `unit`, so the two run in parallel on hosted runners.
+of its own, separate from `vitest` and `checks`, so they run in parallel on hosted runners.
 
 The home runner is the stock `ghcr.io/actions/actions-runner` image (Ubuntu 24.04),
 non-root, with no usable `sudo` and no Docker daemon, 1 CPU and 3 GiB per pod. It has

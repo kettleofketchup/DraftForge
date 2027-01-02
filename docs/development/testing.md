@@ -199,10 +199,12 @@ test runs in `rest`. `just ci::backend-test-labels <group>` prints a group's lab
 so a new app or test module is picked up without editing the workflow. A `test*.py`
 directly in `backend/` fails the recipe, because no group would run it.
 
-Vitest, the promotion fixture check and the slot guards run in the
-`Unit tests (Vitest, slot guards)` job of `.github/workflows/unit-tests.yml`, on a runner
-without the Docker stack. The frontend typecheck runs in its own `Typecheck (frontend)`
-job in the same workflow.
+`.github/workflows/unit-tests.yml` runs the rest on runners without the Docker stack.
+Vitest is split across two parallel `Vitest (shard N/2)` jobs; to run one shard locally, use
+`npm --prefix frontend test -- --run --shard=1/2`. The generated-type checks, fixture
+comparisons, slot guards, nginx tests and script tests run in
+`Unit checks (generated types, slot guards, scripts)`, so a slow Vitest run cannot cancel
+them. The frontend typecheck runs in its own `Typecheck (frontend)` job.
 
 `just test::backend::all` runs each group in turn in a throwaway `test::run` container with its own Redis, with the
 same `--parallel auto` (6 workers locally, `DJANGO_TEST_PROCESSES`), and prints a pass/fail and wall-time line per group.

@@ -41,7 +41,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Frontend typecheck, its own job so it runs in parallel with `unit` (it needs neither
+  # Frontend typecheck, its own job so it runs in parallel with the others (it needs neither
   # setup-toolchain nor `packages: read`). Hosted on purpose: `npm ci` makes it 3-5x
   # slower on the 1-CPU home runner (docs/development/ci-runners.md).
   typecheck:
@@ -69,8 +69,46 @@ jobs:
       - name: Typecheck frontend
         run: npm --prefix frontend run typecheck
 
-  unit:
-    name: Unit tests (Vitest, slot guards)
+  # Needs the toolchain's .venv: archive.test.ts runs the backend schema exporters.
+  vitest:
+    name: Vitest (shard ${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          registry-token: ${{ secrets.GITHUB_TOKEN }}
+          github-actor: ${{ github.actor }}
+          buildx: 'false'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend Vitest
+        env:
+          CI: 'true'
+        run: npm --prefix frontend test -- --run --shard=${{ matrix.shard }}/2
+
+  # Apart from `vitest`, so a slow Vitest run cannot cancel these.
+  checks:
+    name: Unit checks (generated types, slot guards, scripts)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -95,11 +133,6 @@ jobs:
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
-
-      - name: Run frontend Vitest
-        env:
-          CI: 'true'
-        run: npm --prefix frontend test -- --run
 
       - name: Check every e2e test runs in a CI Playwright job
         run: just test::pw::cicd-coverage

@@ -68,7 +68,7 @@ gen-thing *args:
             --out {{quote(root / "frontend/app/lib/thing/thing.generated.ts")}} "$@"
 ```
 
-Commit the generated file and add `just py::gen-thing --check` to the `unit` job in
+Commit the generated file and add `just py::gen-thing --check` to the `checks` job in
 `.github/workflows/unit-tests.yml`. That job has both the poetry venv and node.
 
 ## Limits
