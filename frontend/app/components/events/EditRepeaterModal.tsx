@@ -120,16 +120,21 @@ export function EditRepeaterModal({
   const mutation = useUpdateEventRepeaterMutation(repeater?.id ?? 0);
   const { data: savedPassword } = useRepeaterLobbyPassword(repeater?.id, open);
   const tabs = useRef<EventFormDialogHandle>(null);
+  // The series the form was filled from: a refetch keeps it, so it can't discard edits.
+  const [filledFrom, setFilledFrom] = useState<EventRepeaterType | null>(null);
+  if (!open && filledFrom) setFilledFrom(null);
+  if (open && repeater && repeater.id !== filledFrom?.id)
+    setFilledFrom(repeater);
   const schema = useMemo(
     () =>
       editRepeaterSchema
         .superRefine(refineMembership)
         .superRefine((values, ctx) =>
           refineReadyCheck(values, ctx, {
-            baseline: readyCheckResetValues(repeater),
+            baseline: readyCheckResetValues(filledFrom),
           }),
         ),
-    [repeater],
+    [filledFrom],
   );
 
   // 3-generic useForm to align TFieldValues=z.input and TTransformedValues=z.output
@@ -193,7 +198,7 @@ export function EditRepeaterModal({
         ...readyCheckResetValues(repeater),
       });
     }
-  }, [repeater, open]);
+  }, [filledFrom]);
 
   // The fixed password is write-only on the series: prefill it from the
   // staff-only endpoint unless staff already typed one. Runs after the reset
@@ -207,7 +212,7 @@ export function EditRepeaterModal({
     ) {
       form.setValue('dota_lobby_password', savedPassword.password ?? '');
     }
-  }, [savedPassword, repeater, open]);
+  }, [savedPassword, filledFrom, open]);
 
   async function onSubmit(data: EditRepeaterInput) {
     if (isSubmitting || !repeater) return;

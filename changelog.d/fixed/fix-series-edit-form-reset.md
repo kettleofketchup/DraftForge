@@ -1,0 +1,1 @@
+- Changes typed in an event series' Edit form are no longer discarded when the series refreshes in the background.
