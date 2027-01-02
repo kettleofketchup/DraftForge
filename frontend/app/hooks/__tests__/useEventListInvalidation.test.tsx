@@ -41,6 +41,7 @@ const LIST_KEYS = [
   ['events', { states: ['upcoming', 'signups_open'] }],
   ['events', { organization: 3 }],
   ['events', { event_repeater: 8 }],
+  ['events', 'managed', 1091],
 ] as const;
 
 function setup() {
